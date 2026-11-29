@@ -270,7 +270,12 @@ export function EditarRenglon({ id, conteos, cerrar, listo }: {
     if (f?.ubicacion && !ubicaciones.includes(f.ubicacion)) l.unshift({ valor: f.ubicacion, etiqueta: f.ubicacion });
     return l;
   }, [ubicaciones, f?.ubicacion]);
-  const opcEst: OpcionSel[] = useMemo(() => [{ valor: "", etiqueta: "Sin estado" }, ...estados.map((e) => ({ valor: e, etiqueta: e }))], [estados]);
+  /* Todos los estados de la lista (LAVADO, RETORNO, NUEVO…) y, si el renglón trae uno que ya no está, también ese. */
+  const opcEst: OpcionSel[] = useMemo(() => {
+    const l = estados.map((e) => ({ valor: e, etiqueta: e }));
+    if (f?.estado_envase && !estados.includes(f.estado_envase)) l.unshift({ valor: f.estado_envase, etiqueta: f.estado_envase });
+    return [{ valor: "", etiqueta: "Sin estado" }, ...l];
+  }, [estados, f?.estado_envase]);
 
   const cambiado = (k: string) => (k in cambios ? " er-cambio" : "");
 
@@ -307,6 +312,19 @@ export function EditarRenglon({ id, conteos, cerrar, listo }: {
               <div className={"er-campo" + cambiado("ubicacion")}><span>Ubicación</span>
                 <Selector valor={f.ubicacion} onCambiar={(v) => poner("ubicacion", v)} opciones={opcUbi.length ? opcUbi : [{ valor: f.ubicacion, etiqueta: f.ubicacion }]} buscar ariaLabel="Ubicación" />
                 {f.ubicacion !== (r.ubicacion ?? "") && <small>Antes: {r.ubicacion ?? "—"}</small>}
+              </div>
+            </section>
+
+            {/* ESTADO */}
+            <section className="er-bloque">
+              <h3>Estado</h3>
+              <div className={"er-campo" + cambiado("estado_envase")}><span>Estado{esEnvase ? " del envase" : ""} (LAVADO, RETORNO…)</span>
+                <Selector valor={f.estado_envase} onCambiar={(v) => poner("estado_envase", v)} opciones={opcEst} buscar ariaLabel="Estado" />
+                {f.estado_envase !== (r.estado_envase ?? "") && <small>Antes: {r.estado_envase ?? "sin estado"}</small>}
+              </div>
+              <div className={"er-campo" + cambiado("pasado")}><span>En la BD</span>
+                <Seg etiqueta="Estado en la BD" valor={f.pasado} opciones={[[false, "Por pasar"], [true, "Pasado"]]} cambiar={(v) => poner("pasado", v)} />
+                {r.pasado && r.pasado_en && <small>Lo marcó {r.pasado_por ?? "—"} · {fechaHora(r.pasado_en)}</small>}
               </div>
             </section>
 
@@ -372,20 +390,6 @@ export function EditarRenglon({ id, conteos, cerrar, listo }: {
                   <div className={"er-campo" + cambiado("pnc_bloqueo")}><span>¿Bloqueo mecánico?</span>
                     <Seg etiqueta="Bloqueo mecánico" valor={f.pnc_bloqueo} opciones={[[true, "Sí"], [false, "No"], [null, "—"]]} cambiar={(v) => poner("pnc_bloqueo", v)} />
                   </div>
-                </div>
-              )}
-            </section>
-
-            {/* ESTADO */}
-            <section className="er-bloque">
-              <h3>Estado</h3>
-              <div className={"er-campo" + cambiado("pasado")}><span>En la BD</span>
-                <Seg etiqueta="Estado en la BD" valor={f.pasado} opciones={[[false, "Por pasar"], [true, "Pasado"]]} cambiar={(v) => poner("pasado", v)} />
-                {r.pasado && r.pasado_en && <small>Lo marcó {r.pasado_por ?? "—"} · {fechaHora(r.pasado_en)}</small>}
-              </div>
-              {(esEnvase || f.estado_envase) && (
-                <div className={"er-campo" + cambiado("estado_envase")}><span>Estado del envase</span>
-                  <Selector valor={f.estado_envase} onCambiar={(v) => poner("estado_envase", v)} opciones={opcEst} ariaLabel="Estado del envase" />
                 </div>
               )}
             </section>
