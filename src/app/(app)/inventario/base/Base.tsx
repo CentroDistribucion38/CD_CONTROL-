@@ -34,21 +34,22 @@
  * botón («Ver todas las columnas»). Lo que se baja a Excel son las
  * veintiséis más Estado, filtradas y ordenadas igual que lo que se ve.
  *
- * LA ÚNICA EXCEPCIÓN A «NO SE TOCA»: quien administra la plataforma
- * puede ELIMINAR renglones o FEFO enteros de lo ENVIADO desde
- * «⋯ Administrador» (el que sobra, el de otro día que quedó metido en el
- * recorrido). Pide confirmar y la base lo vuelve a comprobar.
+ * LA ÚNICA EXCEPCIÓN A «NO SE TOCA»: el super administrador. Toca un
+ * renglón (o su lápiz) y se abre el editor con TODO el renglón: código,
+ * ubicación, cantidades, fechas, marcas, estado y observación
+ * (EditarRenglon). Desde el ícono de administrador elimina FEFO enteros o
+ * varios renglones marcados. La base lo vuelve a comprobar todo.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import type { Renglon, ConteoFefo } from "@/modulos/inventario/fefo";
 import { cruzar, sufijoRecorrido, type Vigente } from "@/modulos/inventario/base-cruce";
 import { EliminarFefos } from "./EliminarFefos";
 import { BorrarBorradores } from "./BorrarBorradores";
 import { QuitarRenglones } from "./QuitarRenglones";
-import { CorregirRenglon } from "./CorregirRenglon";
-import { CambiarCodigo } from "./CambiarCodigo";
+import { EditarRenglon } from "./EditarRenglon";
 import { MarcarPasados } from "./MarcarPasados";
 import { Calendario, type Atajo } from "@/components/CalendarioRango";
 import { sumarDias } from "@/modulos/inventario/fiscal";
@@ -349,6 +350,10 @@ export function Base({
   const [pag, setPag] = useState(0);
   const [marcados, setMarcados] = useState<ReadonlySet<string>>(new Set());
   const [admin, setAdmin] = useState(false);
+  /* EL EDITOR DEL RENGLÓN (solo super administrador): el id del renglón abierto y lo que dijo al guardar. */
+  const [editando, setEditando] = useState<string | null>(null);
+  const [editado, setEditado] = useState<string | null>(null);
+  const router = useRouter();
   /* El orden arranca por ubicación, que es el orden en que se camina la bodega y el de la hoja. */
   const [orden, setOrden] = useState<{ k: string; asc: boolean }>({ k: "ub", asc: true });
   const [bajando, setBajando] = useState(false);
@@ -629,6 +634,8 @@ export function Base({
 
   /* ============== SELECCIÓN ============== */
   const hayCasillas = pestania === "base" && (puedeMarcar || manda);
+  /** El super administrador edita cualquier renglón de la BD (lo enviado). */
+  const puedeEditarFila = manda && pestania === "base";
   /* Solo cuentan los marcados que SE VEN: si un filtro esconde uno, no se manda a cambiar a ciegas. */
   const elegidos = hayCasillas ? filas.filter((r) => marcados.has(r.id)) : [];
   const marcar = (id: string) =>
@@ -723,8 +730,11 @@ export function Base({
         </div>
         <div className="ba-acc">
           {manda && (
-            <button type="button" className="ba-sec ba-adm" aria-expanded={admin} onClick={() => setAdmin((x) => !x)}>
-              ⋯ Administrador
+            <button type="button" className="ba-sec ba-adm ba-ico" aria-expanded={admin} onClick={() => setAdmin((x) => !x)}
+                    aria-label="Administrador" title="Administrador: eliminar FEFO enteros o varios renglones">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" aria-hidden="true">
+                <path d="M14.7 6.3a4 4 0 0 0-5.4 5.1L3 17.7 6.3 21l6.3-6.3a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.4-.6-.6-2.4z" />
+              </svg>
             </button>
           )}
           <button type="button" className="ba-sec" disabled={filas.length === 0 || bajando} onClick={bajarVista}>
@@ -742,13 +752,16 @@ export function Base({
       </header>
       {mal && <p className="ba-error" role="alert">{mal}</p>}
       {fotosOk && <p className="ba-ok" role="status">✓ {fotosOk}</p>}
+      {editado && <p className="ba-ok" role="status">✓ {editado}</p>}
+      {manda && editando && (
+        <EditarRenglon id={editando} conteos={conteos} cerrar={() => setEditando(null)}
+                       listo={(m) => { setEditando(null); setEditado(m); setMarcados(new Set()); router.refresh() }} />
+      )}
 
       {/* ============ ADMINISTRADOR: eliminar FEFO enteros o renglones sueltos ============ */}
       {manda && admin && (
         <section className="ba-admin" aria-label="Administrador">
           <EliminarFefos conteos={conteos} />
-          {pestania === "base" && <CorregirRenglon elegidos={elegidos} conteos={conteos} alGuardar={() => setMarcados(new Set())} />}
-          {pestania === "base" && <CambiarCodigo elegidos={elegidos} conteos={conteos} alGuardar={() => setMarcados(new Set())} />}
           {pestania === "base" && <QuitarRenglones elegidos={elegidos} conteos={conteos} alQuitar={() => setMarcados(new Set())} />}
         </section>
       )}
@@ -972,6 +985,7 @@ export function Base({
             <table className="ba-t">
               <thead>
                 <tr>
+                  {puedeEditarFila && <th className="ba-ed"><span className="sr">Editar</span></th>}
                   {hayCasillas && (
                     <th className="ba-chk">
                       <input type="checkbox" checked={todosMarcados}
@@ -1007,7 +1021,21 @@ export function Base({
               </thead>
               <tbody>
                 {visibles.map((r) => (
-                  <tr key={r.id} className={hayCasillas && marcados.has(r.id) ? "marcado" : undefined}>
+                  <tr key={r.id} className={[hayCasillas && marcados.has(r.id) ? "marcado" : "", puedeEditarFila ? "ba-editable" : ""].filter(Boolean).join(" ") || undefined}
+                      onClick={puedeEditarFila ? (e) => {
+                        /* Tocar el renglón lo abre; no si se tocó una casilla o un botón, ni si se está seleccionando texto para copiar. */
+                        if ((e.target as HTMLElement).closest("input, button, a, label, select, textarea")) return;
+                        if ((window.getSelection()?.toString() ?? "") !== "") return;
+                        setEditando(r.id);
+                      } : undefined}>
+                    {puedeEditarFila && (
+                      <td className="ba-ed">
+                        <button type="button" className="ba-lapiz" onClick={() => setEditando(r.id)}
+                                aria-label={`Editar el renglón ${ubi(r)} · ${r.codigo} (${r.conteo})`} title="Editar todo el renglón">
+                          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" /></svg>
+                        </button>
+                      </td>
+                    )}
                     {hayCasillas && (
                       <td className="ba-chk">
                         <input type="checkbox" checked={marcados.has(r.id)} onChange={() => marcar(r.id)}
@@ -1025,6 +1053,7 @@ export function Base({
               {/* EL SUBTOTAL DE LO QUE SE VE: suma TODOS los renglones que pasan el filtro (no solo la página). */}
               <tfoot>
                 <tr>
+                  {puedeEditarFila && <td className="ba-ed" />}
                   {hayCasillas && <td className="ba-chk" />}
                   {columnas.map((c, i) => (
                     <td key={c.k} className={c.num ? "num" : undefined}>
@@ -1051,7 +1080,7 @@ export function Base({
           )}
           <span className="ba-pista">
             {pestania !== "base" ? ""
-              : manda ? "Marca renglones para eliminarlos desde ⋯ Administrador"
+              : manda ? "Toca un renglón para editarlo todo · marca varios para eliminarlos desde el ícono de administrador"
               : puedeMarcar ? "Marca renglones para dejarlos como PASADO" : ""}
           </span>
         </div>

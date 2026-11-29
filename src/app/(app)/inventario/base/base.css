@@ -378,3 +378,81 @@
 /* Borrar un borrador desde la pestaña Borradores (solo administrador). */
 .fe .ba-borr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
 .fe .ba-borr .ba-elim-conf { margin: 0 }
+
+/* ---------- El ícono de administrador y el lápiz de cada renglón (solo super administrador) ---------- */
+.fe .ba .ba-sec.ba-ico { width: 42px; padding: 0; display: inline-grid; place-items: center }
+.fe .ba .ba-sec.ba-ico[aria-expanded="true"] { background: var(--fe-acento); color: var(--fe-sobre); border-color: var(--fe-acento) }
+.fe .ba-t th.ba-ed, .fe .ba-t td.ba-ed { width: 38px; padding: 4px 2px 4px 6px; text-align: center }
+.fe .ba-t td.ba-ed { vertical-align: middle }
+.fe .ba .ba-lapiz { width: 30px; height: 30px; display: grid; place-items: center; padding: 0; border: 1px solid transparent; border-radius: 0; background: none; color: var(--fe-gris); cursor: pointer }
+.fe .ba .ba-lapiz:hover, .fe .ba .ba-lapiz:focus-visible { border-color: var(--fe-acento); color: var(--fe-tinta); background: #FFF8E6; outline: none }
+.fe .ba-t tr.ba-editable { cursor: pointer }
+.fe .ba-t tr.ba-editable:hover td { background: #FFFBEF }
+.fe .ba-t tr.ba-editable:hover .ba-lapiz { color: var(--fe-tinta); border-color: var(--fe-linea) }
+
+/* ---------- EL EDITOR DEL RENGLÓN: ventana propia, recta, blanca con filo ámbar ---------- */
+.fe .er-velo { position: fixed; inset: 0; z-index: 80; background: rgba(20, 23, 28, .42); display: grid; place-items: center; padding: 20px; overflow-y: auto }
+.fe .er-caja { width: min(920px, 100%); max-height: calc(100dvh - 40px); display: flex; flex-direction: column; background: #fff; border: 1px solid var(--fe-linea); border-top: 4px solid var(--fe-acento); border-radius: 0; box-shadow: 0 24px 60px rgba(20, 23, 28, .22) }
+.fe .er-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 16px 20px 14px; border-bottom: 1px solid var(--fe-linea) }
+.fe .er-ojo { margin: 0; font: 700 10px var(--fe-titulo); letter-spacing: .14em; text-transform: uppercase; color: #8A5A00 }
+.fe .er-cab h2 { margin: 4px 0 0; font: 900 20px/1.2 var(--fe-titulo); letter-spacing: -.02em; color: var(--fe-tinta) }
+.fe .er-mono { font-family: var(--fe-mono, ui-monospace, monospace); font-weight: 700; margin-right: 6px }
+.fe .er-sub { margin: 4px 0 0; font-size: 12.5px; color: var(--fe-gris) }
+.fe .er-x { flex: none; width: 38px; height: 38px; display: grid; place-items: center; padding: 0; border: 1px solid var(--fe-linea); border-radius: 0; background: #fff; color: var(--fe-tinta); cursor: pointer }
+.fe .er-x:hover { border-color: var(--fe-tinta) }
+/* Dos columnas que se llenan de arriba abajo (sin huecos entre bloques de distinto alto); en el celular, una. */
+.fe .er-cuerpo { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 20px 16px; columns: 2; column-gap: 28px }
+.fe .er-bloque { min-width: 0; padding: 12px 0 4px; border-bottom: 1px solid var(--fe-linea); break-inside: avoid }
+.fe .er-ancho { column-span: all }
+.fe .er-bloque h3 { margin: 0 0 8px; font: 700 10px var(--fe-titulo); letter-spacing: .14em; text-transform: uppercase; color: var(--fe-gris) }
+.fe .er-campo { display: flex; flex-direction: column; gap: 5px; margin: 0 0 10px; min-width: 0; padding-left: 10px; box-shadow: inset 3px 0 0 transparent }
+.fe .er-campo.er-cambio { box-shadow: inset 3px 0 0 var(--fe-acento) }
+.fe .er-campo > span { font: 700 11.5px var(--fe-titulo); color: var(--fe-tinta) }
+.fe .er-campo > small, .fe .er-total small { font-size: 11.5px; color: var(--fe-gris) }
+.fe .er-campo > input, .fe .er-campo > textarea { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid var(--fe-linea); border-radius: 0; background: #fff; font: 600 14px var(--fe-texto, inherit); color: var(--fe-tinta) }
+.fe .er-campo textarea { resize: vertical; font-weight: 500 }
+.fe .er-campo > input:focus, .fe .er-campo > textarea:focus { outline: 2px solid var(--fe-acento); outline-offset: -1px; border-color: var(--fe-acento) }
+.fe .er-campo .selx-btn { height: 40px }
+.fe .er-fila { display: flex; gap: 10px; flex-wrap: wrap }
+.fe .er-fila > .er-campo { flex: 1 1 120px }
+.fe .er-num > input { text-align: right; font-variant-numeric: tabular-nums }
+.fe .er-total { margin: 0 0 10px 10px; font-size: 13px; color: var(--fe-tinta); font-variant-numeric: tabular-nums }
+.fe .er-antes { color: var(--fe-gris) }
+.fe .er-seg { display: flex; flex-wrap: wrap; border: 1px solid var(--fe-linea); width: fit-content; max-width: 100% }
+.fe .er-seg button { min-height: 38px; padding: 0 14px; border: 0; border-right: 1px solid var(--fe-linea); border-radius: 0; background: #fff; font: 700 12.5px var(--fe-titulo); color: var(--fe-gris-panel, #444); cursor: pointer }
+.fe .er-seg button:last-child { border-right: 0 }
+.fe .er-seg button:hover { color: var(--fe-tinta); background: #FFFBEF }
+.fe .er-seg button.on { background: var(--fe-acento); color: var(--fe-sobre) }
+.fe .er-seg button:focus-visible { outline: 2px solid var(--fe-tinta); outline-offset: -2px }
+.fe .er-fecha { display: flex; align-items: center; gap: 4px }
+.fe .er-fecha input { width: 52px; min-height: 40px; padding: 6px; border: 1px solid var(--fe-linea); border-radius: 0; text-align: center; font: 700 15px var(--fe-mono, ui-monospace, monospace); font-variant-numeric: tabular-nums }
+.fe .er-fecha span { color: var(--fe-gris) }
+.fe .er-limpiar { width: 32px; height: 32px; margin-left: 4px; padding: 0; border: 1px solid transparent; border-radius: 0; background: none; font-size: 18px; color: var(--fe-gris); cursor: pointer }
+.fe .er-limpiar:hover { border-color: var(--fe-linea); color: var(--fe-tinta) }
+.fe .er-link { align-self: flex-start; padding: 2px 0; border: 0; border-radius: 0; background: none; font: 700 12px var(--fe-titulo); color: #8A5A00; text-decoration: underline; text-underline-offset: 3px; cursor: pointer }
+.fe .er-link:disabled { color: var(--fe-gris); text-decoration: none; cursor: default }
+.fe .er-hist { margin-top: 12px; border: 1px solid var(--fe-linea) }
+.fe .er-hist summary { padding: 10px 12px; cursor: pointer; font: 700 12px var(--fe-titulo); color: var(--fe-tinta) }
+.fe .er-hist ol { margin: 0; padding: 0 12px 10px 30px; font-size: 12px; color: var(--fe-gris-panel, #444) }
+.fe .er-hist li { margin: 6px 0 }
+.fe .er-hist li b { display: block; color: var(--fe-tinta) }
+.fe .er-nota { margin: 18px 0; color: var(--fe-gris); font-size: 13px }
+.fe .er-mal { color: #A30D25; font-weight: 700; font-size: 12.5px }
+.fe .er-pie { display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--fe-linea); background: #fff }
+.fe .er-estado { flex: 1; min-width: 0; font-size: 12.5px; color: var(--fe-gris); text-align: right }
+.fe .er-bt { min-height: 42px; padding: 0 16px; border: 1px solid var(--fe-linea); border-radius: 0; background: #fff; font: 700 13px var(--fe-titulo); color: var(--fe-tinta); cursor: pointer; white-space: nowrap }
+.fe .er-bt:hover:not(:disabled) { border-color: var(--fe-tinta) }
+.fe .er-bt.er-prim { background: var(--fe-acento); border-color: var(--fe-acento); color: var(--fe-sobre); font-weight: 800 }
+.fe .er-bt.er-peligro { color: #A30D25; border-color: #E9B7BF }
+.fe .er-bt.er-peligro:hover:not(:disabled) { background: #FDECEE; border-color: #A30D25 }
+.fe .er-bt:disabled { opacity: .5; cursor: default }
+@media (max-width: 760px) {
+  .fe .er-velo { padding: 0; place-items: stretch }
+  .fe .er-caja { max-height: 100dvh; height: 100dvh; border: 0; border-top: 4px solid var(--fe-acento) }
+  .fe .er-cuerpo { columns: 1; padding: 4px 14px 14px }
+  .fe .er-cab { padding: 12px 14px }
+  .fe .er-pie { flex-wrap: wrap; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)) }
+  .fe .er-estado { flex-basis: 100%; order: -1; text-align: left }
+  .fe .er-pie .er-bt { flex: 1 }
+  .fe .er-pie .er-peligro { flex-basis: 100%; order: 3 }
+}
