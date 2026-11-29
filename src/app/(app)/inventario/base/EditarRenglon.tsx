@@ -144,9 +144,10 @@ export function EditarRenglon({ id, conteos, cerrar, listo }: {
       const { data, error } = await sb.rpc("conteo_fefo_linea_leer", { p_linea: id });
       if (!vivo) return;
       if (error) {
-        setMal(/function .*conteo_fefo_linea_leer|Could not find the function/i.test(error.message)
+        /* Si falta la función, se dice cuál SQL correr; cualquier otro error se muestra tal cual (no el aviso genérico). */
+        setMal(/conteo_fefo_linea_leer/i.test(error.message) && /could not find|does not exist|schema cache/i.test(error.message)
           ? "Para editar el renglón falta correr supabase/migraciones/2026-11-fefo-renglon-editar-todo.sql en Supabase."
-          : traducirError(error.message));
+          : /does not exist|schema cache/i.test(error.message) ? `La base respondió: ${error.message}` : traducirError(error.message));
         return;
       }
       const x = data as Leido;
@@ -210,7 +211,7 @@ export function EditarRenglon({ id, conteos, cerrar, listo }: {
       if (!sigue) return;
     }
     setOcupado(true); setMal(null);
-    const { data, error } = await createClient().rpc("conteo_fefo_linea_admin", { p_linea: r.id, p_d: cambios });
+    const { error } = await createClient().rpc("conteo_fefo_linea_admin", { p_linea: r.id, p_d: cambios });
     if (error) { setOcupado(false); setMal(traducirError(error.message)); return }
     /* LA BASE DE PASIVOS SE ALINEA SOLA con el balance de ese día si cambió algo que la mueve. */
     let pas = "";
@@ -222,7 +223,7 @@ export function EditarRenglon({ id, conteos, cerrar, listo }: {
       } catch { pas = " No se pudo alinear Pasivos: vuelve a traer del balance." }
     }
     setOcupado(false);
-    const n = Number((data as { cambios?: number } | null)?.cambios ?? nCambios);
+    const n = nCambios;
     listo(`Renglón ${f.sku} · ${f.ubicacion} (${r.recorrido}) guardado: ${n} ${n === 1 ? "cambio" : "cambios"}.${pas}`);
   }
 

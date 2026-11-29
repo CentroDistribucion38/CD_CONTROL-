@@ -66,7 +66,7 @@ begin
   end if;
   select jsonb_build_object(
       'id', cl.id, 'conteo_id', cl.conteo_id, 'recorrido', c.codigo, 'recorrido_estado', c.estado::text,
-      'fecha', c.fecha_analisis, 'bodega_id', c.bodega_id,
+      'fecha', coalesce((c.enviado_en at time zone 'America/Bogota')::date, (c.creado_en at time zone 'America/Bogota')::date), 'bodega_id', c.bodega_id,
       'sku', p.sku, 'material', p.nombre, 'tipo_material', p.tipo_material,
       'cajas_por_estiba', p.cajas_por_estiba, 'unidades_por_caja', p.unidades_por_caja, 'vida_util', p.vida_util,
       'ubicacion', u.clave,
