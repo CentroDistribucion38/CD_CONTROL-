@@ -140,7 +140,7 @@ export function Control({ pendiente, vertidos, error, puedeRevisar }: {
             <th className="n">Pendiente cj</th><th className="n">Pendiente HL</th><th>Avance</th><th>De más</th>
           </tr></thead>
           <tbody>
-            {filas.length === 0 && <tr><td colSpan={9} className="vt-vacio">{pendiente.length ? "Nada con esos filtros." : <>Todavía no hay inventario cargado. Empieza en <Link href="/inventario/vertimiento/cargar">Inventario inicial y baja</Link>.</>}</td></tr>}
+            {filas.length === 0 && <tr><td colSpan={9} className="vt-vacio">{pendiente.length ? "Nada con esos filtros." : <>Todavía no hay inventario cargado. Empieza en <Link href="/inventario/vertimiento/cargar">Registro</Link>.</>}</td></tr>}
             {filas.map((p) => {
               const entro = p.inicial + p.bajas;
               const efectivo = p.vertido - p.de_mas;

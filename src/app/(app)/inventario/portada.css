@@ -60,6 +60,8 @@
   background: var(--fe-papel); border: 1px solid var(--fe-linea);
   border-left: 5px solid var(--fe-tinta);
   padding: 24px 22px 22px; text-decoration: none; color: var(--fe-tinta);
+  /* El nombre se mide contra el ancho de SU tarjeta, no de la pantalla: con siete ramas en fila, «Vertimiento» a 42 px se salía. */
+  container-type: inline-size;
 }
 .inv-p .inv-rama:hover { border-left-color: var(--fe-acento) }
 /* EL ADORNO DE LA ESQUINA, CHICO Y CALLADO.
@@ -85,8 +87,8 @@
 }
 .inv-p .inv-rama .inv-nom {
   position: relative; font-family: var(--fe-titulo); font-weight: 900;
-  font-size: clamp(28px, 2.5vw, 42px); line-height: 1; letter-spacing: -.05em;
-  margin-top: 8px;
+  font-size: clamp(22px, 13.5cqi, 42px); line-height: 1; letter-spacing: -.05em;
+  margin-top: 8px; overflow-wrap: break-word;
 }
 .inv-p .inv-rama .inv-des {
   font-size: 14px; line-height: 1.55; color: var(--fe-gris);

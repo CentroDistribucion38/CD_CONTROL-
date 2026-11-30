@@ -355,6 +355,13 @@ const IconoEntrada = () => (
     <path d="M4.5 14.5V19a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-4.5" />
   </svg>
 );
+/* VERTER: la gota que cae al piso (lo que el operario vierte en BTS). */
+const IconoVerter = () => (
+  <svg viewBox="0 0 24 24" {...P}>
+    <path d="M12 3c2.9 3.6 4.8 6.2 4.8 8.6a4.8 4.8 0 0 1-9.6 0C7.2 9.2 9.1 6.6 12 3Z" />
+    <path d="M4.5 20.5h15M8 17.6h8" />
+  </svg>
+);
 /* COMPARATIVO: dos columnas de distinta altura con una flecha entre ellas (A contra B). */
 const IconoComparar = () => (
   <svg viewBox="0 0 24 24" {...P}>
@@ -529,6 +536,10 @@ const ICONO_RUTA: Record<string, () => React.ReactElement> = {
   "/traspasos/pet": IconoFormatos,
   "/traspasos/compartir-ubicacion": IconoUbicacion,
   "/inventario/casco/registrar": IconoEntrada,
+  "/inventario/vertimiento/cargar": IconoEntrada,
+  "/inventario/vertimiento": IconoVerter,
+  "/inventario/vertimiento/control": IconoControl,
+  "/inventario/vertimiento/tablero": IconoTablero,
   "/inventario/envase/cargar": IconoEntrada,
   "/inventario/envase/plan": IconoPlan,
   "/inventario/envase": IconoVerificar,

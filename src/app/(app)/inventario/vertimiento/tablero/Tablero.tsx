@@ -152,7 +152,7 @@ export function Tablero({ pendiente, vertidos, entradas, hoy, error }: {
     return (
       <>
         <section className="cabeza"><div><p className="ojo">INVENTARIO · VERTIMIENTO · TABLERO</p><h1>Todavía no hay datos</h1>
-          <p className="sub">El tablero sale de lo cargado y lo vertido. Empieza en <Link href="/inventario/vertimiento/cargar">Inventario inicial y baja</Link>.</p></div></section>
+          <p className="sub">El tablero sale de lo cargado y lo vertido. Empieza en <Link href="/inventario/vertimiento/cargar">Registro</Link>.</p></div></section>
         {error && <p className="vt-aviso mal">{traducirError(error)}</p>}
       </>
     );

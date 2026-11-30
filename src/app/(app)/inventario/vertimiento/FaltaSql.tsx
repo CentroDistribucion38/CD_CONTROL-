@@ -7,7 +7,7 @@ export function FaltaSql({ ojo }: { ojo: string }) {
         <h1>Falta crear esta parte en Supabase</h1>
         <p className="sub">
           Abre el editor de SQL y corre <b>supabase/migraciones/2026-11-vertimiento.sql</b>. Se puede correr varias veces sin
-          romper nada. Después, en Admin → Roles, da permiso a «Verter» (el operario) y a «Inventario inicial y baja» (quien carga).
+          romper nada. Después, en Admin → Roles, da permiso a «Verter» (el operario) y a «Registro» (quien carga el inventario inicial y la baja).
         </p>
       </div></section>
     </div>

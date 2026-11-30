@@ -310,7 +310,7 @@ export function Cargar({ reglasIniciales, productos, hoy, puedeEditar }: {
 
       <section className="cabeza reg-cabeza">
         <div>
-          <p className="ojo">INVENTARIO · VERTIMIENTO · INVENTARIO INICIAL Y BAJA</p>
+          <p className="ojo">INVENTARIO · VERTIMIENTO · REGISTRO</p>
           <h1>{NOMBRE_TIPO[tipo]}</h1>
           <p className="sub">
             Lo que cargues aquí es lo que hay por verter en BTS. El operario lo descuenta en <Link href="/inventario/vertimiento">Verter</Link>,

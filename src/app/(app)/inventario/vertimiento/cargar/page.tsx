@@ -10,7 +10,7 @@ import { Cargar } from "./Cargar";
 export const dynamic = "force-dynamic";
 
 /**
- * INVENTARIO · VERTIMIENTO · INVENTARIO INICIAL Y BAJA.
+ * INVENTARIO · VERTIMIENTO · REGISTRO.
  *
  * «El inventario inicial y la baja que se vean así como Registrar de casco: subir el archivo, las bajas, las reglas de
  *  textos y demás.» Dos hojas arriba (Inventario inicial / Baja) y, dentro, Subir archivo · Archivos subidos · Filas
@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function CargarVertimientoPage() {
   const [permisos, reglas, productos] = await Promise.all([misPermisos(), leerReglasVert(), productosVert()]);
-  if (reglas.falta) return <FaltaSql ojo="INVENTARIO · VERTIMIENTO · INVENTARIO INICIAL Y BAJA" />;
+  if (reglas.falta) return <FaltaSql ojo="INVENTARIO · VERTIMIENTO · REGISTRO" />;
   return (
     <div className="fe cas reg vt">
       <Cargar reglasIniciales={reglas.lista} productos={productos} hoy={hoyBogota()}

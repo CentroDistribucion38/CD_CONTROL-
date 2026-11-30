@@ -37,6 +37,7 @@ export default async function VerterPage() {
         pendiente={pendiente.lista}
         productos={productos}
         mios={vertidosHoy.lista.filter((v) => v.creado_por === yo?.id)}
+        hoyTodos={vertidosHoy.lista}
         nombre={nombre}
         hoy={hoy}
         error={pendiente.error}
