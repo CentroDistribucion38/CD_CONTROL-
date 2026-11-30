@@ -92,7 +92,8 @@ export function hojasVert(nombres: string[], tipo: "inicial" | "baja"): string[]
 export function leerVert(matriz: unknown[][], hoja: string | null, tipo: "inicial" | "baja", productos: ProductoVert[], reglas: ReglaVert[]): LecturaVert {
   const vacio = (error: string): LecturaVert => ({ hoja, filas: [], descartadas: [], error });
   const esCod = (t: string) => ["material", "sku", "codigo", "cod", "cod.", "codigo sap", "cod material", "codigo material", "articulo"].includes(t);
-  const esCant = (t: string) => t === "cantidad" || t === "cajas" || t === "cant" || t === "cant." || t.startsWith("libre utiliz") || t === "inventario" || t === "stock" || t === "saldo" || t.startsWith("cantidad ");
+  const esUnid = (t: string) => t === "unidades" || t === "cantidad unidades" || t === "cantidad en unidades" || t === "und";
+  const esCant = (t: string) => esUnid(t) || t === "cantidad" || t === "cajas" || t === "cant" || t === "cant." || t.startsWith("libre utiliz") || t === "inventario" || t === "stock" || t === "saldo" || t.startsWith("cantidad ");
   let h = -1;
   for (let i = 0; i < Math.min(matriz.length, 25); i++) {
     const c = (matriz[i] ?? []).map(norm);
@@ -102,7 +103,11 @@ export function leerVert(matriz: unknown[][], hoja: string | null, tipo: "inicia
   const enc = (matriz[h] ?? []).map(norm);
   const col = (...opc: ((t: string) => boolean)[]) => { for (const o of opc) { const i = enc.findIndex(o); if (i >= 0) return i } return -1 };
   const cSku = col(esCod);
-  const cCant = col((t) => t === "cajas", (t) => t === "cantidad", esCant);
+  /* SAP BAJA EN UNIDADES. Si el libro trae «UNIDADES», esa es la cantidad que manda (se pasa a cajas con el maestro; si el
+     maestro no sabe cuántas van por caja, se usa la columna «CAJAS» del mismo libro). */
+  const cUnid = col(esUnid);
+  const cCajas = col((t) => t === "cajas");
+  const cCant = cUnid >= 0 ? cUnid : col((t) => t === "cajas", (t) => t === "cantidad", esCant);
   const cDesc = col((t) => t === "texto breve de material", (t) => t.startsWith("descrip"), (t) => t === "nombre", (t) => t === "texto breve", (t) => t === "comentario");
   const cUni = col((t) => t.startsWith("unidad medida") || t.startsWith("unidad de medida") || t === "um" || t === "umb" || t === "unidad");
   const cFecha = col((t) => t.startsWith("fe.contab") || t === "fecha de contabilizacion", (t) => t === "fecha", (t) => t === "fecha de entrada");
@@ -129,11 +134,15 @@ export function leerVert(matriz: unknown[][], hoja: string | null, tipo: "inicia
     if (cant === 0) continue;
     const sku = skuCrudo.replace(/\.0+$/, "");
     const p = porSku.get(sku);
-    const unidad = cUni >= 0 ? texto(f[cUni]) : null;
+    /* ¿La cantidad viene en unidades? Sí si la columna es «UNIDADES», si la unidad de medida dice UN/BOT…, o si es una baja de
+       SAP sin columna de unidad (SAP la baja en unidades). */
+    const unidad = cUnid === cCant ? "UN" : cUni >= 0 ? texto(f[cUni]) : tipo === "baja" ? "UN" : null;
     let cajas = Math.abs(cant);
     let problema: string | null = null;
     if (unidad && ES_UNIDAD.test(norm(unidad))) {
+      const cjLibro = cCajas >= 0 && cCajas !== cCant ? numero(f[cCajas]) : null;
       if (p?.unidades_por_caja) cajas = Math.abs(cant) / p.unidades_por_caja;
+      else if (cjLibro) cajas = Math.abs(cjLibro);
       else problema = "Viene en unidades y el maestro no trae unidades por caja";
     }
     const hlFila = cHl >= 0 ? numero(f[cHl]) : null;

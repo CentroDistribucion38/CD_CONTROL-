@@ -3,11 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import * as XLSX from "xlsx";
 import { createClient } from "@/lib/supabase/client";
 import { useConfirmar } from "@/components/Confirmar";
 import { Selector } from "@/components/Selector";
 import { traducirError } from "@/lib/errores";
+import { descargarLibroVert } from "@/modulos/vertimiento/libro";
 import type { PendienteVert, TrasladoVert, UbicacionVert, VertidoVert } from "@/modulos/vertimiento/datos";
 
 /**
@@ -110,25 +110,12 @@ export function Control({ pendiente, vertidos, ubicaciones, traslados, error, pu
     router.refresh();
   };
 
-  const exportar = () => {
-    const libro = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(filas.map((p) => ({
-      SKU: p.sku, Descripción: p.descripcion, Familia: p.familia, "Inventario inicial (cj)": p.inicial, "Bajas (cj)": p.bajas, "Vertido (cj)": p.vertido,
-      "De más (cj)": p.de_mas, "Pendiente (cj)": p.pendiente, "En BTS (cj)": donde.get(p.sku)?.bts ?? 0, "Por traer (cj)": donde.get(p.sku)?.fuera ?? 0, "Pendiente (HL)": p.hl_caja == null ? null : Math.round(p.pendiente * p.hl_caja * 100) / 100,
-    }))), "Pendiente");
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(deMas.map((v) => ({
-      Fecha: v.fecha, Hora: new Date(v.creado_en).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" }), Turno: v.turno, Quién: v.quien, SKU: v.sku,
-      Descripción: v.descripcion, "Vertió (cj)": v.cajas, "Había (cj)": v.habia, "De más (cj)": v.de_mas, Motivo: v.motivo,
-      Estado: v.revisado ? "Revisado" : "Abierto", "Revisó": v.revisor, "Nota": v.nota_revision,
-    }))), "De más");
-    if (ubicaciones) XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(ubicaciones.map((u) => ({
-      SKU: u.sku, Ubicación: u.ubicacion, Cajas: Math.round(u.cajas * 1000) / 1000, HL: u.hl_caja == null ? null : Math.round(u.cajas * u.hl_caja * 100) / 100,
-    }))), "Por ubicación");
-    if (traslados.length) XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(traslados.map((t) => ({
-      Fecha: t.fecha, Hora: new Date(t.creado_en).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" }), Turno: t.turno, Quién: t.quien,
-      SKU: t.sku, Descripción: t.descripcion, Desde: t.desde, Hasta: t.hasta, Cajas: t.cajas, Unidades: t.unidades,
-    }))), "Traslados");
-    XLSX.writeFile(libro, `Vertimiento - Control ${new Date().toISOString().slice(0, 10)}.xlsx`);
+  const [exportando, setExportando] = useState(false);
+  const exportar = async () => {
+    setExportando(true);
+    try { await descargarLibroVert(supabase, new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Bogota" }).format(new Date())) }
+    catch (e) { setAviso({ tipo: "mal", texto: traducirError(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e)) }) }
+    finally { setExportando(false) }
   };
 
   return (
@@ -161,7 +148,7 @@ export function Control({ pendiente, vertidos, ubicaciones, traslados, error, pu
         <Selector valor={familia} onCambiar={setFamilia} opciones={[{ valor: "", etiqueta: "Todas las familias" }, ...familias.map((f) => ({ valor: f, etiqueta: f }))]} ariaLabel="Familia" vacio="Todas las familias" />
         <label className="vt-chk"><input type="checkbox" checked={soloPend} onChange={(e) => setSoloPend(e.target.checked)} /> Solo con pendiente</label>
         <span style={{ flex: 1 }} />
-        <button type="button" className="btn" onClick={exportar}>Exportar a Excel</button>
+        <button type="button" className="btn" disabled={exportando} onClick={() => void exportar()}>{exportando ? "Armando el Excel…" : "Exportar a Excel"}</button>
         <Link className="btn" href="/inventario/vertimiento/tablero">Tablero</Link>
       </div>
 

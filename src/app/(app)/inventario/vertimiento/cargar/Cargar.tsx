@@ -9,6 +9,8 @@ import { CampoFecha } from "@/components/CampoFecha";
 import { traducirError } from "@/lib/errores";
 import { NOMBRE_DESTINO_VERT, hojasVert, leerVert, type DestinoVert, type FilaVert, type LecturaVert, type ProductoVert, type ReglaVert } from "@/modulos/vertimiento/leer";
 import { ReglasVert } from "../ReglasVert";
+import { descargarLibroVert } from "@/modulos/vertimiento/libro";
+import { Selector } from "@/components/Selector";
 
 /**
  * VERTIMIENTO · INVENTARIO INICIAL Y BAJA — se ve y se usa como casco › Registrar.
@@ -55,6 +57,8 @@ export function Cargar({ reglasIniciales, productos, hoy, puedeEditar }: {
   const [cargando, setCargando] = useState(false);
   const [yaEstan, setYaEstan] = useState<Set<string>>(new Set());
   const [reemplazar, setReemplazar] = useState(true);
+  /* LA BAJA DE SAP TRAE EL ALMACÉN DE SAP (AG18…), no la ubicación física: se escoge a cuál entra (BODEGA 38 por defecto). */
+  const [destinoBaja, setDestinoBaja] = useState("BODEGA 38");
   const [aviso, setAviso] = useState<{ tipo: "ok" | "mal"; texto: string } | null>(null);
   const [reglas, setReglas] = useState<ReglaVert[]>(reglasIniciales);
   const [verReglas, setVerReglas] = useState(false);
@@ -158,13 +162,13 @@ export function Cargar({ reglasIniciales, productos, hoy, puedeEditar }: {
     const m = new Map<string, { cajas: number; filas: number }>();
     for (const f of aplicables) {
       if (f.destino !== "pendiente") continue;
-      const k = f.almacen ?? "Sin almacén";
+      const k = tipo === "baja" ? destinoBaja : f.almacen ?? "Sin almacén";
       const x = m.get(k) ?? { cajas: 0, filas: 0 };
       x.cajas += f.cajas; x.filas++;
       m.set(k, x);
     }
     return [...m.entries()].sort((a, b) => b[1].cajas - a[1].cajas);
-  }, [aplicables]);
+  }, [aplicables, tipo, destinoBaja]);
 
   const aplicar = async () => {
     if (!aplicables.length || cargando) return;
@@ -188,7 +192,7 @@ export function Cargar({ reglasIniciales, productos, hoy, puedeEditar }: {
       p_tipo: tipo, p_archivo: archivo, p_fecha: fecha,
       p_leidas: filas.length + (lectura?.descartadas.length ?? 0),
       p_filas: aplicables.map((f) => ({
-        fecha: f.fecha, almacen: f.almacen, ubicacion: f.ubicacion, documento: f.documento, sku: f.sku, descripcion: f.descripcion,
+        fecha: f.fecha, almacen: tipo === "baja" ? destinoBaja : f.almacen, ubicacion: tipo === "baja" ? f.almacen : f.ubicacion, documento: f.documento, sku: f.sku, descripcion: f.descripcion,
         cajas: f.cajas, texto: f.texto, destino: f.destino, regla: f.regla, llave: f.llave, hl_caja: f.hlCaja,
       })),
     });
@@ -250,57 +254,13 @@ export function Cargar({ reglasIniciales, productos, hoy, puedeEditar }: {
     return t;
   }, { cajas: 0, hl: 0, fuera: 0 }), [visibles]);
 
-  /* ---------- PLANTILLA: el Excel con los encabezados que se leen, para no adivinar. ---------- */
-  const plantilla = () => {
-    const filasP = tipo === "inicial"
-      ? [["Almacén", "Ubicación", "Material", "Texto breve de material", "Cantidad", "Unidad de medida"], ["BTS", "", "", "", "", "CJ"]]
-      : [["Fe.contabilización", "Documento material", "Almacén", "Material", "Texto breve de material", "Cantidad", "Unidad medida base", "Texto cab.documento"], [hoy, "", "BTS", "", "", "", "CJ", ""]];
-    const libro = XLSX.utils.book_new();
-    const h = XLSX.utils.aoa_to_sheet(filasP);
-    h["!cols"] = filasP[0].map((t) => ({ wch: Math.max(14, t.length + 2) }));
-    XLSX.utils.book_append_sheet(libro, h, tipo === "inicial" ? "Inventario" : "Baja");
-    XLSX.writeFile(libro, `Vertimiento - ${NOMBRE_TIPO[tipo]} - plantilla.xlsx`);
-  };
-
-  /* ---------- EXPORTAR ---------- */
+  /* ---------- EXPORTAR: el libro con diseño (Resumen, Pendiente por SKU, Por ubicación, Productividad, Vertido, Traslados, Cargado). ---------- */
   const [exportando, setExportando] = useState(false);
   const exportar = async () => {
     setExportando(true);
-    try {
-      const pend: Record<string, unknown>[] = [];
-      for (let d = 0; d < 20000; d += 1000) {
-        const { data, error } = await supabase.from("v_vert_pendiente").select("*").order("sku").range(d, d + 999);
-        if (error) throw error;
-        pend.push(...(data ?? []));
-        if ((data?.length ?? 0) < 1000) break;
-      }
-      const vert: Record<string, unknown>[] = [];
-      for (let d = 0; d < 50000; d += 1000) {
-        const { data, error } = await supabase.from("vert_vertidos").select("*").order("creado_en", { ascending: false }).range(d, d + 999);
-        if (error) throw error;
-        vert.push(...(data ?? []));
-        if ((data?.length ?? 0) < 1000) break;
-      }
-      const libro = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(pend.map((p) => ({
-        SKU: p.sku, Descripción: p.descripcion, Familia: p.familia, "Inventario inicial (cj)": Number(p.inicial), "Bajas (cj)": Number(p.bajas),
-        "Vertido (cj)": Number(p.vertido), "De más (cj)": Number(p.de_mas), "Pendiente (cj)": Number(p.pendiente),
-        "HL por caja": p.hl_caja == null ? null : Number(p.hl_caja), "Pendiente (HL)": p.hl_caja == null ? null : Math.round(Number(p.pendiente) * Number(p.hl_caja) * 100) / 100,
-      }))), "Pendiente");
-      const nomCarga = new Map((cargas ?? []).map((c) => [c.id, c.archivo]));
-      XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet((entradas ?? []).map((e) => ({
-        Tipo: NOMBRE_TIPO[e.tipo], Fecha: e.fecha, Almacén: e.almacen, Ubicación: e.ubicacion, Documento: e.documento, SKU: e.sku, Descripción: e.descripcion,
-        Cajas: e.cajas, HL: e.hl, Texto: e.texto, "Va a": NOMBRE_DESTINO_VERT[e.destino], Regla: e.regla, Archivo: nomCarga.get(e.carga_id) ?? "",
-      }))), "Cargado");
-      XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(vert.map((v) => ({
-        Fecha: v.fecha, Hora: new Date(String(v.creado_en)).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" }), Turno: v.turno, SKU: v.sku,
-        Descripción: v.descripcion, Cajas: Number(v.cajas), HL: v.hl == null ? null : Number(v.hl), "Había (cj)": Number(v.habia), "De más (cj)": Number(v.de_mas),
-        Motivo: v.motivo, Revisado: v.revisado ? "Sí" : (Number(v.de_mas) > 0 ? "No" : ""), "Nota de revisión": v.nota_revision,
-      }))), "Vertido");
-      XLSX.writeFile(libro, `Vertimiento ${hoy}.xlsx`);
-    } catch (e) {
-      setAviso({ tipo: "mal", texto: traducirError(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e)) });
-    } finally { setExportando(false) }
+    try { await descargarLibroVert(supabase, hoy) }
+    catch (e) { setAviso({ tipo: "mal", texto: traducirError(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e)) }) }
+    finally { setExportando(false) }
   };
 
   const reglasActivas = [...reglas].filter((r) => r.activo).sort((x, y) => x.orden - y.orden);
@@ -354,7 +314,8 @@ export function Cargar({ reglasIniciales, productos, hoy, puedeEditar }: {
               <input ref={entrada} type="file" accept=".xlsx,.xlsm,.xls,.csv" hidden disabled={!puedeEditar || leyendo || cargando}
                      onChange={(e) => { const f = e.target.files?.[0]; if (f) void leer(f) }} />
             </div>
-            <button type="button" className="btn" onClick={plantilla}>Descargar plantilla</button>
+            <a className="btn" href={`/inventario/vertimiento/cargar/plantilla?tipo=${tipo}&fecha=${fecha}`} download
+               title={tipo === "baja" ? "Igual al Excel de SAP: cantidad en unidades y en negativo" : "Ubicación, material y unidades por verter"}>Descargar plantilla</a>
             {archivo && <button type="button" className="btn" onClick={limpiar} disabled={cargando}>Quitar archivo</button>}
             {tipo === "baja" && (
               <button type="button" className="btn reg-btn-reglas" onClick={() => setVerReglas(true)} title="Qué textos suman, se excluyen o solo quedan en el registro">
@@ -362,6 +323,13 @@ export function Cargar({ reglasIniciales, productos, hoy, puedeEditar }: {
                 Reglas de textos</button>
             )}
           </div>
+          {tipo === "baja" && (
+            <div className="cas-c" style={{ maxWidth: 360, paddingTop: 10 }}>
+              <span>¿A qué ubicación entra esta baja?</span>
+              <Selector valor={destinoBaja} onCambiar={setDestinoBaja} buscar={false} ariaLabel="Ubicación de la baja"
+                        opciones={["BODEGA 38", "BTS", "CARNAVAL", "EXPORTACIÓN"].map((u) => ({ valor: u, etiqueta: u, nota: u === "BTS" ? "Queda lista para verter" : "Después se pasa a BTS" }))} />
+            </div>
+          )}
           {tipo === "inicial" && inicialesAntes.length > 0 && (
             <label className="vt-chk" style={{ padding: "8px 0 0" }}>
               <input type="checkbox" checked={reemplazar} onChange={(e) => setReemplazar(e.target.checked)} disabled={cargando} />
@@ -373,13 +341,15 @@ export function Cargar({ reglasIniciales, productos, hoy, puedeEditar }: {
             <ul className="reg-regla">
               {tipo === "inicial" ? (<>
                 <li>Cada fila con código y cantidad <b>suma al pendiente por verter</b>. El almacén (BTS, Bodega, Carnaval, Exportación…) queda guardado para saber de dónde vino.</li>
-                <li>La cantidad va en <b>cajas</b>. Si la columna «Unidad de medida» dice UN o BOT, se pasa a cajas con las unidades por caja del maestro.</li>
+                <li>Si el libro trae <b>UNIDADES</b>, esa es la cantidad que manda: se pasa a cajas con las unidades por caja del maestro (si el maestro no las tiene, se usa la columna CAJAS del libro).</li>
               </>) : (<>
                 <li>Si en la fila alguien escribió <b>«NO HAGA NADA»</b>, la fila <b>queda en el registro</b> y no suma (siempre gana).</li>
                 {reglasActivas.map((r) => (
                   <li key={r.id ?? r.patron}>Si el texto{r.busca === "texto_desc" ? " o la descripción" : ""} dice <b>«{r.patron}»</b> → <b>{NOMBRE_DESTINO_VERT[r.destino]}</b>.</li>
                 ))}
                 <li>Cualquier otro texto → <b>{NOMBRE_DESTINO_VERT.pendiente}</b>.</li>
+                <li>La cantidad de SAP viene en <b>unidades</b> (UN) y en negativo: se pasa a cajas con el maestro.</li>
+                <li>El almacén de SAP queda guardado; la baja entra a la ubicación que escojas arriba.</li>
                 <li>La misma fila no entra dos veces: si vuelves a subir el archivo, lo que ya estaba se salta.</li>
                 <li><button type="button" className="reg-link" onClick={() => setVerReglas(true)}>Cambiar las reglas de textos</button></li>
               </>)}
