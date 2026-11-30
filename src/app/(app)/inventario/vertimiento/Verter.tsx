@@ -177,11 +177,17 @@ export function Verter({ pendiente, productos, mios, hoyTodos, nombre, hoy, erro
                 <div><span className="cod">{sku}</span><h3>{nombreSku}</h3><span className="fam">{p?.familia ?? "Sin pendiente en el inventario"}{hlCaja ? ` · ${nf2.format(hlCaja)} HL por caja` : ""}</span></div>
                 <div className="hay"><b>{nf1.format(hay)}</b><small>cajas en inventario</small></div>
                 <div className="vt-medidor">
-                  <div aria-hidden>
+                  <div className="barra" aria-hidden>
                     <span className="p" style={{ width: `${(entro / escala) * 100}%` }} />
-                    <span className="e" style={{ left: 0, width: `${(yaVertido / escala) * 100}%`, opacity: .45 }} />
-                    {valida && <span className="e" style={{ left: `${(yaVertido / escala) * 100}%`, width: `${(Math.min(n, hay) / escala) * 100}%` }} />}
+                    <span className="e" style={{ left: 0, width: `${(yaVertido / escala) * 100}%` }} />
+                    {valida && <span className="r" style={{ left: `${(yaVertido / escala) * 100}%`, width: `${(Math.min(n, hay) / escala) * 100}%` }} />}
                     {deMas > 0 && <span className="m" style={{ left: `${((yaVertido + hay) / escala) * 100}%`, width: `${(deMas / escala) * 100}%` }} />}
+                  </div>
+                  <div className="vt-ley-m">
+                    <span><i style={{ background: "var(--vt-oro)" }} />Ya vertido</span>
+                    <span><i style={{ background: "var(--vt-ambar)" }} />Este registro</span>
+                    <span><i style={{ background: "#FFE7A8" }} />Queda</span>
+                    {deMas > 0 && <span><i style={{ background: "repeating-linear-gradient(-45deg, #C8102E 0 3px, #F6C9D0 3px 6px)" }} />De más</span>}
                   </div>
                   <p>
                     <span>Entró <b>{nf1.format(entro)}</b> · vertido <b>{nf1.format(yaVertido)}</b></span>

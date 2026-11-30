@@ -48,10 +48,13 @@
 .vt .vt-prod .hay b { display: block; font: 900 34px/1 var(--fe-titulo); font-variant-numeric: tabular-nums }
 .vt .vt-prod .hay small { font-size: 11.5px; color: var(--fe-gris) }
 .vt .vt-medidor { grid-column: 1 / -1; margin-top: 10px }
-.vt .vt-medidor > div { position: relative; height: 12px; background: #F0F1F3; overflow: hidden }
-.vt .vt-medidor .p { position: absolute; inset: 0 auto 0 0; background: var(--vt-durazno) }
+.vt .vt-medidor > .barra { position: relative; height: 14px; background: #FFF4D6; box-shadow: inset 0 0 0 1px #F3E3B5; overflow: hidden }
+.vt .vt-medidor .p { position: absolute; inset: 0 auto 0 0; background: #FFE7A8 }
 .vt .vt-medidor .e { position: absolute; top: 0; bottom: 0; background: var(--vt-oro) }
-.vt .vt-medidor .m { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(-45deg, #8A5A00 0 4px, #C99A2E 4px 8px) }
+.vt .vt-medidor .r { position: absolute; top: 0; bottom: 0; background: var(--vt-ambar); box-shadow: inset 2px 0 0 #fff }
+.vt .vt-medidor .m { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(-45deg, #C8102E 0 5px, #F6C9D0 5px 10px); box-shadow: inset 2px 0 0 #fff }
+.vt .vt-ley-m { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 6px; font-size: 11.5px; color: var(--fe-gris) }
+.vt .vt-ley-m i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; vertical-align: -1px }
 .vt .vt-medidor p { display: flex; justify-content: space-between; gap: 10px; margin: 6px 0 0; font-size: 12px; color: var(--fe-gris) }
 .vt .vt-medidor p b { color: var(--fe-tinta) }
 
