@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { toBlob } from "html-to-image";
 import { traducirError } from "@/lib/errores";
+import { BotonesVert } from "./BotonesVert";
+import type { DatosInformeVert } from "@/modulos/vertimiento/foto";
 import type { EntradaVert, PendienteVert, UbicacionVert, VertidoVert } from "@/modulos/vertimiento/datos";
 
 /**
@@ -28,8 +29,6 @@ const entre = (a: string, b: string) => Math.round((new Date(b + "T12:00:00").ge
 export function Tablero({ pendiente, vertidos, entradas, ubicaciones, hoy, error }: {
   pendiente: PendienteVert[]; vertidos: VertidoVert[]; entradas: EntradaVert[]; ubicaciones: UbicacionVert[] | null; hoy: string; error: string | null;
 }) {
-  const caja = useRef<HTMLDivElement>(null);
-  const [aviso, setAviso] = useState<string | null>(null);
   const hlDe = useMemo(() => new Map(pendiente.map((p) => [p.sku, p.hl_caja ?? 0])), [pendiente]);
 
   /* ---------- LAS CIFRAS ---------- */
@@ -149,23 +148,32 @@ export function Tablero({ pendiente, vertidos, entradas, ubicaciones, hoy, error
     return { filas, suma, max: Math.max(0, ...filas.map((f) => f.total)), prom: conDato ? suma / conDato : 0 };
   }, [vertidos, hoy]);
 
-  const copiar = async () => {
-    if (!caja.current) return;
-    setAviso(null);
-    try {
-      const blob = await toBlob(caja.current, { backgroundColor: "#FFFFFF", pixelRatio: 2, filter: (n) => !(n instanceof HTMLElement && n.classList.contains("vt-no-imprimir")) });
-      if (!blob) throw new Error("No se pudo armar la imagen.");
-      try {
-        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-        setAviso("Imagen copiada: pégala en el correo o en el chat.");
-      } catch {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a"); a.href = url; a.download = `Vertimiento ${hoy}.png`; document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 4000);
-        setAviso("Este navegador no deja copiar imágenes: se descargó el PNG.");
-      }
-    } catch (e) { setAviso(e instanceof Error ? e.message : String(e)) }
-  };
+  /* LO MISMO QUE SE VE, PARA LAS IMÁGENES Y EL INFORME (Dashboard, Detalle, PDF, Word). */
+  const datos: DatosInformeVert = useMemo(() => {
+    const donde = new Map<string, { bts: number; fuera: number; lugares: string[] }>();
+    for (const u of ubicaciones ?? []) {
+      const x = donde.get(u.sku) ?? { bts: 0, fuera: 0, lugares: [] };
+      if (u.ubicacion === "BTS") x.bts += u.cajas; else { x.fuera += u.cajas; x.lugares.push(u.ubicacion) }
+      donde.set(u.sku, x);
+    }
+    return {
+      corte: hoy, pendHl: tot.pend, pendCj: tot.pendCj, skus: pendiente.filter((p) => p.pendiente > 0).length,
+      inicialHl: tot.inicial, bajasHl: tot.bajas, vertidoHl: tot.vert, deMasCj: tot.mas,
+      deMasAbiertos: vertidos.filter((v) => v.de_mas > 0 && !v.revisado).length,
+      btsHl: ubic.lista.find((u) => u.k === "BTS")?.v ?? 0, fueraHl: ubic.lista.filter((u) => u.k !== "BTS").reduce((t, u) => t + u.v, 0),
+      pct, ritmo, fin, curva, ubicaciones: ubic.lista,
+      familias: familias.lista.map(([k, v]) => ({ k, v, p: familias.suma ? v / familias.suma : 0 })),
+      turnos: turnos.filas, isotanques: isos.filas.map((f) => ({ d: f.d, v: f.total })),
+      filas: pendiente.filter((p) => p.pendiente > 0).map((p) => {
+        const w = donde.get(p.sku), entro = p.inicial + p.bajas;
+        return {
+          sku: p.sku, descripcion: p.descripcion, familia: p.familia, pendiente: p.pendiente,
+          bts: w?.bts ?? 0, fuera: w?.fuera ?? 0, lugares: w?.lugares ?? [], hl: p.pendiente * (p.hl_caja ?? 0),
+          avance: entro > 0 ? Math.max(0, Math.min(1, 1 - p.pendiente / entro)) : null, deMas: p.de_mas,
+        };
+      }).sort((a, b) => b.hl - a.hl || b.pendiente - a.pendiente),
+    };
+  }, [hoy, tot, pendiente, vertidos, ubicaciones, ubic, pct, ritmo, fin, curva, familias, turnos, isos]);
 
   if (!pendiente.length && !vertidos.length) {
     return (
@@ -178,20 +186,16 @@ export function Tablero({ pendiente, vertidos, entradas, ubicaciones, hoy, error
   }
 
   return (
-    <div ref={caja}>
+    <div>
       <section className="cabeza">
         <div>
           <p className="ojo">INVENTARIO · VERTIMIENTO · TABLERO</p>
           <h1>Vertimiento en BTS</h1>
           <p className="sub">Corte: {dia(hoy)} · HL con el maestro (unidades por caja × HL).</p>
         </div>
-        <div className="vt-no-imprimir" style={{ display: "flex", gap: 8, alignItems: "end", flexWrap: "wrap" }}>
-          <button type="button" className="btn" onClick={() => void copiar()}>Copiar imagen</button>
-          <button type="button" className="btn" onClick={() => window.print()}>Imprimir / PDF</button>
-        </div>
+        <BotonesVert datos={datos} />
       </section>
       {error && <p className="vt-aviso mal">{traducirError(error)}</p>}
-      {aviso && <p className="vt-aviso ok vt-no-imprimir" role="status">{aviso}</p>}
 
       <div className="vt-tab">
         {/* 1 · HL PENDIENTE */}
