@@ -925,3 +925,8 @@
   .us-pnl-cab { padding: 10px 12px }
   .us-pnl-pie { padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)) }
 }
+
+/* El nombre de la rama dentro del módulo (Inventario › Conteos, Casco de vidrio, Vertimiento…). */
+.us .us-rama { margin: 10px 0 2px; padding: 4px 0 2px; font: 800 10.5px var(--rl-titulo); letter-spacing: .12em; text-transform: uppercase; color: var(--rl-gris); border-top: 2px solid var(--rl-linea) }
+.us .us-rama:first-of-type { margin-top: 0; border-top: 0 }
+.us .us-rama + .us-sec { border-top: 0 }

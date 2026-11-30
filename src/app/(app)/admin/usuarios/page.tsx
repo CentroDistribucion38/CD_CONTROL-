@@ -83,7 +83,11 @@ export default async function UsuariosPage({ searchParams }: {
     id: m.id,
     nombre: m.nombre,
     acento: m.acento,
-    secciones: m.secciones.filter((s) => !s.soloManda).map((s) => ({ nombre: s.nombre, ruta: s.ruta })),
+    /* La RAMA va con cada pantalla: dentro de Inventario hay varias «Control» y «Tablero» (Conteos, Casco, Vertimiento…),
+       y sin decir de cuál es, no se sabe a qué se le está dando permiso. */
+    secciones: m.secciones.filter((s) => !s.soloManda).map((s) => ({
+      nombre: s.nombre, ruta: s.ruta, rama: s.rama ? m.ramas?.find((r) => r.id === s.rama)?.nombre ?? null : null,
+    })),
   }));
 
   return (

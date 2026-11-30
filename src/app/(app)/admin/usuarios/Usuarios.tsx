@@ -51,7 +51,7 @@ type Rol = { clave: string; nombre: string; manda: boolean; descripcion?: string
 type PermisoRol = { rol: string; seccion: string; nivel: "ver" | "editar" };
 type Modulo = {
   id: string; nombre: string; acento: string;
-  secciones: { nombre: string; ruta: string }[];
+  secciones: { nombre: string; ruta: string; rama?: string | null }[];
 };
 
 /**
@@ -121,12 +121,16 @@ function Pantallas({ catalogo, valor, cambiar, delRol, nombreRol, mandaElRol }: 
         {catalogo.map((m) => (
           <div key={m.id} className="us-mod">
             <b style={{ borderColor: m.acento }}>{m.nombre}</b>
-            {m.secciones.map((sec) => {
+            {m.secciones.map((sec, i) => {
               const puesto = valor[sec.ruta];
+              /* El título de la rama (Conteos, Casco de vidrio, Vertimiento…) cada vez que cambia. */
+              const tituloRama = sec.rama && sec.rama !== m.secciones[i - 1]?.rama ? sec.rama : null;
               const rol: Nivel = delRol[sec.ruta] ?? "ninguno";
               const res = final(sec.ruta);
               return (
-                <div key={sec.ruta} className={"us-sec n-" + res}>
+                <Fragment key={sec.ruta}>
+                {tituloRama && <p className="us-rama">{tituloRama}</p>}
+                <div className={"us-sec n-" + res}>
                   <span className={"us-res " + res}>
                     {res === "ninguno" ? "sin acceso" : res}
                   </span>
@@ -161,6 +165,7 @@ function Pantallas({ catalogo, valor, cambiar, delRol, nombreRol, mandaElRol }: 
                     ))}
                   </div>
                 </div>
+                </Fragment>
               );
             })}
           </div>
