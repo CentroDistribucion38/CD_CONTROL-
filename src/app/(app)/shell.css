@@ -188,8 +188,9 @@ a.sh-avatar:focus-visible { outline: 2px solid #fff; outline-offset: 3px }
 /* ---------- La campanita del super administrador (cambios en La base) ---------- */
 .camp { position: relative; flex: none }
 .camp-bt { position: relative; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border-radius: 2px; cursor: pointer;
-  border: 1px solid color-mix(in srgb, var(--sh-barra-txt) 28%, transparent); background: transparent; color: var(--sh-barra-txt) }
-.camp-bt:hover, .camp-bt[aria-expanded="true"] { border-color: var(--sh-barra-txt) }
+  border: 0; background: transparent; color: var(--sh-barra-txt) }
+/* Solo el ícono, sin recuadro; al pasar o abrir, un fondo suave. */
+.camp-bt:hover, .camp-bt[aria-expanded="true"] { background: color-mix(in srgb, var(--sh-barra-txt) 12%, transparent) }
 .camp-bt:focus-visible { outline: 2px solid var(--sh-filo); outline-offset: 2px }
 .camp-num { position: absolute; top: -7px; right: -8px; min-width: 19px; height: 19px; padding: 0 5px; display: grid; place-items: center;
   background: #C8102E; color: #fff; font: 800 11px var(--sh-titulo); border: 2px solid var(--sh-barra-fondo, #fff); border-radius: 0 }
