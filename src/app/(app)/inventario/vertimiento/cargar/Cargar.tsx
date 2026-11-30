@@ -189,7 +189,7 @@ export function Cargar({ reglasIniciales, productos, hoy, puedeEditar }: {
       p_leidas: filas.length + (lectura?.descartadas.length ?? 0),
       p_filas: aplicables.map((f) => ({
         fecha: f.fecha, almacen: f.almacen, ubicacion: f.ubicacion, documento: f.documento, sku: f.sku, descripcion: f.descripcion,
-        cajas: f.cajas, texto: f.texto, destino: f.destino, regla: f.regla, llave: f.llave,
+        cajas: f.cajas, texto: f.texto, destino: f.destino, regla: f.regla, llave: f.llave, hl_caja: f.hlCaja,
       })),
     });
     if (error) { setCargando(false); setAviso({ tipo: "mal", texto: traducirError(error.message) }); return }
@@ -440,7 +440,7 @@ export function Cargar({ reglasIniciales, productos, hoy, puedeEditar }: {
                   <tbody>
                     {filas.map((f) => {
                       const ya = !!f.llave && yaEstan.has(f.llave);
-                      const hc = hlCaja.get(f.sku);
+                      const hc = hlCaja.get(f.sku) ?? f.hlCaja;
                       return (
                         <tr key={f.fila} className={ya ? "reg-fuera" : undefined}>
                           {tipo === "baja" && <td>{f.fecha ? corto(f.fecha) : corto(fecha)}</td>}

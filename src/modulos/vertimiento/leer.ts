@@ -35,6 +35,8 @@ export type FilaVert = {
   sku: string;
   descripcion: string;
   cajas: number;
+  /** El HL por caja que trae el propio archivo (columna «HL»): se usa si el maestro no lo sabe. */
+  hlCaja: number | null;
   /** Lo que venía en el archivo y en qué unidad, para mostrarlo si se convirtió. */
   cantidadArchivo: number;
   unidad: string | null;
@@ -107,6 +109,7 @@ export function leerVert(matriz: unknown[][], hoja: string | null, tipo: "inicia
   const cAlm = col((t) => t === "almacen" || t === "alm" || t === "alm." || t === "bodega");
   const cUbi = col((t) => t === "ubicacion" || t === "ubic" || t === "posicion" || t === "calle" || t === "sitio");
   const cDoc = col((t) => t === "documento material" || t === "documento" || t === "doc. material" || t === "doc material" || t === "numero de baja" || t === "no. de baja" || t === "n° de baja" || t === "baja");
+  const cHl = col((t) => t === "hl" || t === "hectolitros" || t === "hl total" || t === "total hl");
   const cTexto = col((t) => t.startsWith("texto cab"), (t) => t === "texto" || t === "motivo" || t === "observacion");
   if (tipo === "baja" && cTexto < 0) return vacio("Falta la columna «Texto cab.documento» (o «Texto»): sin ella no se pueden aplicar las reglas de la baja.");
 
@@ -133,7 +136,9 @@ export function leerVert(matriz: unknown[][], hoja: string | null, tipo: "inicia
       if (p?.unidades_por_caja) cajas = Math.abs(cant) / p.unidades_por_caja;
       else problema = "Viene en unidades y el maestro no trae unidades por caja";
     }
-    if (!p) problema = problema ?? "No está en el maestro de materiales (no tendrá HL)";
+    const hlFila = cHl >= 0 ? numero(f[cHl]) : null;
+    const hlCaja = hlFila && cajas ? Math.abs(hlFila) / cajas : null;
+    if (!p) problema = problema ?? (hlCaja ? "No está en el maestro de materiales: se usa el HL del archivo" : "No está en el maestro de materiales (no tendrá HL)");
     const desc = (cDesc >= 0 ? texto(f[cDesc]) : null) ?? p?.nombre ?? "";
     const tx = cTexto >= 0 ? texto(f[cTexto]) : null;
     let destino: DestinoVert = "pendiente";
@@ -158,7 +163,7 @@ export function leerVert(matriz: unknown[][], hoja: string | null, tipo: "inicia
     filas.push({
       /* Sin columna «Almacén», la «UBICACIÓN» del Excel (BODEGA 38, BTS, EXPORTACIÓN, CARNAVAL) es el almacén de origen. */
       fila: i + 1, fecha, almacen: cAlm >= 0 ? texto(f[cAlm]) : cUbi >= 0 ? texto(f[cUbi]) : null, ubicacion: cAlm >= 0 && cUbi >= 0 ? texto(f[cUbi]) : null,
-      documento: doc, sku, descripcion: desc, cajas: Math.round(cajas * 1000) / 1000, cantidadArchivo: cant, unidad,
+      documento: doc, sku, descripcion: desc, cajas: Math.round(cajas * 1e6) / 1e6, hlCaja, cantidadArchivo: cant, unidad,
       texto: tx, destino, regla, llave, problema,
     });
   }
