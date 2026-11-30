@@ -133,6 +133,7 @@ export function EditarRenglon({ id, conteos, cerrar, listo }: {
   const [productos, setProductos] = useState<Producto[]>([]);
   const [ubicaciones, setUbicaciones] = useState<string[]>([]);
   const [estados, setEstados] = useState<string[]>([]);
+  const [bodega, setBodega] = useState("");
   const [pedir, dialogo] = useConfirmar();
   const caja = useRef<HTMLDivElement>(null);
 
@@ -152,15 +153,17 @@ export function EditarRenglon({ id, conteos, cerrar, listo }: {
       }
       const x = data as Leido;
       setR(x); setF(formaDe(x));
-      const [p, u, e] = await Promise.all([
+      const [p, u, e, b] = await Promise.all([
         sb.from("productos").select("sku, nombre, tipo_material, cajas_por_estiba, unidades_por_caja, vida_util").limit(10000),
         sb.from("ubicaciones").select("clave").eq("bodega_id", x.bodega_id).order("clave").limit(10000),
         sb.from("envase_estados").select("clave, orden").order("orden"),
+        sb.from("bodegas").select("codigo").eq("id", x.bodega_id).maybeSingle(),
       ]);
       if (!vivo) return;
       setProductos(((p.data ?? []) as Producto[]).map((y) => ({ ...y, sku: String(y.sku) })).sort((a, b) => a.sku.localeCompare(b.sku, "es", { numeric: true })));
       setUbicaciones(((u.data ?? []) as { clave: string }[]).map((y) => y.clave));
       setEstados(((e.data ?? []) as { clave: string }[]).map((y) => y.clave));
+      setBodega(String((b.data as { codigo?: string } | null)?.codigo ?? ""));
     })();
     return () => { vivo = false };
   }, [id]);
@@ -264,7 +267,12 @@ export function EditarRenglon({ id, conteos, cerrar, listo }: {
     return () => window.removeEventListener("keydown", tecla);
   });
 
-  const opcProd: OpcionSel[] = useMemo(() => productos.map((p) => ({ valor: p.sku, codigo: p.sku, etiqueta: p.nombre, nota: p.tipo_material === "ENVASE" ? "Envase" : undefined })), [productos]);
+  /* Todo el maestro; y si el código del renglón no vino en la lista (inactivo, permisos), también ese, para que nunca salga «Escoge…». */
+  const opcProd: OpcionSel[] = useMemo(() => {
+    const l: OpcionSel[] = productos.map((p) => ({ valor: p.sku, codigo: p.sku, etiqueta: p.nombre, nota: p.tipo_material === "ENVASE" ? "Envase" : undefined }));
+    if (r && !productos.some((p) => p.sku === r.sku)) l.unshift({ valor: r.sku, codigo: r.sku, etiqueta: r.material });
+    return l;
+  }, [productos, r]);
   const opcUbi: OpcionSel[] = useMemo(() => {
     const l = ubicaciones.map((u) => ({ valor: u, etiqueta: u }));
     if (f?.ubicacion && !ubicaciones.includes(f.ubicacion)) l.unshift({ valor: f.ubicacion, etiqueta: f.ubicacion });
@@ -279,142 +287,162 @@ export function EditarRenglon({ id, conteos, cerrar, listo }: {
 
   const cambiado = (k: string) => (k in cambios ? " er-cambio" : "");
 
+  const ddmmaa = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "2-digit", year: "2-digit" }) : "");
+  const hora = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("es-CO", { timeZone: "America/Bogota", hour: "2-digit", minute: "2-digit", hour12: false }) : "");
+  const Titulo = ({ n, t }: { n: string; t: string }) => <h3 className="er-h"><span>{n}</span>{t}</h3>;
+
   return (
     <div className="er-velo" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget && !ocupado) cerrar() }}>
       <div className="er-caja" role="dialog" aria-modal="true" aria-labelledby="er-t" ref={caja}>
-        <header className="er-cab">
-          <div>
-            <p className="er-ojo">Editar renglón · super administrador</p>
-            <h2 id="er-t">{r ? <><span className="er-mono">{r.sku}</span> {r.material}</> : "Abriendo el renglón…"}</h2>
-            {r && (
-              <p className="er-sub">
-                {r.recorrido}{r.recorrido_estado !== "cerrado" ? " (abierto)" : ""} · {r.ubicacion ?? "sin ubicación"}
-                {r.conto ? ` · contó ${r.conto}` : ""}{r.contado_en ? ` · ${fechaHora(r.contado_en)}` : ""}
-              </p>
-            )}
+        {/* EL ENCABEZADO, COMO UN FORMATO: logo · qué se corrige · cuadro de referencia */}
+        <header className="er-doc">
+          <div className="er-logo">
+            <img src="/marca/logo-b-hd.png" alt="" width={48} height={48} />
+            <div><b>CONTROL</b><small>{bodega ? `CD38 · ${bodega}` : "CD38"}</small></div>
           </div>
+          <div className="er-tit">
+            <p className="er-ojo">Corrección de renglón · Base de datos</p>
+            <h2 id="er-t">{r ? <><span className="er-mono">{r.sku}</span>{r.material}</> : "Abriendo el renglón…"}</h2>
+            {r && r.recorrido_estado !== "cerrado" && <p className="er-sub">Este recorrido sigue abierto: alguien lo puede estar contando.</p>}
+          </div>
+          {r && (
+            <dl className="er-ref">
+              <div><dt>Recorrido</dt><dd className="er-mono">{r.recorrido}</dd></div>
+              <div><dt>Fecha</dt><dd className="er-mono">{r.contado_en ? ddmmaa(r.contado_en) : r.fecha ? r.fecha.split("-").reverse().map((x, j) => (j === 2 ? x.slice(2) : x)).join("/") : "—"}</dd></div>
+              <div><dt>Contó</dt><dd>{r.conto ?? "—"}</dd></div>
+              <div><dt>Hora</dt><dd className="er-mono">{hora(r.contado_en) || "—"}</dd></div>
+            </dl>
+          )}
           <button type="button" className="er-x" onClick={cerrar} disabled={ocupado} aria-label="Cerrar" title="Cerrar (Esc)">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
           </button>
         </header>
 
         {!f || !r ? (
-          <div className="er-cuerpo">{mal ? <p className="er-mal" role="alert">{mal}</p> : <p className="er-nota">Trayendo todo lo del renglón…</p>}</div>
+          <div className="er-cuerpo er-vacio">{mal ? <p className="er-mal" role="alert">{mal}</p> : <p className="er-nota">Trayendo todo lo del renglón…</p>}</div>
         ) : (
           <div className="er-cuerpo">
-            {/* QUÉ Y DÓNDE */}
-            <section className="er-bloque">
-              <h3>Qué y dónde</h3>
-              <div className={"er-campo" + cambiado("sku")}><span>Código (SKU)</span>
-                <Selector valor={f.sku} onCambiar={(v) => poner("sku", v)} opciones={opcProd.length ? opcProd : [{ valor: f.sku, codigo: f.sku, etiqueta: r.material }]} buscar ariaLabel="Código" />
-                {f.sku !== r.sku && prod && <small>Antes: {r.sku} · {r.material}{prod.tipo_material !== r.tipo_material ? ` · ojo: pasa de ${r.tipo_material.toLowerCase()} a ${prod.tipo_material.toLowerCase()}` : ""}</small>}
-              </div>
-              <div className={"er-campo" + cambiado("ubicacion")}><span>Ubicación</span>
-                <Selector valor={f.ubicacion} onCambiar={(v) => poner("ubicacion", v)} opciones={opcUbi.length ? opcUbi : [{ valor: f.ubicacion, etiqueta: f.ubicacion }]} buscar ariaLabel="Ubicación" />
-                {f.ubicacion !== (r.ubicacion ?? "") && <small>Antes: {r.ubicacion ?? "—"}</small>}
-              </div>
-            </section>
-
-            {/* ESTADO */}
-            <section className="er-bloque">
-              <h3>Estado</h3>
-              <div className={"er-campo" + cambiado("estado_envase")}><span>Estado{esEnvase ? " del envase" : ""} (LAVADO, RETORNO…)</span>
-                <Selector valor={f.estado_envase} onCambiar={(v) => poner("estado_envase", v)} opciones={opcEst} buscar ariaLabel="Estado" />
-                {f.estado_envase !== (r.estado_envase ?? "") && <small>Antes: {r.estado_envase ?? "sin estado"}</small>}
-              </div>
-              <div className={"er-campo" + cambiado("pasado")}><span>En la BD</span>
-                <Seg etiqueta="Estado en la BD" valor={f.pasado} opciones={[[false, "Por pasar"], [true, "Pasado"]]} cambiar={(v) => poner("pasado", v)} />
-                {r.pasado && r.pasado_en && <small>Lo marcó {r.pasado_por ?? "—"} · {fechaHora(r.pasado_en)}</small>}
-              </div>
-            </section>
-
-            {/* CUÁNTO */}
-            <section className="er-bloque">
-              <h3>Cuánto</h3>
-              <div className={"er-campo" + (["estibas", "saldo", "cajas"].some((k) => k in cambios) ? " er-cambio" : "")}><span>Cómo se contó</span>
-                <Seg etiqueta="Cómo se contó" valor={f.modo} opciones={[["estibas", "Estibas + saldo"], ["cajas", "Cajas"]]} cambiar={(v) => poner("modo", v)} />
-              </div>
-              <div className="er-fila">
-                {f.modo === "estibas" ? (
-                  <>
-                    <label className="er-campo er-num"><span>Estibas</span><input inputMode="numeric" value={f.estibas} onChange={(e) => poner("estibas", e.target.value)} /></label>
-                    <label className="er-campo er-num"><span>Saldo (cajas)</span><input inputMode="numeric" value={f.saldo} onChange={(e) => poner("saldo", e.target.value)} /></label>
-                  </>
-                ) : (
-                  <label className="er-campo er-num"><span>Cajas</span><input inputMode="numeric" value={f.cajas} onChange={(e) => poner("cajas", e.target.value)} /></label>
-                )}
-                <label className={"er-campo er-num" + cambiado("unidades")}><span>Unid. sueltas</span><input inputMode="numeric" value={f.unidades} onChange={(e) => poner("unidades", e.target.value)} /></label>
-              </div>
-              <p className="er-total">
-                {malNum ? <span className="er-mal">Solo números enteros, sin negativos.</span> : (
-                  <>= <b>{nf.format(totalCajas ?? 0)}</b> cajas{upc > 0 && <> · <b>{nf.format((totalCajas ?? 0) * upc + (nums?.u ?? 0))}</b> unidades</>}
-                    {totalCajas !== antesCajas && <span className="er-antes"> (antes {nf.format(antesCajas)} cajas)</span>}
-                    {f.modo === "estibas" && <small> · {factor ? `${nf.format(factor)} cajas por estiba` : "el maestro no trae cajas por estiba"}</small>}</>
-                )}
-              </p>
-            </section>
-
-            {/* FECHAS */}
-            <section className="er-bloque">
-              <h3>Fechas</h3>
-              <div className={"er-campo" + (["venc_dia", "venc_mes", "venc_anio"].some((k) => k in cambios) ? " er-cambio" : "")}><span>Vencimiento</span>
-                <Fecha etiqueta="Vencimiento" d={f.venc_dia} m={f.venc_mes} a={f.venc_anio} cambiar={(d, m, a) => setF({ ...f, venc_dia: d, venc_mes: m, venc_anio: a })} />
-              </div>
-              <div className={"er-campo" + (["fab_dia", "fab_mes", "fab_anio"].some((k) => k in cambios) ? " er-cambio" : "")}><span>Fabricación</span>
-                <Fecha etiqueta="Fabricación" d={f.fab_dia} m={f.fab_mes} a={f.fab_anio} cambiar={(d, m, a) => setF({ ...f, fab_dia: d, fab_mes: m, fab_anio: a })} />
-                {prod?.vida_util ? (
-                  <button type="button" className="er-link" disabled={!f.fab_dia || !f.fab_mes || !f.fab_anio} onClick={calcularVenc}>
-                    Calcular el vencimiento con la vida útil ({nf.format(prod.vida_util)} días)
-                  </button>
-                ) : <small>El maestro no trae vida útil de este material.</small>}
-              </div>
-            </section>
-
-            {/* MARCAS */}
-            <section className="er-bloque">
-              <h3>Marcas</h3>
-              <div className={"er-campo" + cambiado("rotacion")}><span>Rota</span>
-                <Seg etiqueta="Rota" valor={f.rotacion} opciones={[[true, "Sí"], [false, "No"], [null, "Sin contestar"]]} cambiar={(v) => poner("rotacion", v)} />
-              </div>
-              <div className={"er-campo" + cambiado("averia")}><span>Avería</span>
-                <Seg etiqueta="Avería" valor={f.averia} opciones={[[true, "Sí"], [false, "No"]]} cambiar={(v) => poner("averia", v)} />
-              </div>
-              <div className={"er-campo" + cambiado("pnc")}><span>PNC</span>
-                <Seg etiqueta="PNC" valor={f.pnc} opciones={[[true, "Sí"], [false, "No"]]} cambiar={(v) => setF({ ...f, pnc: v, ...(v ? {} : { pnc_rotulo: null, pnc_bloqueo: null }) })} />
-              </div>
-              {f.pnc && (
-                <div className="er-fila">
-                  <div className={"er-campo" + cambiado("pnc_rotulo")}><span>¿Tiene rótulo?</span>
-                    <Seg etiqueta="Rótulo" valor={f.pnc_rotulo} opciones={[[true, "Sí"], [false, "No"], [null, "—"]]} cambiar={(v) => poner("pnc_rotulo", v)} />
-                  </div>
-                  <div className={"er-campo" + cambiado("pnc_bloqueo")}><span>¿Bloqueo mecánico?</span>
-                    <Seg etiqueta="Bloqueo mecánico" valor={f.pnc_bloqueo} opciones={[[true, "Sí"], [false, "No"], [null, "—"]]} cambiar={(v) => poner("pnc_bloqueo", v)} />
-                  </div>
+            {/* ---------------- COLUMNA 1 ---------------- */}
+            <div className="er-col">
+              <section className="er-bloque">
+                <Titulo n="01" t="Qué y dónde" />
+                <div className={"er-campo" + cambiado("sku")}><span>Código (SKU)</span>
+                  <Selector valor={f.sku} onCambiar={(v) => poner("sku", v)} opciones={opcProd} buscar ariaLabel="Código" />
+                  {f.sku !== r.sku && prod && <small>Antes: {r.sku} · {r.material}{prod.tipo_material !== r.tipo_material ? ` · ojo: pasa de ${r.tipo_material.toLowerCase()} a ${prod.tipo_material.toLowerCase()}` : ""}</small>}
                 </div>
-              )}
-            </section>
+                <div className={"er-campo" + cambiado("ubicacion")}><span>Ubicación</span>
+                  <Selector valor={f.ubicacion} onCambiar={(v) => poner("ubicacion", v)} opciones={opcUbi.length ? opcUbi : [{ valor: f.ubicacion, etiqueta: f.ubicacion }]} buscar ariaLabel="Ubicación" />
+                  {f.ubicacion !== (r.ubicacion ?? "") && <small>Antes: {r.ubicacion ?? "—"}</small>}
+                </div>
+              </section>
+              <section className="er-bloque">
+                <Titulo n="02" t="Estado" />
+                <div className={"er-campo" + cambiado("estado_envase")}><span>Estado{esEnvase ? " del envase" : ""}</span>
+                  <Selector valor={f.estado_envase} onCambiar={(v) => poner("estado_envase", v)} opciones={opcEst} buscar ariaLabel="Estado" />
+                  {f.estado_envase !== (r.estado_envase ?? "") && <small>Antes: {r.estado_envase ?? "sin estado"}</small>}
+                </div>
+                <div className={"er-campo" + cambiado("pasado")}><span>En la BD</span>
+                  <Seg etiqueta="Estado en la BD" valor={f.pasado} opciones={[[false, "Por pasar"], [true, "Pasado"]]} cambiar={(v) => poner("pasado", v)} />
+                  {r.pasado && r.pasado_en && <small>Lo marcó {r.pasado_por ?? "—"} · {fechaHora(r.pasado_en)}</small>}
+                </div>
+              </section>
+            </div>
 
-            {/* OBSERVACIÓN */}
-            <section className="er-bloque er-ancho">
-              <label className={"er-campo" + cambiado("nota")}><span>Observación</span>
-                <textarea rows={2} value={f.nota} onChange={(e) => poner("nota", e.target.value)} placeholder="Sin observación" />
-              </label>
-            </section>
+            {/* ---------------- COLUMNA 2 ---------------- */}
+            <div className="er-col">
+              <section className="er-bloque">
+                <Titulo n="03" t="Cantidad" />
+                <div className={"er-campo" + (["estibas", "saldo", "cajas"].some((k) => k in cambios) ? " er-cambio" : "")}><span>Cómo se contó</span>
+                  <Seg etiqueta="Cómo se contó" valor={f.modo} opciones={[["estibas", "Estibas + saldo"], ["cajas", "Cajas"]]} cambiar={(v) => poner("modo", v)} />
+                </div>
+                <div className="er-fila">
+                  {f.modo === "estibas" ? (
+                    <>
+                      <label className="er-campo er-num"><span>Estibas</span><input inputMode="numeric" value={f.estibas} onChange={(e) => poner("estibas", e.target.value)} /></label>
+                      <label className="er-campo er-num"><span>Saldo</span><input inputMode="numeric" value={f.saldo} onChange={(e) => poner("saldo", e.target.value)} /></label>
+                    </>
+                  ) : (
+                    <label className="er-campo er-num"><span>Cajas</span><input inputMode="numeric" value={f.cajas} onChange={(e) => poner("cajas", e.target.value)} /></label>
+                  )}
+                </div>
+                <label className={"er-campo er-num" + cambiado("unidades")}><span>Unidades sueltas</span><input inputMode="numeric" value={f.unidades} onChange={(e) => poner("unidades", e.target.value)} /></label>
+                <div className="er-total" aria-live="polite">
+                  {malNum ? <span className="er-mal">Solo números enteros, sin negativos.</span> : (
+                    <>
+                      <b>{nf.format(totalCajas ?? 0)}</b>
+                      <span>
+                        cajas{upc > 0 && <> · {nf.format((totalCajas ?? 0) * upc + (nums?.u ?? 0))} unidades</>}
+                        <br />
+                        {totalCajas !== antesCajas ? <em>antes {nf.format(antesCajas)} cajas</em>
+                          : f.modo === "estibas" ? (factor ? `${nf.format(factor)} cajas por estiba` : "el maestro no trae cajas por estiba") : "contado en cajas"}
+                      </span>
+                    </>
+                  )}
+                </div>
+              </section>
+              <section className="er-bloque">
+                <Titulo n="04" t="Fechas" />
+                <div className={"er-campo" + (["venc_dia", "venc_mes", "venc_anio"].some((k) => k in cambios) ? " er-cambio" : "")}><span>Vencimiento</span>
+                  <Fecha etiqueta="Vencimiento" d={f.venc_dia} m={f.venc_mes} a={f.venc_anio} cambiar={(d, m, a) => setF({ ...f, venc_dia: d, venc_mes: m, venc_anio: a })} />
+                </div>
+                <div className={"er-campo" + (["fab_dia", "fab_mes", "fab_anio"].some((k) => k in cambios) ? " er-cambio" : "")}><span>Fabricación</span>
+                  <Fecha etiqueta="Fabricación" d={f.fab_dia} m={f.fab_mes} a={f.fab_anio} cambiar={(d, m, a) => setF({ ...f, fab_dia: d, fab_mes: m, fab_anio: a })} />
+                  {prod?.vida_util ? (
+                    <button type="button" className="er-link" disabled={!f.fab_dia || !f.fab_mes || !f.fab_anio} onClick={calcularVenc}>
+                      Calcular el vencimiento con la vida útil ({nf.format(prod.vida_util)} días)
+                    </button>
+                  ) : <small>El maestro no trae vida útil de este material.</small>}
+                </div>
+              </section>
+            </div>
 
-            {/* LO SECUNDARIO, AL FINAL Y CERRADO */}
-            {r.historial.length > 0 && (
-              <details className="er-hist er-ancho">
-                <summary>Historial de correcciones ({r.historial.length})</summary>
-                <ol>
-                  {r.historial.map((h, i) => (
-                    <li key={i}>
-                      <b>{fechaHora(h.en)} · {h.quien}</b>
-                      <span>{Object.keys(h.despues).map((k) => `${NOMBRE[k] ?? k}: ${verValor(k, h.antes[k])} → ${verValor(k, h.despues[k])}`).join(" · ")}</span>
-                    </li>
-                  ))}
-                </ol>
-              </details>
-            )}
+            {/* ---------------- COLUMNA 3 ---------------- */}
+            <div className="er-col">
+              <section className="er-bloque">
+                <Titulo n="05" t="Marcas" />
+                <div className={"er-campo" + cambiado("rotacion")}><span>Rota</span>
+                  <Seg etiqueta="Rota" valor={f.rotacion} opciones={[[true, "Sí"], [false, "No"], [null, "Sin contestar"]]} cambiar={(v) => poner("rotacion", v)} />
+                </div>
+                <div className={"er-campo" + cambiado("averia")}><span>Avería</span>
+                  <Seg etiqueta="Avería" valor={f.averia} opciones={[[true, "Sí"], [false, "No"]]} cambiar={(v) => poner("averia", v)} />
+                </div>
+                <div className={"er-campo" + cambiado("pnc")}><span>PNC</span>
+                  <Seg etiqueta="PNC" valor={f.pnc} opciones={[[true, "Sí"], [false, "No"]]} cambiar={(v) => setF({ ...f, pnc: v, ...(v ? {} : { pnc_rotulo: null, pnc_bloqueo: null }) })} />
+                </div>
+                {f.pnc && (
+                  <>
+                    <div className={"er-campo" + cambiado("pnc_rotulo")}><span>¿Tiene rótulo?</span>
+                      <Seg etiqueta="Rótulo" valor={f.pnc_rotulo} opciones={[[true, "Sí"], [false, "No"], [null, "—"]]} cambiar={(v) => poner("pnc_rotulo", v)} />
+                    </div>
+                    <div className={"er-campo" + cambiado("pnc_bloqueo")}><span>¿Bloqueo mecánico?</span>
+                      <Seg etiqueta="Bloqueo mecánico" valor={f.pnc_bloqueo} opciones={[[true, "Sí"], [false, "No"], [null, "—"]]} cambiar={(v) => poner("pnc_bloqueo", v)} />
+                    </div>
+                  </>
+                )}
+              </section>
+              <section className="er-bloque">
+                <Titulo n="06" t="Observación" />
+                <label className={"er-campo" + cambiado("nota")}><span className="sr">Observación</span>
+                  <textarea rows={3} value={f.nota} onChange={(e) => poner("nota", e.target.value)} placeholder="Sin observación" />
+                </label>
+              </section>
+              <section className="er-bloque">
+                <Titulo n="07" t="Historial" />
+                {r.historial.length === 0 ? <p className="er-nota">Sin correcciones todavía.</p> : (
+                  <details className="er-hist">
+                    <summary>{r.historial.length} {r.historial.length === 1 ? "corrección" : "correcciones"} · ver</summary>
+                    <ol>
+                      {r.historial.map((h, i) => (
+                        <li key={i}>
+                          <b>{fechaHora(h.en)} · {h.quien}</b>
+                          <span>{Object.keys(h.despues).map((k) => `${NOMBRE[k] ?? k}: ${verValor(k, h.antes[k])} → ${verValor(k, h.despues[k])}`).join(" · ")}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
+                )}
+              </section>
+            </div>
           </div>
         )}
 
