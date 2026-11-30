@@ -892,12 +892,13 @@ export const MODULOS: Modulo[] = [
       { nombre: "Historial cíclico", ruta: "/inventario/producto/historial", rama: "producto", grupo: "Cíclico" },
       { nombre: "Contar", ruta: "/inventario/producto/contar", rama: "producto" },
       { nombre: "Análisis de diferencia", ruta: "/inventario/producto/analisis", rama: "producto" },
-      /* VERTIMIENTO, EN EL ORDEN DEL PROCESO: el Registro (inventario inicial y baja) → el operario vierte → Control lleva el
+      /* VERTIMIENTO, EN EL ORDEN DEL PROCESO (por ahora SOLO PARA QUIEN MANDA: «que por ahora solo lo vean los super admin».
+         Para abrírselo a los operarios, quitar `soloManda` y dar los permisos en Roles): el Registro (inventario inicial y baja) → el operario vierte → Control lleva el
          pendiente por SKU y lo vertido de más → el tablero sale de ahí. */
-      { nombre: "Registro", ruta: "/inventario/vertimiento/cargar", rama: "vertimiento" },
-      { nombre: "Verter", ruta: "/inventario/vertimiento", rama: "vertimiento" },
-      { nombre: "Control", ruta: "/inventario/vertimiento/control", rama: "vertimiento" },
-      { nombre: "Tablero", ruta: "/inventario/vertimiento/tablero", rama: "vertimiento" },
+      { nombre: "Registro", ruta: "/inventario/vertimiento/cargar", rama: "vertimiento", soloManda: true },
+      { nombre: "Verter", ruta: "/inventario/vertimiento", rama: "vertimiento", soloManda: true },
+      { nombre: "Control", ruta: "/inventario/vertimiento/control", rama: "vertimiento", soloManda: true },
+      { nombre: "Tablero", ruta: "/inventario/vertimiento/tablero", rama: "vertimiento", soloManda: true },
     ],
   },
 ];
