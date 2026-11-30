@@ -47,7 +47,8 @@ export function Cargar({ reglasIniciales, productos, hoy, puedeEditar }: {
   const supabase = useMemo(() => createClient(), []);
   const [pedir, dialogo] = useConfirmar();
   const entrada = useRef<HTMLInputElement>(null);
-  const [tipo, setTipo] = useState<Tipo>("inicial");
+  /* ABRE EN LA BAJA: el inventario inicial se carga una vez; la baja es lo de todos los días. */
+  const [tipo, setTipo] = useState<Tipo>("baja");
   const [hoja, setHoja] = useState<Hoja>("subir");
   const [fecha, setFecha] = useState(hoy);
   const [archivo, setArchivo] = useState<string | null>(null);
@@ -269,7 +270,7 @@ export function Cargar({ reglasIniciales, productos, hoy, puedeEditar }: {
     <>
       {dialogo}
       <div className="reg-hojas" role="tablist" aria-label="Qué vas a cargar">
-        {(["inicial", "baja"] as const).map((t) => (
+        {(["baja", "inicial"] as const).map((t) => (
           <button key={t} type="button" role="tab" aria-selected={tipo === t} className={tipo === t ? "on" : ""} onClick={() => cambiarTipo(t)}>{NOMBRE_TIPO[t]}</button>
         ))}
       </div>
