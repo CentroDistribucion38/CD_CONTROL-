@@ -88,6 +88,35 @@
 .vt .vt-vacio-v b { font: 900 18px var(--fe-titulo) }
 .vt .vt-vacio-v span { font-size: 13.5px; color: var(--fe-gris); max-width: 42ch }
 
+.vt .vt-modos { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--fe-linea) }
+.vt .vt-modos button { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border: 0; border-radius: 0; background: #F7F8FA; color: var(--fe-gris); text-align: left; cursor: pointer; font: 800 15px var(--fe-titulo); box-shadow: inset 0 -3px 0 transparent }
+.vt .vt-modos button + button { border-left: 1px solid var(--fe-linea) }
+.vt .vt-modos button small { display: block; font: 600 12px var(--fe-texto); color: var(--fe-gris); margin-top: 1px }
+.vt .vt-modos button svg { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+.vt .vt-modos button.on { background: #fff; color: var(--fe-tinta); box-shadow: inset 0 -3px 0 var(--vt-ambar) }
+.vt .vt-modos button.on svg { stroke: var(--vt-oro) }
+.vt .vt-modos button:hover:not(.on) { background: #FFFBEF }
+.vt .vt-desde { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px }
+.vt .vt-desde button { display: grid; gap: 2px; padding: 12px 14px; border: 1.5px solid var(--fe-linea); background: #fff; border-radius: 0; text-align: left; cursor: pointer; color: var(--fe-tinta) }
+.vt .vt-desde button b { font: 900 14px var(--fe-titulo) }
+.vt .vt-desde button span { font-size: 12.5px; color: var(--fe-gris) }
+.vt .vt-desde button:hover { border-color: var(--vt-oro) }
+.vt .vt-desde button.on { border-color: var(--vt-oro); background: var(--vt-crema); box-shadow: inset 4px 0 0 var(--vt-oro) }
+.vt .vt-cant { display: grid; grid-template-columns: 1fr; gap: 8px }
+.vt .vt-cant.dos { grid-template-columns: minmax(0, 2fr) minmax(120px, 1fr) }
+.vt .vt-sueltas { grid-template-columns: 1fr }
+.vt .vt-sueltas label { border: 0 }
+.vt .vt-nota-c { margin: 6px 0 0; font-size: 12.5px; color: #6B5000 }
+.vt .vt-iso-c { display: grid; grid-template-columns: 52px 90px 52px minmax(0, 1fr); align-items: center; gap: 0 }
+.vt .vt-iso-c button { height: 48px; border: 1.5px solid var(--fe-linea); background: #F4F5F7; border-radius: 0; font: 900 22px var(--fe-titulo); color: var(--fe-tinta); cursor: pointer }
+.vt .vt-iso-c button:disabled { opacity: .35; cursor: default }
+.vt .vt-iso-c input { height: 48px; width: 100%; border: 1.5px solid var(--fe-linea); border-left: 0; border-right: 0; text-align: center; font: 900 22px var(--fe-titulo); border-radius: 0 }
+.vt .vt-iso-c span { padding-left: 12px; font-size: 12.5px; color: var(--fe-gris); line-height: 1.4 }
+.vt .vt-tipo { display: inline-block; margin-right: 6px; padding: 1px 6px; font: 800 10.5px var(--fe-titulo); border: 1px solid var(--fe-linea); color: var(--fe-gris) }
+.vt .vt-tipo.v { border-color: #E9CF8C; background: var(--vt-crema); color: #6B5000 }
+.vt .vt-top .n3 { grid-column: 1 / -1; font: 700 11px var(--fe-titulo); letter-spacing: .08em; color: var(--fe-gris) }
+.vt .vt-enlace { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; font: inherit; cursor: pointer; font-weight: 700 }
+
 /* el lado */
 .vt .vt-lado { display: grid; gap: 14px; min-width: 0 }
 .vt .vt-kpis { display: grid; grid-template-columns: 1fr 1fr; background: var(--fe-papel); border: 1px solid var(--fe-linea) }
@@ -127,6 +156,13 @@
 }
 @media (max-width: 560px) {
   .vt .vt-pane-cab, .vt .vt-pane-cuerpo { padding-left: 14px; padding-right: 14px }
+  .vt .vt-modos button { padding: 10px 12px; font-size: 14px }
+  .vt .vt-cant.dos { grid-template-columns: 1fr }
+  .vt .vt-num { grid-template-columns: 60px 1fr 60px; height: 70px }
+  .vt .vt-sueltas { grid-template-columns: 1fr; height: 60px }
+  .vt .vt-sueltas input { font-size: 30px }
+  .vt .vt-iso-c { grid-template-columns: 48px 80px 48px }
+  .vt .vt-iso-c span { grid-column: 1 / -1; padding: 6px 0 0 }
   .vt .vt-prod { grid-template-columns: 1fr }
   .vt .vt-prod .hay { grid-row: auto; text-align: left; display: flex; align-items: baseline; gap: 8px }
   .vt .vt-prod .hay b { font-size: 26px }
@@ -195,15 +231,17 @@
 .vt .vt-fam > span:last-child { text-align: right; font: 600 12.5px ui-monospace, "IBM Plex Mono", monospace; white-space: nowrap }
 .vt .vt-ancho { grid-column: 1 / -1 }
 .vt .vt-curva { grid-column: span 2 }
+.vt .vt-turnos { grid-column: span 2 }
 
 @media (max-width: 1180px) {
   .vt .vt-tab { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) }
   .vt .vt-hero { grid-row: auto; grid-column: 1 / -1 }
   .vt .vt-dos { grid-template-columns: 1fr }
+  .vt .vt-isos { grid-column: 1 / -1 }
 }
 @media (max-width: 720px) {
   .vt .vt-tab { grid-template-columns: 1fr }
-  .vt .vt-curva { grid-column: auto }
+  .vt .vt-curva, .vt .vt-turnos { grid-column: auto }
   .vt .vt-hero .v { font-size: 46px }
   .vt .vt-ley { position: static; margin-bottom: 8px }
 }

@@ -1,5 +1,5 @@
 import { misPermisos } from "@/lib/permisos";
-import { leerPendiente, leerVertidos } from "@/modulos/vertimiento/datos";
+import { leerPendiente, leerTraslados, leerUbicaciones, leerVertidos } from "@/modulos/vertimiento/datos";
 import "../../fefo.css";
 import "../../casco/casco.css";
 import "../vertimiento.css";
@@ -14,11 +14,11 @@ export const dynamic = "force-dynamic";
  * fue eso de más, para hacerle seguimiento».
  */
 export default async function ControlVertimientoPage() {
-  const [permisos, pendiente, vertidos] = await Promise.all([misPermisos(), leerPendiente(), leerVertidos()]);
+  const [permisos, pendiente, vertidos, ubicaciones, traslados] = await Promise.all([misPermisos(), leerPendiente(), leerVertidos(), leerUbicaciones(), leerTraslados()]);
   if (pendiente.sinTabla) return <FaltaSql ojo="INVENTARIO · VERTIMIENTO · CONTROL" />;
   return (
     <div className="fe cas vt">
-      <Control pendiente={pendiente.lista} vertidos={vertidos.lista} error={pendiente.error ?? vertidos.error}
+      <Control pendiente={pendiente.lista} vertidos={vertidos.lista} ubicaciones={ubicaciones.falta ? null : ubicaciones.lista} traslados={traslados} error={pendiente.error ?? vertidos.error}
                puedeRevisar={permisos.puedeEditar("/inventario/vertimiento/cargar")} />
     </div>
   );

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { toBlob } from "html-to-image";
 import { traducirError } from "@/lib/errores";
-import type { EntradaVert, PendienteVert, VertidoVert } from "@/modulos/vertimiento/datos";
+import type { EntradaVert, PendienteVert, UbicacionVert, VertidoVert } from "@/modulos/vertimiento/datos";
 
 /**
  * VERTIMIENTO · TABLERO — en la gama del tablero de casco: oro oscuro, ámbar, durazno y grafito, con los porcentajes
@@ -25,8 +25,8 @@ const dia = (iso: string) => new Date(iso + "T12:00:00").toLocaleDateString("es-
 const masDias = (iso: string, n: number) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) };
 const entre = (a: string, b: string) => Math.round((new Date(b + "T12:00:00").getTime() - new Date(a + "T12:00:00").getTime()) / 86400000);
 
-export function Tablero({ pendiente, vertidos, entradas, hoy, error }: {
-  pendiente: PendienteVert[]; vertidos: VertidoVert[]; entradas: EntradaVert[]; hoy: string; error: string | null;
+export function Tablero({ pendiente, vertidos, entradas, ubicaciones, hoy, error }: {
+  pendiente: PendienteVert[]; vertidos: VertidoVert[]; entradas: EntradaVert[]; ubicaciones: UbicacionVert[] | null; hoy: string; error: string | null;
 }) {
   const caja = useRef<HTMLDivElement>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -80,32 +80,37 @@ export function Tablero({ pendiente, vertidos, entradas, hoy, error }: {
     return out;
   }, [entradas, vertidos, hoy, hlDe]);
 
-  /* ---------- POR UBICACIÓN: el pendiente de cada SKU repartido según de qué almacén entró. ---------- */
-  const ubicaciones = useMemo(() => {
-    const peso = new Map<string, Map<string, number>>();
-    for (const e of entradas) {
-      if (e.destino !== "pendiente") continue;
-      const m = peso.get(e.sku) ?? new Map<string, number>();
-      const k = (e.almacen ?? "Sin almacén").trim() || "Sin almacén";
-      m.set(k, (m.get(k) ?? 0) + e.cajas); peso.set(e.sku, m);
-    }
+  /* ---------- POR UBICACIÓN: dónde está HOY lo que falta (lo cargado ± los traslados − lo vertido en BTS). Si todavía no
+     está el SQL del traslado, se reparte el pendiente según el almacén por el que entró. ---------- */
+  const ubic = useMemo(() => {
     const r = new Map<string, number>();
-    for (const p of pendiente) {
-      if (p.pendiente <= 0) continue;
-      const hl = p.pendiente * (p.hl_caja ?? 0);
-      const m = peso.get(p.sku);
-      const total = m ? [...m.values()].reduce((a, b) => a + b, 0) : 0;
-      if (!m || total <= 0) { r.set("Sin almacén", (r.get("Sin almacén") ?? 0) + hl); continue }
-      for (const [k, c] of m) r.set(k, (r.get(k) ?? 0) + hl * (c / total));
+    if (ubicaciones) {
+      for (const u of ubicaciones) r.set(u.ubicacion, (r.get(u.ubicacion) ?? 0) + u.cajas * (u.hl_caja ?? 0));
+    } else {
+      const peso = new Map<string, Map<string, number>>();
+      for (const e of entradas) {
+        if (e.destino !== "pendiente") continue;
+        const m = peso.get(e.sku) ?? new Map<string, number>();
+        const k = (e.almacen ?? "Sin almacén").trim().toUpperCase() || "SIN ALMACÉN";
+        m.set(k, (m.get(k) ?? 0) + e.cajas); peso.set(e.sku, m);
+      }
+      for (const p of pendiente) {
+        if (p.pendiente <= 0) continue;
+        const hl = p.pendiente * (p.hl_caja ?? 0);
+        const m = peso.get(p.sku);
+        const total = m ? [...m.values()].reduce((a, b) => a + b, 0) : 0;
+        if (!m || total <= 0) { r.set("SIN ALMACÉN", (r.get("SIN ALMACÉN") ?? 0) + hl); continue }
+        for (const [k, c] of m) r.set(k, (r.get(k) ?? 0) + hl * (c / total));
+      }
     }
-    const lista = [...r.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+    const lista = [...r.entries()].filter(([, v]) => v > 0.0005).sort((a, b) => b[1] - a[1]);
     const suma = lista.reduce((t, [, v]) => t + v, 0);
-    /* Más de 5 almacenes no se leen en una dona: del sexto en adelante van juntos. */
+    /* Más de 5 ubicaciones no se leen en una dona: de la sexta en adelante van juntas. */
     const top = lista.slice(0, 5);
     const resto = lista.slice(5).reduce((t, [, v]) => t + v, 0);
-    if (resto > 0) top.push(["Otros", resto]);
-    return { lista: top.map(([k, v], i) => ({ k, v, p: suma ? v / suma : 0, c: PALETA[i % PALETA.length] })), suma };
-  }, [entradas, pendiente]);
+    if (resto > 0) top.push(["OTRAS", resto]);
+    return { lista: top.map(([k, v], i) => ({ k, v, p: suma ? v / suma : 0, c: k === "BTS" ? AMBAR : PALETA[i % PALETA.length] })), suma };
+  }, [entradas, pendiente, ubicaciones]);
 
   const familias = useMemo(() => {
     const m = new Map<string, number>();
@@ -128,6 +133,20 @@ export function Tablero({ pendiente, vertidos, entradas, hoy, error }: {
     }
     const filas = dias.map((d) => ({ d, t: m.get(d)!, total: [1, 2, 3].reduce((s, k) => s + m.get(d)![k], 0) }));
     return { filas, porTurno, max: Math.max(0, ...filas.map((f) => f.total)), suma: porTurno[1] + porTurno[2] + porTurno[3] };
+  }, [vertidos, hoy]);
+  /* Los isotanques que se llenaron, por día y turno (los mismos 14 días). */
+  const isos = useMemo(() => {
+    const dias = Array.from({ length: 14 }, (_, i) => masDias(hoy, i - 13));
+    const m = new Map(dias.map((d) => [d, { 1: 0, 2: 0, 3: 0 } as Record<number, number>]));
+    let suma = 0;
+    for (const v of vertidos) {
+      const x = m.get(v.fecha);
+      if (!x || !v.isotanques) continue;
+      x[[1, 2, 3].includes(v.turno) ? v.turno : 1] += v.isotanques; suma += v.isotanques;
+    }
+    const filas = dias.map((d) => ({ d, t: m.get(d)!, total: [1, 2, 3].reduce((s, k) => s + m.get(d)![k], 0) }));
+    const conDato = filas.filter((f) => f.total > 0).length;
+    return { filas, suma, max: Math.max(0, ...filas.map((f) => f.total)), prom: conDato ? suma / conDato : 0 };
   }, [vertidos, hoy]);
 
   const copiar = async () => {
@@ -206,12 +225,12 @@ export function Tablero({ pendiente, vertidos, entradas, hoy, error }: {
         {/* 2 · POR UBICACIÓN */}
         <div className="vt-c">
           <span className="vt-k">2 · Por ubicación</span>
-          <h3>De dónde viene lo que falta</h3>
+          <h3>{ubicaciones ? "Dónde está lo que falta" : "De dónde viene lo que falta"}</h3>
           <div className="vt-ub">
-            <Dona partes={ubicaciones.lista} total={ubicaciones.suma} />
+            <Dona partes={ubic.lista} total={ubic.suma} />
             <ol>
-              {ubicaciones.lista.length === 0 && <li style={{ gridTemplateColumns: "1fr" }}>Nada pendiente.</li>}
-              {ubicaciones.lista.map((u) => (
+              {ubic.lista.length === 0 && <li style={{ gridTemplateColumns: "1fr" }}>Nada pendiente.</li>}
+              {ubic.lista.map((u) => (
                 <li key={u.k}><i style={{ background: u.c }} /><b>{u.k}</b><span>{nf1.format(u.v)} HL</span><em>{Math.round(u.p * 100)} %</em></li>
               ))}
             </ol>
@@ -234,7 +253,7 @@ export function Tablero({ pendiente, vertidos, entradas, hoy, error }: {
         </div>
 
         {/* 4 · PRODUCTIVIDAD POR TURNO */}
-        <div className="vt-c vt-ancho">
+        <div className="vt-c vt-turnos">
           <span className="vt-k">4 · Productividad por turno</span>
           <h3>HL vertido · últimos 14 días</h3>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 12, margin: "0 0 6px", fontSize: 12 }}>
@@ -246,6 +265,17 @@ export function Tablero({ pendiente, vertidos, entradas, hoy, error }: {
             ))}
           </div>
           <Turnos filas={turnos.filas} max={turnos.max} />
+        </div>
+
+        {/* ISOTANQUES */}
+        <div className="vt-c vt-isos">
+          <span className="vt-k">Isotanques</span>
+          <h3>Isotanques llenados · 14 días</h3>
+          <div style={{ display: "flex", gap: 18, margin: "0 0 6px", fontSize: 12.5, color: "var(--fe-gris)" }}>
+            <span><b style={{ font: "900 20px var(--fe-titulo)", color: "var(--fe-tinta)" }}>{nf1.format(isos.suma)}</b> en total</span>
+            <span><b style={{ font: "900 20px var(--fe-titulo)", color: "var(--fe-tinta)" }}>{nf1.format(isos.prom)}</b> por día con vertimiento</span>
+          </div>
+          <Turnos filas={isos.filas} max={isos.max} vacio="Todavía no se han registrado isotanques" decimales />
         </div>
       </div>
     </div>
@@ -343,7 +373,9 @@ function Dona({ partes, total }: { partes: { k: string; v: number; p: number; c:
 
 const ancho0 = (W: number, n: number) => (W - 8) / Math.max(n, 1);
 
-function Turnos({ filas, max }: { filas: { d: string; t: Record<number, number>; total: number }[]; max: number }) {
+function Turnos({ filas, max, vacio = "Nada vertido en estos 14 días", decimales = false }: {
+  filas: { d: string; t: Record<number, number>; total: number }[]; max: number; vacio?: string; decimales?: boolean;
+}) {
   const [ref, W] = useAncho(960);
   const H = W < 520 ? 200 : 240, L = 4, R = 4, T = 22, B = 26;
   const angosto = ancho0(W, filas.length) < 44;
@@ -370,12 +402,12 @@ function Turnos({ filas, max }: { filas: { d: string; t: Record<number, number>;
                 </g>
               );
             })}
-            {f.total > 0 && <text x={x0 + w / 2} y={base - 5} textAnchor="middle" fontSize="11" fontWeight="800" fill="#111">{nf0.format(f.total)}</text>}
+            {f.total > 0 && <text x={x0 + w / 2} y={base - 5} textAnchor="middle" fontSize="11" fontWeight="800" fill="#111">{(decimales ? nf1 : nf0).format(f.total)}</text>}
             {(!angosto || i % 2 === 1) && <text x={x0 + w / 2} y={H - 9} textAnchor="middle" fontSize="11" fill="#6b7280">{angosto ? f.d.slice(8) : dia(f.d)}</text>}
           </g>
         );
       })}
-      {max <= 0 && <text x={W / 2} y={H / 2} textAnchor="middle" fontSize="12" fill="#6b7280">Nada vertido en estos 14 días</text>}
+      {max <= 0 && <text x={W / 2} y={H / 2} textAnchor="middle" fontSize="12" fill="#6b7280">{vacio}</text>}
     </svg>
     </div>
   );

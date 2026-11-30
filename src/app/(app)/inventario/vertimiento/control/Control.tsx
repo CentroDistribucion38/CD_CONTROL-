@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useConfirmar } from "@/components/Confirmar";
 import { Selector } from "@/components/Selector";
 import { traducirError } from "@/lib/errores";
-import type { PendienteVert, VertidoVert } from "@/modulos/vertimiento/datos";
+import type { PendienteVert, TrasladoVert, UbicacionVert, VertidoVert } from "@/modulos/vertimiento/datos";
 
 /**
  * VERTIMIENTO · CONTROL.
@@ -24,8 +24,8 @@ const nf2 = new Intl.NumberFormat("es-CO", { minimumFractionDigits: 2, maximumFr
 const cuando = (ts: string) => new Date(ts).toLocaleString("es-CO", { day: "2-digit", month: "short", hour: "numeric", minute: "2-digit" });
 const sinTilde = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-export function Control({ pendiente, vertidos, error, puedeRevisar }: {
-  pendiente: PendienteVert[]; vertidos: VertidoVert[]; error: string | null; puedeRevisar: boolean;
+export function Control({ pendiente, vertidos, ubicaciones, traslados, error, puedeRevisar }: {
+  pendiente: PendienteVert[]; vertidos: VertidoVert[]; ubicaciones: UbicacionVert[] | null; traslados: TrasladoVert[]; error: string | null; puedeRevisar: boolean;
 }) {
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
@@ -44,6 +44,16 @@ export function Control({ pendiente, vertidos, error, puedeRevisar }: {
     return () => window.removeEventListener("keydown", t);
   }, [revisando]);
 
+  /* DÓNDE ESTÁ: lo que hay en BTS (listo para verter) y lo que falta traer, por SKU. */
+  const donde = useMemo(() => {
+    const m = new Map<string, { bts: number; fuera: number; lugares: string[] }>();
+    for (const u of ubicaciones ?? []) {
+      const x = m.get(u.sku) ?? { bts: 0, fuera: 0, lugares: [] };
+      if (u.ubicacion === "BTS") x.bts += u.cajas; else { x.fuera += u.cajas; x.lugares.push(u.ubicacion) }
+      m.set(u.sku, x);
+    }
+    return m;
+  }, [ubicaciones]);
   const familias = useMemo(() => [...new Set(pendiente.map((p) => p.familia))].sort(), [pendiente]);
   const filas = useMemo(() => {
     const t = sinTilde(q.trim());
@@ -58,9 +68,10 @@ export function Control({ pendiente, vertidos, error, puedeRevisar }: {
     t.pend += p.pendiente; t.pendHl += p.pendiente * hc;
     t.vert += p.vertido; t.vertHl += p.vertido * hc;
     t.mas += p.de_mas;
+    t.btsHl += (donde.get(p.sku)?.bts ?? 0) * hc;
     if (p.pendiente > 0) t.skus++;
     return t;
-  }, { entro: 0, entroHl: 0, pend: 0, pendHl: 0, vert: 0, vertHl: 0, mas: 0, skus: 0 }), [pendiente]);
+  }, { entro: 0, entroHl: 0, pend: 0, pendHl: 0, vert: 0, vertHl: 0, mas: 0, skus: 0, btsHl: 0 }), [pendiente, donde]);
   const deMas = useMemo(() => vertidos.filter((v) => v.de_mas > 0), [vertidos]);
   const abiertos = deMas.filter((v) => !v.revisado);
   const avance = tot.entroHl > 0 ? Math.min(1, 1 - tot.pendHl / tot.entroHl) : 0;
@@ -86,17 +97,37 @@ export function Control({ pendiente, vertidos, error, puedeRevisar }: {
     router.refresh();
   };
 
+  const quitarTraslado = async (t: TrasladoVert) => {
+    const ok = await pedir({
+      titulo: `¿Quitar el traslado de ${nf1.format(t.cajas)} cajas de ${t.sku}?`,
+      dice: <>Lo registró <b>{t.quien}</b> el {cuando(t.creado_en)}. Las cajas vuelven a {t.desde}. Si ya se vertieron en BTS, primero hay que quitar ese vertimiento.</>,
+      confirmar: "Quitar el traslado", cancelar: "Cancelar", peligro: true,
+    });
+    if (!ok) return;
+    const { error: e } = await supabase.rpc("vert_anular_traslado", { p_id: t.id });
+    if (e) { setAviso({ tipo: "mal", texto: traducirError(e.message) }); return }
+    setAviso({ tipo: "ok", texto: `Se quitó el traslado de ${t.sku}.` });
+    router.refresh();
+  };
+
   const exportar = () => {
     const libro = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(filas.map((p) => ({
       SKU: p.sku, Descripción: p.descripcion, Familia: p.familia, "Inventario inicial (cj)": p.inicial, "Bajas (cj)": p.bajas, "Vertido (cj)": p.vertido,
-      "De más (cj)": p.de_mas, "Pendiente (cj)": p.pendiente, "Pendiente (HL)": p.hl_caja == null ? null : Math.round(p.pendiente * p.hl_caja * 100) / 100,
+      "De más (cj)": p.de_mas, "Pendiente (cj)": p.pendiente, "En BTS (cj)": donde.get(p.sku)?.bts ?? 0, "Por traer (cj)": donde.get(p.sku)?.fuera ?? 0, "Pendiente (HL)": p.hl_caja == null ? null : Math.round(p.pendiente * p.hl_caja * 100) / 100,
     }))), "Pendiente");
     XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(deMas.map((v) => ({
       Fecha: v.fecha, Hora: new Date(v.creado_en).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" }), Turno: v.turno, Quién: v.quien, SKU: v.sku,
       Descripción: v.descripcion, "Vertió (cj)": v.cajas, "Había (cj)": v.habia, "De más (cj)": v.de_mas, Motivo: v.motivo,
       Estado: v.revisado ? "Revisado" : "Abierto", "Revisó": v.revisor, "Nota": v.nota_revision,
     }))), "De más");
+    if (ubicaciones) XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(ubicaciones.map((u) => ({
+      SKU: u.sku, Ubicación: u.ubicacion, Cajas: Math.round(u.cajas * 1000) / 1000, HL: u.hl_caja == null ? null : Math.round(u.cajas * u.hl_caja * 100) / 100,
+    }))), "Por ubicación");
+    if (traslados.length) XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(traslados.map((t) => ({
+      Fecha: t.fecha, Hora: new Date(t.creado_en).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" }), Turno: t.turno, Quién: t.quien,
+      SKU: t.sku, Descripción: t.descripcion, Desde: t.desde, Hasta: t.hasta, Cajas: t.cajas, Unidades: t.unidades,
+    }))), "Traslados");
     XLSX.writeFile(libro, `Vertimiento - Control ${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
@@ -115,6 +146,7 @@ export function Control({ pendiente, vertidos, error, puedeRevisar }: {
 
       <div className="vt-tarjetas">
         <div><span className="vt-k">HL pendiente</span><b>{nf1.format(tot.pendHl)}</b><small>{nf0.format(tot.pend)} cajas · {tot.skus} SKU</small></div>
+        {ubicaciones && <div><span className="vt-k">Listo en BTS</span><b>{nf1.format(tot.btsHl)} HL</b><small>por traer: {nf1.format(Math.max(tot.pendHl - tot.btsHl, 0))} HL</small></div>}
         <div><span className="vt-k">Vertido</span><b>{nf1.format(tot.vertHl)} HL</b><small>{nf0.format(tot.vert)} cajas</small></div>
         <div><span className="vt-k">Avance</span><b>{Math.round(avance * 100)} %</b><small>de {nf1.format(tot.entroHl)} HL que entraron</small></div>
         <div className={abiertos.length ? "vt-mas" : ""}>
@@ -137,10 +169,10 @@ export function Control({ pendiente, vertidos, error, puedeRevisar }: {
         <table className="vt-tabla">
           <thead><tr>
             <th>SKU</th><th>Familia</th><th className="n">Inicial</th><th className="n">Bajas</th><th className="n">Vertido</th>
-            <th className="n">Pendiente cj</th><th className="n">Pendiente HL</th><th>Avance</th><th>De más</th>
+            <th className="n">Pendiente cj</th>{ubicaciones && <><th className="n">En BTS</th><th className="n">Por traer</th></>}<th className="n">Pendiente HL</th><th>Avance</th><th>De más</th>
           </tr></thead>
           <tbody>
-            {filas.length === 0 && <tr><td colSpan={9} className="vt-vacio">{pendiente.length ? "Nada con esos filtros." : <>Todavía no hay inventario cargado. Empieza en <Link href="/inventario/vertimiento/cargar">Registro</Link>.</>}</td></tr>}
+            {filas.length === 0 && <tr><td colSpan={11} className="vt-vacio">{pendiente.length ? "Nada con esos filtros." : <>Todavía no hay inventario cargado. Empieza en <Link href="/inventario/vertimiento/cargar">Registro</Link>.</>}</td></tr>}
             {filas.map((p) => {
               const entro = p.inicial + p.bajas;
               const efectivo = p.vertido - p.de_mas;
@@ -153,6 +185,10 @@ export function Control({ pendiente, vertidos, error, puedeRevisar }: {
                   <td className="n">{p.bajas ? `+${nf1.format(p.bajas)}` : "—"}</td>
                   <td className="n">{p.vertido ? nf1.format(p.vertido) : "—"}</td>
                   <td className="n"><b>{nf1.format(p.pendiente)}</b></td>
+                  {ubicaciones && <>
+                    <td className="n">{donde.get(p.sku)?.bts ? nf1.format(donde.get(p.sku)!.bts) : "—"}</td>
+                    <td className="n">{donde.get(p.sku)?.fuera ? <>{nf1.format(donde.get(p.sku)!.fuera)}<small>{donde.get(p.sku)!.lugares.join(", ")}</small></> : "—"}</td>
+                  </>}
                   <td className="n">{p.hl_caja == null ? "—" : nf2.format(p.pendiente * p.hl_caja)}</td>
                   <td><span className="vt-barra"><span><i style={{ width: `${pct * 100}%` }} /></span><small>{Math.round(pct * 100)}%</small></span></td>
                   <td>{p.de_mas > 0 ? <span className="vt-flag">+{nf1.format(p.de_mas)} cj{p.de_mas_abiertos ? " · abierto" : ""}</span> : ""}</td>
@@ -194,12 +230,34 @@ export function Control({ pendiente, vertidos, error, puedeRevisar }: {
         </table>
       </details>
 
+      {ubicaciones && (
+        <details className="vt-caja" style={{ marginTop: 12 }}>
+          <summary style={{ padding: "14px 16px", cursor: "pointer", font: "900 16px var(--fe-titulo)" }}>Traslados a BTS · {nf0.format(traslados.length)}</summary>
+          <table className="vt-tabla">
+            <thead><tr><th>Cuándo</th><th>Quién</th><th>SKU</th><th>Desde</th><th className="n">Cajas</th><th /></tr></thead>
+            <tbody>
+              {traslados.length === 0 && <tr><td colSpan={6} className="vt-vacio">Todavía no se ha pasado nada a BTS.</td></tr>}
+              {traslados.slice(0, 1500).map((t) => (
+                <tr key={t.id}>
+                  <td>{cuando(t.creado_en)}<small>Turno {t.turno}</small></td>
+                  <td>{t.quien}</td>
+                  <td><span className="cod">{t.sku}</span><small>{t.descripcion}</small></td>
+                  <td>{t.desde} → {t.hasta}</td>
+                  <td className="n">{nf1.format(t.cajas)}</td>
+                  <td>{puedeRevisar && <button type="button" className="vt-quitar" onClick={() => void quitarTraslado(t)}>Quitar</button>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      )}
+
       <details className="vt-caja" style={{ marginTop: 12 }}>
         <summary style={{ padding: "14px 16px", cursor: "pointer", font: "900 16px var(--fe-titulo)" }}>Todos los registros de vertimiento · {nf0.format(vertidos.length)}</summary>
         <table className="vt-tabla">
-          <thead><tr><th>Cuándo</th><th>Quién</th><th>SKU</th><th className="n">Cajas</th><th className="n">HL</th><th /></tr></thead>
+          <thead><tr><th>Cuándo</th><th>Quién</th><th>SKU</th><th className="n">Cajas</th><th className="n">HL</th><th className="n">Isotanques</th><th /></tr></thead>
           <tbody>
-            {vertidos.length === 0 && <tr><td colSpan={6} className="vt-vacio">Todavía no se ha registrado vertimiento.</td></tr>}
+            {vertidos.length === 0 && <tr><td colSpan={7} className="vt-vacio">Todavía no se ha registrado vertimiento.</td></tr>}
             {vertidos.slice(0, 1500).map((v) => (
               <tr key={v.id}>
                 <td>{cuando(v.creado_en)}<small>Turno {v.turno}</small></td>
@@ -207,6 +265,7 @@ export function Control({ pendiente, vertidos, error, puedeRevisar }: {
                 <td><span className="cod">{v.sku}</span><small>{v.descripcion}</small></td>
                 <td className="n">{nf1.format(v.cajas)}{v.de_mas > 0 && <small>+{nf1.format(v.de_mas)} de más</small>}</td>
                 <td className="n">{v.hl == null ? "—" : nf2.format(v.hl)}</td>
+                <td className="n">{v.isotanques ? nf1.format(v.isotanques) : "—"}</td>
                 <td>{puedeRevisar && <button type="button" className="vt-quitar" onClick={() => void quitar(v)}>Quitar</button>}</td>
               </tr>
             ))}

@@ -17,6 +17,13 @@ export type VertidoVert = {
   id: string; sku: string; descripcion: string | null; cajas: number; habia: number; de_mas: number; motivo: string | null;
   hl: number | null; turno: number; fecha: string; creado_en: string; creado_por: string | null; quien: string;
   revisado: boolean; revisado_en: string | null; nota_revision: string | null; revisor: string | null;
+  unidades: number | null; isotanques: number;
+};
+/** Lo que hay de un SKU en una ubicación (BODEGA 38, BTS, EXPORTACIÓN, CARNAVAL…), en cajas. */
+export type UbicacionVert = { sku: string; ubicacion: string; cajas: number; hl_caja: number | null };
+export type TrasladoVert = {
+  id: string; sku: string; descripcion: string | null; desde: string; hasta: string; cajas: number; unidades: number | null;
+  nota: string | null; turno: number; fecha: string; creado_en: string; creado_por: string | null; quien: string;
 };
 export type CargaVert = { id: string; tipo: "inicial" | "baja"; archivo: string; fecha: string; leidas: number; creado_en: string; quien: string; filas: number; cajas: number; hl: number };
 export type EntradaVert = {
@@ -65,9 +72,38 @@ export async function leerVertidos(desde?: string): Promise<{ lista: VertidoVert
       fecha: String(x.fecha), creado_en: String(x.creado_en), creado_por: (x.creado_por as string) ?? null,
       quien: n.get(String(x.creado_por ?? "")) ?? "—", revisado: !!x.revisado, revisado_en: (x.revisado_en as string) ?? null,
       nota_revision: (x.nota_revision as string) ?? null, revisor: x.revisado_por ? n.get(String(x.revisado_por)) ?? null : null,
+      unidades: x.unidades == null ? null : Number(x.unidades), isotanques: num(x.isotanques),
     })),
     error: null,
   };
+}
+
+/** Lo que hay de cada SKU en cada ubicación. Si falta el SQL del traslado, `falta` y la lista vacía. */
+export async function leerUbicaciones(): Promise<{ lista: UbicacionVert[]; falta: boolean }> {
+  const sb = await createClient();
+  const r = await todas<Record<string, unknown>>((d, h) => sb.from("v_vert_ubicacion").select("sku, ubicacion, cajas, hl_caja").order("sku").range(d, h));
+  if (r.error) return { lista: [], falta: true };
+  return {
+    lista: r.data.map((x) => ({ sku: String(x.sku), ubicacion: String(x.ubicacion), cajas: num(x.cajas), hl_caja: x.hl_caja == null ? null : Number(x.hl_caja) }))
+      .filter((x) => x.cajas > 0.0005),
+    falta: false,
+  };
+}
+
+export async function leerTraslados(desde?: string): Promise<TrasladoVert[]> {
+  const sb = await createClient();
+  const r = await todas<Record<string, unknown>>((d, h) => {
+    let q = sb.from("vert_traslados").select("*").order("creado_en", { ascending: false });
+    if (desde) q = q.gte("fecha", desde);
+    return q.range(d, h);
+  });
+  if (r.error) return [];
+  const n = await nombres(r.data.map((x) => String(x.creado_por ?? "")));
+  return r.data.map((x) => ({
+    id: String(x.id), sku: String(x.sku), descripcion: (x.descripcion as string) ?? null, desde: String(x.desde), hasta: String(x.hasta),
+    cajas: num(x.cajas), unidades: x.unidades == null ? null : Number(x.unidades), nota: (x.nota as string) ?? null, turno: num(x.turno),
+    fecha: String(x.fecha), creado_en: String(x.creado_en), creado_por: (x.creado_por as string) ?? null, quien: n.get(String(x.creado_por ?? "")) ?? "—",
+  }));
 }
 
 /** Lo que entró (inventario inicial y bajas), fila por fila. */

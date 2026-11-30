@@ -1,4 +1,4 @@
-import { hoyBogota, leerEntradas, leerPendiente, leerVertidos } from "@/modulos/vertimiento/datos";
+import { hoyBogota, leerEntradas, leerPendiente, leerUbicaciones, leerVertidos } from "@/modulos/vertimiento/datos";
 import "../../fefo.css";
 import "../../casco/casco.css";
 import "../vertimiento.css";
@@ -15,11 +15,11 @@ export const dynamic = "force-dynamic";
  * semana. Colores del tablero de casco, con los porcentajes a la vista.
  */
 export default async function TableroVertimientoPage() {
-  const [pendiente, vertidos, entradas] = await Promise.all([leerPendiente(), leerVertidos(), leerEntradas()]);
+  const [pendiente, vertidos, entradas, ubicaciones] = await Promise.all([leerPendiente(), leerVertidos(), leerEntradas(), leerUbicaciones()]);
   if (pendiente.sinTabla) return <FaltaSql ojo="INVENTARIO · VERTIMIENTO · TABLERO" />;
   return (
     <div className="fe cas vt">
-      <Tablero pendiente={pendiente.lista} vertidos={vertidos.lista} entradas={entradas.lista} hoy={hoyBogota()}
+      <Tablero pendiente={pendiente.lista} vertidos={vertidos.lista} entradas={entradas.lista} ubicaciones={ubicaciones.falta ? null : ubicaciones.lista} hoy={hoyBogota()}
                error={pendiente.error ?? vertidos.error ?? entradas.error} />
     </div>
   );
