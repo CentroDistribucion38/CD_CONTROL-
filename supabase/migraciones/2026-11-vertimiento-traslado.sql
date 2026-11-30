@@ -40,6 +40,9 @@ do $$ begin
   end if;
 end $$;
 
+/* Lo cargado antes de que el lector tomara la UBICACIÓN del Excel como almacén quedó con la ubicación en la otra columna. */
+update public.vert_entradas set almacen = ubicacion, ubicacion = null where almacen is null and ubicacion is not null;
+
 /* ---------------------------------------------------------------- traslados */
 create table if not exists public.vert_traslados (
   id          uuid primary key default gen_random_uuid(),
@@ -92,7 +95,7 @@ grant select on public.v_vert_pendiente to authenticated;
 create view public.v_vert_ubicacion
 with (security_invoker = true) as
 with m as (
-  select sku, public.vert_ubic(almacen) as ubicacion, cajas from public.vert_entradas where destino = 'pendiente'
+  select sku, public.vert_ubic(coalesce(almacen, ubicacion)) as ubicacion, cajas from public.vert_entradas where destino = 'pendiente'
   union all select sku, public.vert_ubic(hasta), cajas from public.vert_traslados
   union all select sku, public.vert_ubic(desde), -cajas from public.vert_traslados
   union all select sku, 'BTS', -(cajas - de_mas) from public.vert_vertidos
