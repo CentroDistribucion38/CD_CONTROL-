@@ -226,6 +226,7 @@ export function EditarRenglon({ id, conteos, cerrar, listo }: {
       } catch { pas = " No se pudo alinear Pasivos: vuelve a traer del balance." }
     }
     setOcupado(false);
+    window.dispatchEvent(new Event("bd-cambio"));
     const n = nCambios;
     listo(`Renglón ${f.sku} · ${f.ubicacion} (${r.recorrido}) guardado: ${n} ${n === 1 ? "cambio" : "cambios"}.${pas}`);
   }
@@ -254,6 +255,7 @@ export function EditarRenglon({ id, conteos, cerrar, listo }: {
       catch { pas = " No se pudo alinear Pasivos: vuelve a traer del balance." }
     }
     setOcupado(false);
+    window.dispatchEvent(new Event("bd-cambio"));
     listo((unico ? `Se eliminó el FEFO ${r.recorrido} completo.` : `Se eliminó el renglón ${r.sku} · ${r.ubicacion} de ${r.recorrido}.`) + pas);
   }
 

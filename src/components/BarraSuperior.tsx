@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AccionesApp } from "./AccionesApp";
 import { Ruta } from "./Ruta";
 import { NuevaPestana } from "./NuevaPestana";
+import { Campana } from "./Campana";
 
 /**
  * Barra superior. Azul profundo con la trama de rombos y el filo rojo: el
@@ -15,11 +16,14 @@ export function BarraSuperior({
   usuario,
   turno,
   permitidas,
+  manda = false,
 }: {
   usuario: string;
   turno?: string;
   /** Las rutas que esta persona puede ver: las migas de pan solo ofrecen esas. */
   permitidas?: string[];
+  /** Quien administra la plataforma: ve la campanita de cambios en La base. */
+  manda?: boolean;
 }) {
   const iniciales = usuario
     .split(/\s+/)
@@ -43,6 +47,7 @@ export function BarraSuperior({
       <div className="der">
         {turno && <span className="turno">{turno}</span>}
         <AccionesApp />
+        {manda && <Campana />}
         <Link
           href="/perfil"
           className="sh-avatar"
