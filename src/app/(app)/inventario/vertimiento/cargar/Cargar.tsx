@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useConfirmar } from "@/components/Confirmar";
 import { CampoFecha } from "@/components/CampoFecha";
 import { traducirError } from "@/lib/errores";
-import { NOMBRE_DESTINO_VERT, hojaVert, leerVert, type DestinoVert, type FilaVert, type LecturaVert, type ProductoVert, type ReglaVert } from "@/modulos/vertimiento/leer";
+import { NOMBRE_DESTINO_VERT, hojasVert, leerVert, type DestinoVert, type FilaVert, type LecturaVert, type ProductoVert, type ReglaVert } from "@/modulos/vertimiento/leer";
 import { ReglasVert } from "../ReglasVert";
 
 /**
@@ -109,10 +109,16 @@ export function Cargar({ reglasIniciales, productos, hoy, puedeEditar }: {
     setLeyendo(true); setAviso(null); setLectura(null); setArchivo(f.name);
     try {
       const libro = XLSX.read(await f.arrayBuffer(), { type: "array", cellDates: true });
-      const nombre = hojaVert(libro.SheetNames, tipo);
-      if (!nombre) { setLectura({ hoja: null, filas: [], descartadas: [], error: "El libro no trae hojas." }); return }
-      const matriz = XLSX.utils.sheet_to_json<unknown[]>(libro.Sheets[nombre], { header: 1, raw: true, defval: null });
-      const l = leerVert(matriz, nombre, tipo, productos, reglas);
+      /* Se prueban las hojas en orden (la base primero) y se queda la primera que traiga código y cantidad. */
+      let elegida: { nombre: string; matriz: unknown[][]; l: LecturaVert } | null = null;
+      for (const nombre of hojasVert(libro.SheetNames, tipo)) {
+        const matriz = XLSX.utils.sheet_to_json<unknown[]>(libro.Sheets[nombre], { header: 1, raw: true, defval: null });
+        const l = leerVert(matriz, nombre, tipo, productos, reglas);
+        if (!elegida) elegida = { nombre, matriz, l };
+        if (!l.error) { elegida = { nombre, matriz, l }; break }
+      }
+      if (!elegida) { setLectura({ hoja: null, filas: [], descartadas: [], error: "El libro no trae hojas." }); return }
+      const { nombre, matriz, l } = elegida;
       setCrudo({ matriz, nombre });
       setLectura(l);
       if (tipo === "baja" && l.filas.length) await consultarYa(l.filas);

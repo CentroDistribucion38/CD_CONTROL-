@@ -69,8 +69,22 @@ export function reglaVert(textoDoc: string, descripcion: string, reglas: ReglaVe
 
 /** La hoja que se lee: la que se llama como el tipo («Baja», «Inventario»…) o, si no, la primera. */
 export function hojaVert(nombres: string[], tipo: "inicial" | "baja"): string | null {
-  const quiere = tipo === "baja" ? /baja/ : /(inv|inicial|stock|exist)/;
-  return nombres.find((n) => quiere.test(norm(n))) ?? nombres[0] ?? null;
+  return hojasVert(nombres, tipo)[0] ?? null;
+}
+/**
+ * EN QUÉ ORDEN SE PRUEBAN LAS HOJAS. El libro de siempre («INVENTARIO BAJA - POR VERTER») trae la tabla limpia en
+ * «BASE TD», el resumen con subtotales en «GENERAL», la dinámica en «TD» y el histórico en «DIARIO …»: se prueba primero la
+ * base, después la que se llama como el tipo, después el resto; gana la primera que tenga el código y la cantidad.
+ */
+export function hojasVert(nombres: string[], tipo: "inicial" | "baja"): string[] {
+  const peso = (n: string) => {
+    const t = norm(n);
+    if (/^(td|diario|codigo|codigos|maestro|isotanque)/.test(t)) return 9;
+    if (tipo === "inicial" && /base/.test(t)) return 0;
+    if ((tipo === "baja" ? /baja/ : /(inv|inicial|stock|exist|general)/).test(t)) return 1;
+    return 5;
+  };
+  return [...nombres].sort((a, b) => peso(a) - peso(b));
 }
 
 export function leerVert(matriz: unknown[][], hoja: string | null, tipo: "inicial" | "baja", productos: ProductoVert[], reglas: ReglaVert[]): LecturaVert {
@@ -87,12 +101,12 @@ export function leerVert(matriz: unknown[][], hoja: string | null, tipo: "inicia
   const col = (...opc: ((t: string) => boolean)[]) => { for (const o of opc) { const i = enc.findIndex(o); if (i >= 0) return i } return -1 };
   const cSku = col(esCod);
   const cCant = col((t) => t === "cajas", (t) => t === "cantidad", esCant);
-  const cDesc = col((t) => t === "texto breve de material", (t) => t.startsWith("descrip"), (t) => t === "nombre", (t) => t === "texto breve");
+  const cDesc = col((t) => t === "texto breve de material", (t) => t.startsWith("descrip"), (t) => t === "nombre", (t) => t === "texto breve", (t) => t === "comentario");
   const cUni = col((t) => t.startsWith("unidad medida") || t.startsWith("unidad de medida") || t === "um" || t === "umb" || t === "unidad");
   const cFecha = col((t) => t.startsWith("fe.contab") || t === "fecha de contabilizacion", (t) => t === "fecha", (t) => t === "fecha de entrada");
   const cAlm = col((t) => t === "almacen" || t === "alm" || t === "alm." || t === "bodega");
   const cUbi = col((t) => t === "ubicacion" || t === "ubic" || t === "posicion" || t === "calle" || t === "sitio");
-  const cDoc = col((t) => t === "documento material" || t === "documento" || t === "doc. material" || t === "doc material");
+  const cDoc = col((t) => t === "documento material" || t === "documento" || t === "doc. material" || t === "doc material" || t === "numero de baja" || t === "no. de baja" || t === "n° de baja" || t === "baja");
   const cTexto = col((t) => t.startsWith("texto cab"), (t) => t === "texto" || t === "motivo" || t === "observacion");
   if (tipo === "baja" && cTexto < 0) return vacio("Falta la columna «Texto cab.documento» (o «Texto»): sin ella no se pueden aplicar las reglas de la baja.");
 
@@ -142,7 +156,8 @@ export function leerVert(matriz: unknown[][], hoja: string | null, tipo: "inicia
       llave = n > 1 ? `${base}#${n}` : base;
     }
     filas.push({
-      fila: i + 1, fecha, almacen: cAlm >= 0 ? texto(f[cAlm]) : null, ubicacion: cUbi >= 0 ? texto(f[cUbi]) : null,
+      /* Sin columna «Almacén», la «UBICACIÓN» del Excel (BODEGA 38, BTS, EXPORTACIÓN, CARNAVAL) es el almacén de origen. */
+      fila: i + 1, fecha, almacen: cAlm >= 0 ? texto(f[cAlm]) : cUbi >= 0 ? texto(f[cUbi]) : null, ubicacion: cAlm >= 0 && cUbi >= 0 ? texto(f[cUbi]) : null,
       documento: doc, sku, descripcion: desc, cajas: Math.round(cajas * 1000) / 1000, cantidadArchivo: cant, unidad,
       texto: tx, destino, regla, llave, problema,
     });
