@@ -1,0 +1,129 @@
+/* =====================================================================
+   INVENTARIO · VERTIMIENTO — todo lleva `vt-` y vive dentro de `.vt`.
+   Cargar reusa además lo de casco › Registrar (`.cas .reg`): se ve igual a propósito.
+   Colores de las gráficas: la gama del tablero de casco (oro oscuro, ámbar, durazno, grafito).
+   ===================================================================== */
+.vt {
+  --vt-oro: #B58200; --vt-ambar: #FFC300; --vt-durazno: #FFDCA3; --vt-grafito: #3B3B3B; --vt-crema: #FFF6D6;
+}
+.vt .vt-tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); background: var(--fe-papel); border: 1px solid var(--fe-linea); margin: 0 0 14px }
+.vt .vt-tarjetas > div { padding: 12px 16px; border-right: 1px solid var(--fe-linea); min-width: 0 }
+.vt .vt-tarjetas > div:last-child { border-right: 0 }
+.vt .vt-tarjetas b { display: block; margin-top: 2px; font: 900 24px/1.1 var(--fe-titulo); font-variant-numeric: tabular-nums }
+.vt .vt-tarjetas small { font-size: 12px; color: var(--fe-gris) }
+.vt .vt-k { font: 800 9.5px var(--fe-titulo); letter-spacing: .16em; text-transform: uppercase; color: var(--fe-gris) }
+.vt .vt-tarjetas .vt-mas { background: #FFFBEF; box-shadow: inset 0 -4px 0 var(--vt-oro) }
+.vt .vt-tarjetas .vt-mas b { color: #8A5A00 }
+.vt .vt-aviso { margin: 0 0 12px; padding: 10px 14px; font-size: 13.5px; border-left: 4px solid var(--vt-ambar); background: var(--vt-crema) }
+.vt .vt-aviso.mal { border-color: var(--fe-mal); background: #FDECEE; color: #8B0A1F }
+.vt .vt-aviso.ok { border-color: var(--fe-bien); background: #EAF6EF; color: #0B5A37 }
+.vt .vt-falta { background: var(--fe-papel); border: 1px solid var(--fe-linea); border-left: 4px solid var(--vt-ambar); padding: 16px 18px; font-size: 14px; line-height: 1.55 }
+
+/* ---------------- VERTER (el operario, celular primero) ---------------- */
+.vt .vt-verter { max-width: 560px }
+.vt .vt-lugar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; background: var(--vt-crema); border-left: 4px solid var(--vt-ambar); margin-bottom: 6px }
+.vt .vt-lugar b { display: block; font: 900 18px var(--fe-titulo) }
+.vt .vt-lugar span { font-size: 13px; color: var(--fe-gris); text-align: right }
+.vt .vt-paso { display: flex; justify-content: space-between; align-items: baseline; margin: 16px 0 6px; font: 800 13px var(--fe-titulo) }
+.vt .vt-paso em { font: 600 12px var(--fe-texto); font-style: normal; color: var(--fe-gris) }
+.vt .vt-verter .selx-btn { min-height: 56px; font-size: 15px }
+.vt .vt-num { display: grid; grid-template-columns: 60px 1fr 60px; height: 66px; border: 1px solid var(--fe-linea); background: var(--fe-papel) }
+.vt .vt-num.mas { border: 2px solid var(--vt-oro) }
+.vt .vt-num button { border: 0; border-radius: 0; background: #F4F5F7; font: 900 26px var(--fe-titulo); color: var(--fe-tinta); cursor: pointer }
+.vt .vt-num button:disabled { opacity: .4; cursor: default }
+.vt .vt-num input { width: 100%; min-width: 0; border: 0; border-left: 1px solid var(--fe-linea); border-right: 1px solid var(--fe-linea); text-align: center; font: 900 32px var(--fe-titulo); font-variant-numeric: tabular-nums; color: var(--fe-tinta); background: #fff }
+.vt .vt-num input:focus { outline: 2px solid var(--vt-ambar); outline-offset: -2px }
+.vt .vt-res { margin-top: 12px; padding: 12px 14px; background: var(--vt-crema); border-left: 4px solid var(--vt-ambar); font-size: 13.5px; line-height: 1.5 }
+.vt .vt-res b { font: 900 20px var(--fe-titulo) }
+.vt .vt-de-mas { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--vt-oro); background: #FFFBEF; font-size: 13.5px; line-height: 1.5 }
+.vt .vt-de-mas > b { display: block; font: 900 16px var(--fe-titulo); color: #8A5A00; margin-bottom: 2px }
+.vt .vt-auto { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px }
+.vt .vt-auto span { padding: 8px 10px; border: 1px dashed var(--fe-linea); font-size: 12px; color: var(--fe-gris) }
+.vt .vt-auto b { display: block; font: 800 14px var(--fe-titulo); color: var(--fe-tinta) }
+.vt .vt-ir { width: 100%; min-height: 58px; margin-top: 16px; border: 0; border-radius: 0; background: var(--vt-ambar); color: #1b1b1b; font: 900 16px var(--fe-titulo); cursor: pointer }
+.vt .vt-ir:disabled { opacity: .5; cursor: default }
+.vt .vt-hoy { margin-top: 18px }
+.vt .vt-hoy li { display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid #EEF0F2; font-size: 13px }
+.vt .vt-hoy ol { margin: 6px 0 0; padding: 0; list-style: none }
+.vt .vt-hoy time { font: 600 12px ui-monospace, "IBM Plex Mono", monospace; color: var(--fe-gris) }
+.vt .vt-hoy b { font: 700 13px ui-monospace, "IBM Plex Mono", monospace }
+.vt .vt-quitar { border: 1px solid var(--fe-linea); background: #fff; border-radius: 0; padding: 4px 8px; font: 700 11.5px var(--fe-titulo); color: var(--fe-mal); cursor: pointer }
+.vt .vt-flag { display: inline-block; font: 800 10.5px var(--fe-titulo); color: #8A5A00; background: var(--vt-crema); border: 1px solid #E9CF8C; padding: 2px 6px; white-space: nowrap }
+
+/* ---------------- CONTROL ---------------- */
+.vt .vt-filtros { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px }
+.vt .vt-filtros input[type="search"] { min-height: 40px; min-width: 220px; padding: 0 12px; border: 1px solid var(--fe-linea); border-radius: 0; font: 500 14px var(--fe-texto); background: #fff }
+.vt .vt-filtros .selx { min-width: 200px }
+.vt .vt-chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; padding: 0 6px }
+.vt .vt-dos { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 12px; align-items: start }
+.vt .vt-caja { background: var(--fe-papel); border: 1px solid var(--fe-linea); overflow-x: auto }
+.vt .vt-caja > h2 { margin: 0; padding: 14px 16px 2px; font: 900 16px var(--fe-titulo) }
+.vt .vt-caja > p { margin: 0; padding: 0 16px 10px; font-size: 12.5px; color: var(--fe-gris) }
+.vt .vt-tabla { width: 100%; border-collapse: collapse; font-size: 13px }
+.vt .vt-tabla th { padding: 9px 10px; border-bottom: 2px solid var(--fe-tinta); text-align: left; font: 800 9.5px var(--fe-titulo); letter-spacing: .12em; text-transform: uppercase; color: var(--fe-gris); white-space: nowrap; background: #fff; position: sticky; top: 0 }
+.vt .vt-tabla td { padding: 8px 10px; border-bottom: 1px solid #EEF0F2; vertical-align: middle }
+.vt .vt-tabla .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap }
+.vt .vt-tabla .cod { font: 600 12.5px ui-monospace, "IBM Plex Mono", monospace; white-space: nowrap }
+.vt .vt-tabla small { display: block; font-size: 11.5px; color: var(--fe-gris) }
+.vt .vt-tabla tr.vt-cero td { color: var(--fe-gris) }
+.vt .vt-barra { display: flex; align-items: center; gap: 6px; min-width: 120px }
+.vt .vt-barra span { flex: 1; height: 8px; background: var(--vt-durazno); display: block }
+.vt .vt-barra i { display: block; height: 8px; background: var(--vt-oro) }
+.vt .vt-barra small { font: 600 11px ui-monospace, monospace; color: var(--fe-gris); min-width: 34px; text-align: right }
+.vt .vt-est { font: 800 10.5px var(--fe-titulo); padding: 2px 7px; border: 1px solid var(--fe-linea); white-space: nowrap }
+.vt .vt-est.abierto { border-color: var(--vt-oro); color: #8A5A00; background: #FFFBEF }
+.vt .vt-mini { min-height: 30px; padding: 3px 10px; font-size: 12px }
+.vt .vt-vacio { padding: 22px 16px; font-size: 13.5px; color: var(--fe-gris) }
+
+/* ---------------- TABLERO ---------------- */
+.vt .vt-tab { display: grid; grid-template-columns: 330px minmax(0, 1fr) minmax(0, 420px); gap: 12px }
+.vt .vt-c { background: var(--fe-papel); border: 1px solid var(--fe-linea); padding: 14px 16px; min-width: 0; position: relative }
+.vt .vt-c h3 { margin: 2px 0 8px; font: 900 16px var(--fe-titulo) }
+.vt .vt-hero { grid-row: span 2; display: flex; flex-direction: column; border-top: 5px solid var(--vt-ambar) }
+.vt .vt-hero .v { margin-top: 12px; font: 900 60px/1 var(--fe-titulo); letter-spacing: -.04em; font-variant-numeric: tabular-nums }
+.vt .vt-hero .v small { margin-left: 6px; font: 700 18px var(--fe-titulo); color: var(--fe-gris); letter-spacing: 0 }
+.vt .vt-hero .s { margin-top: 4px; font-size: 13px; color: var(--fe-gris) }
+.vt .vt-prog { display: flex; height: 14px; margin: 18px 0 6px; background: var(--vt-durazno) }
+.vt .vt-prog i { display: block; background: var(--vt-oro) }
+.vt .vt-pl { display: flex; justify-content: space-between; font-size: 12px; color: var(--fe-gris) }
+.vt .vt-cuatro { display: grid; grid-template-columns: 1fr 1fr; margin: 16px 0; border: 1px solid #EEF0F2 }
+.vt .vt-cuatro > div { padding: 10px 12px; border-right: 1px solid #EEF0F2; border-bottom: 1px solid #EEF0F2 }
+.vt .vt-cuatro > div:nth-child(2n) { border-right: 0 }
+.vt .vt-cuatro > div:nth-last-child(-n+2) { border-bottom: 0 }
+.vt .vt-cuatro b { display: block; margin-top: 2px; font: 900 20px var(--fe-titulo); font-variant-numeric: tabular-nums }
+.vt .vt-cuatro small { font-size: 11px; color: var(--fe-gris) }
+.vt .vt-fin { margin-top: auto; margin-bottom: 0; padding: 12px 14px; background: var(--vt-crema); border-left: 4px solid var(--vt-ambar); font-size: 12.5px }
+.vt .vt-fin b { display: block; font: 900 18px var(--fe-titulo) }
+.vt .vt-ley { position: absolute; top: 14px; right: 16px; display: flex; flex-wrap: wrap; gap: 12px; font-size: 11.5px; color: var(--fe-gris) }
+.vt .vt-ley i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; vertical-align: -1px }
+.vt .vt-svg { display: block; max-width: 100%; height: auto }
+.vt .vt-filtros a.btn { display: inline-flex; align-items: center; text-decoration: none }
+.vt .vt-ub { display: flex; gap: 16px; align-items: center; flex-wrap: wrap }
+.vt .vt-ub ol { flex: 1; min-width: 220px; margin: 0; padding: 0; list-style: none }
+.vt .vt-ub li { display: grid; grid-template-columns: 12px 1fr auto auto; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid #F0F1F3; font-size: 13px }
+.vt .vt-ub li i { width: 12px; height: 12px; display: block }
+.vt .vt-ub li b { font: 800 13px var(--fe-titulo) }
+.vt .vt-ub li span { font: 600 13px ui-monospace, "IBM Plex Mono", monospace; white-space: nowrap }
+.vt .vt-ub li em { font: 900 13px var(--fe-titulo); font-style: normal; min-width: 42px; text-align: right }
+.vt .vt-fam { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr) 88px; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid #F0F1F3 }
+.vt .vt-fam b { font: 800 12.5px var(--fe-titulo); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.vt .vt-fam > span:nth-child(2) { height: 12px; background: #F3F4F6; display: block }
+.vt .vt-fam > span:nth-child(2) i { display: block; height: 12px; background: var(--vt-ambar); box-shadow: inset -3px 0 0 var(--vt-oro) }
+.vt .vt-fam > span:last-child { text-align: right; font: 600 12.5px ui-monospace, "IBM Plex Mono", monospace; white-space: nowrap }
+.vt .vt-ancho { grid-column: 1 / -1 }
+.vt .vt-curva { grid-column: span 2 }
+
+@media (max-width: 1180px) {
+  .vt .vt-tab { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) }
+  .vt .vt-hero { grid-row: auto; grid-column: 1 / -1 }
+  .vt .vt-dos { grid-template-columns: 1fr }
+}
+@media (max-width: 720px) {
+  .vt .vt-tab { grid-template-columns: 1fr }
+  .vt .vt-curva { grid-column: auto }
+  .vt .vt-hero .v { font-size: 46px }
+  .vt .vt-ley { position: static; margin-bottom: 8px }
+}
+@media print {
+  .vt .vt-no-imprimir { display: none !important }
+}

@@ -773,6 +773,18 @@ export const MODULOS: Modulo[] = [
           "El inventario cíclico del producto por parejas, como el fiscal: se arma por familia, se cuenta código y " +
           "cantidad, la pareja cruza y el conteo de Bavaria se compara contra la existencia de SAP.",
       },
+      /* VERTIMIENTO: lo que hay que verter en BTS. Se carga el inventario inicial y la baja (con sus reglas de textos,
+         como en casco), el operario registra lo que vierte y eso se descuenta del pendiente; lo vertido de más queda
+         como evidencia para hacerle seguimiento. */
+      {
+        id: "vertimiento",
+        nombre: "Vertimiento",
+        eyebrow: "HL · BTS",
+        ruta: "/inventario/vertimiento",
+        descripcion:
+          "El producto que hay que verter en BTS: se carga el inventario inicial y la baja, el operario registra lo que " +
+          "vierte y se descuenta del pendiente. Lo vertido de más queda en Control para seguimiento.",
+      },
     ],
     secciones: [
       /* EL ORDEN LO PUSO QUIEN LA USA («organicemos esto»): se corta lo que
@@ -880,6 +892,12 @@ export const MODULOS: Modulo[] = [
       { nombre: "Historial cíclico", ruta: "/inventario/producto/historial", rama: "producto", grupo: "Cíclico" },
       { nombre: "Contar", ruta: "/inventario/producto/contar", rama: "producto" },
       { nombre: "Análisis de diferencia", ruta: "/inventario/producto/analisis", rama: "producto" },
+      /* VERTIMIENTO, EN EL ORDEN DEL PROCESO: se carga (inventario inicial y baja) → el operario vierte → Control lleva el
+         pendiente por SKU y lo vertido de más → el tablero sale de ahí. */
+      { nombre: "Inventario inicial y baja", ruta: "/inventario/vertimiento/cargar", rama: "vertimiento" },
+      { nombre: "Verter", ruta: "/inventario/vertimiento", rama: "vertimiento" },
+      { nombre: "Control", ruta: "/inventario/vertimiento/control", rama: "vertimiento" },
+      { nombre: "Tablero", ruta: "/inventario/vertimiento/tablero", rama: "vertimiento" },
     ],
   },
 ];
