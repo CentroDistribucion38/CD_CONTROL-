@@ -78,7 +78,7 @@ type Nivel = "ninguno" | "ver" | "editar";
 const NIVELES: Nivel[] = ["ninguno", "ver", "editar"];
 const ROTULO: Record<Nivel, string> = { ninguno: "Sin acceso", ver: "Ver", editar: "Editar" };
 
-function Pantallas({ catalogo, valor, cambiar, delRol, nombreRol, mandaElRol }: {
+export function Pantallas({ catalogo, valor, cambiar, delRol, nombreRol, mandaElRol }: {
   catalogo: Modulo[];
   /** Lo que se le puso a ESTA persona. Lo que no está aquí sale del rol. */
   valor: Record<string, Nivel>;
@@ -100,6 +100,8 @@ function Pantallas({ catalogo, valor, cambiar, delRol, nombreRol, mandaElRol }: 
   const final = (ruta: string): Nivel =>
     mandaElRol ? "editar" : (valor[ruta] ?? delRol[ruta] ?? "ninguno");
 
+  /* Plegados de entrada; se abren solos los que tienen algo puesto a mano (es lo que se viene a revisar). */
+  const [abiertos, setAbiertos] = useState<Set<string>>(() => new Set(catalogo.filter((m) => m.secciones.some((x) => valor[x.ruta] !== undefined)).map((m) => m.id)));
   const entra = todas.filter((r) => final(r) !== "ninguno").length;
   const tocadas = todas.filter((r) => valor[r] && valor[r] !== (delRol[r] ?? "ninguno")).length;
 
@@ -117,59 +119,100 @@ function Pantallas({ catalogo, valor, cambiar, delRol, nombreRol, mandaElRol }: 
               : <> Todas salen de su rol <b>{nombreRol}</b>.</>}</>
         )}
       </p>
-      <div className={"us-modulos" + (mandaElRol ? " manda" : "")}>
-        {catalogo.map((m) => (
-          <div key={m.id} className="us-mod">
-            <b style={{ borderColor: m.acento }}>{m.nombre}</b>
-            {m.secciones.map((sec, i) => {
-              const puesto = valor[sec.ruta];
-              /* El título de la rama (Conteos, Casco de vidrio, Vertimiento…) cada vez que cambia. */
-              const tituloRama = sec.rama && sec.rama !== m.secciones[i - 1]?.rama ? sec.rama : null;
-              const rol: Nivel = delRol[sec.ruta] ?? "ninguno";
-              const res = final(sec.ruta);
-              return (
-                <Fragment key={sec.ruta}>
-                {tituloRama && <p className="us-rama">{tituloRama}</p>}
-                <div className={"us-sec n-" + res}>
-                  <span className={"us-res " + res}>
-                    {res === "ninguno" ? "sin acceso" : res}
-                  </span>
-                  <span className="us-nom">
-                    {sec.nombre}
-                    <em>
-                      {puesto
-                        ? `a mano · el rol da ${rol === "ninguno" ? "nada" : rol}`
-                        : `sale del rol · ${rol === "ninguno" ? "nada" : rol}`}
-                    </em>
-                  </span>
-                  <div className="us-niveles tres">
-                    {NIVELES.map((x) => (
-                      <button key={x} type="button"
-                              aria-pressed={puesto === x}
-                              disabled={mandaElRol}
-                              title={puesto === x
-                                ? "Tócalo otra vez para que vuelva a salir del rol."
-                                : `Ponerle «${ROTULO[x].toLowerCase()}» a esta persona, mande lo que mande su rol.`}
-                              className={puesto === x ? "on" : ""}
-                              onClick={() => {
-                                const c = { ...valor };
-                                /* Tocar el nivel que ya está puesto lo
-                                   DEVUELVE AL ROL. Es la única forma de
-                                   volver a «lo que diga el rol» sin un
-                                   cuarto botón que diría eso mismo. */
-                                if (c[sec.ruta] === x) delete c[sec.ruta]; else c[sec.ruta] = x;
-                                cambiar(c);
-                              }}>
-                        {ROTULO[x]}
-                      </button>
-                    ))}
-                  </div>
+      {/* POR MÓDULO, PLEGADO: cada módulo es un renglón con cuánto le abre (y cuánto está puesto a mano); al tocarlo se
+          despliegan sus pantallas, agrupadas por rama. Con 111 pantallas a la vista no se encontraba nada. */}
+      <div className={"us-acor" + (mandaElRol ? " manda" : "")}>
+        {catalogo.map((m) => {
+          const rutas = m.secciones.map((x) => x.ruta);
+          const dentro = rutas.filter((r) => final(r) !== "ninguno").length;
+          const editan = rutas.filter((r) => final(r) === "editar").length;
+          const aMano = rutas.filter((r) => valor[r] !== undefined).length;
+          const abierto = abiertos.has(m.id);
+          const grupos: { rama: string | null; secs: Modulo["secciones"] }[] = [];
+          for (const x of m.secciones) {
+            const g = grupos[grupos.length - 1];
+            if (g && g.rama === (x.rama ?? null)) g.secs.push(x); else grupos.push({ rama: x.rama ?? null, secs: [x] });
+          }
+          const todo = (n: Nivel | null, cuales: string[] = rutas) => {
+            const c = { ...valor };
+            for (const r of cuales) { if (n === null) delete c[r]; else c[r] = n }
+            cambiar(c);
+          };
+          return (
+            <section key={m.id} className={"us-ac" + (abierto ? " abierto" : "") + (dentro ? "" : " cero")}>
+              <button type="button" className="us-ac-cab" aria-expanded={abierto}
+                      onClick={() => setAbiertos((a) => { const b = new Set(a); if (b.has(m.id)) b.delete(m.id); else b.add(m.id); return b })}>
+                <i style={{ background: m.acento }} aria-hidden />
+                <b>{m.nombre}</b>
+                <span className="us-ac-n"><strong>{dentro}</strong> de {rutas.length} pantallas{editan ? ` · ${editan} con editar` : ""}</span>
+                <span className={aMano > 0 ? "us-ac-mano" : undefined}>{aMano > 0 ? `${aMano} a mano` : ""}</span>
+                <span className="us-ac-barra" aria-hidden><span style={{ width: `${rutas.length ? (dentro / rutas.length) * 100 : 0}%`, background: m.acento }} /></span>
+                <svg className="us-ac-fl" viewBox="0 0 24 24" aria-hidden><path d="m6 9 6 6 6-6" /></svg>
+              </button>
+              {abierto && (
+                <div className="us-ac-cuerpo">
+                  {!mandaElRol && (
+                    <div className="us-ac-todo">
+                      <span>Todo {m.nombre}:</span>
+                      <button type="button" onClick={() => todo("ver")}>Ver</button>
+                      <button type="button" onClick={() => todo("editar")}>Editar</button>
+                      <button type="button" onClick={() => todo("ninguno")}>Sin acceso</button>
+                      {aMano > 0 && <button type="button" className="rol" onClick={() => todo(null)}>Volver a lo del rol</button>}
+                    </div>
+                  )}
+                  {grupos.map((g, gi) => (
+                    <div key={(g.rama ?? "") + gi} className="us-ac-grupo">
+                      {g.rama && (
+                        <div className="us-rama-fila">
+                          <p className="us-rama">{g.rama}</p>
+                          {!mandaElRol && (
+                            <span className="us-rama-todo">
+                              Toda la rama:
+                              <button type="button" onClick={() => todo("ver", g.secs.map((x) => x.ruta))}>Ver</button>
+                              <button type="button" onClick={() => todo("editar", g.secs.map((x) => x.ruta))}>Editar</button>
+                              <button type="button" onClick={() => todo(null, g.secs.map((x) => x.ruta))}>Lo del rol</button>
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      <div className="us-ac-grid">
+                        {g.secs.map((sec) => {
+                          const puesto = valor[sec.ruta];
+                          const rol: Nivel = delRol[sec.ruta] ?? "ninguno";
+                          const res = final(sec.ruta);
+                          return (
+                            <div key={sec.ruta} className={"us-sec n-" + res}>
+                              <span className={"us-res " + res}>{res === "ninguno" ? "sin acceso" : res}</span>
+                              <span className="us-nom">
+                                {sec.nombre}
+                                <em>{puesto ? `a mano · el rol da ${rol === "ninguno" ? "nada" : rol}` : `sale del rol · ${rol === "ninguno" ? "nada" : rol}`}</em>
+                              </span>
+                              <div className="us-niveles tres">
+                                {NIVELES.map((x) => (
+                                  <button key={x} type="button" aria-pressed={puesto === x} disabled={mandaElRol}
+                                          title={puesto === x ? "Tócalo otra vez para que vuelva a salir del rol." : `Ponerle «${ROTULO[x].toLowerCase()}» a esta persona, mande lo que mande su rol.`}
+                                          className={puesto === x ? "on" : ""}
+                                          onClick={() => {
+                                            const c = { ...valor };
+                                            /* Tocar el nivel que ya está puesto lo DEVUELVE AL ROL. */
+                                            if (c[sec.ruta] === x) delete c[sec.ruta]; else c[sec.ruta] = x;
+                                            cambiar(c);
+                                          }}>
+                                    {ROTULO[x]}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
                 </div>
-                </Fragment>
-              );
-            })}
-          </div>
-        ))}
+              )}
+            </section>
+          );
+        })}
       </div>
     </>
   );
