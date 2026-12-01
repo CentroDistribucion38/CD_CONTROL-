@@ -365,6 +365,7 @@
 .fe.tr .tr-ico svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: miter }
 .fe.tr .tr-ico:hover { border-color: var(--fe-tinta) }
 .fe.tr .tr-ico:disabled { opacity: .45; cursor: not-allowed }
-.fe.tr .tr-ico.fuerte { background: var(--fe-acento); border-color: var(--fe-acento); color: var(--fe-sobre); padding: 0 14px }
+.fe.tr .tr-ico.fuerte { background: #FFC300; border-color: #FFC300; color: #111 }
+.fe.tr .tr-ico.fuerte:hover { background: #FFCF33; border-color: #111 }
 .fe.tr .tr-ico.hecho { background: #EAF6EF; border-color: #8FCBA8; color: var(--fe-bien) }
 .fe.tr .tr-ico.hecho svg { stroke-width: 2.4 }

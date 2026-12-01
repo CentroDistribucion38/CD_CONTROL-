@@ -339,7 +339,6 @@ function BotonCopiar({ todas, hecho, onClick, disabled, titulo }: { todas?: bool
         : todas
           ? <svg viewBox="0 0 24 24" aria-hidden><rect x="10" y="10" width="11" height="11" /><path d="M7 17V7h10" /><path d="M4 14V4h10" /></svg>
           : <svg viewBox="0 0 24 24" aria-hidden><rect x="8" y="8" width="13" height="13" /><path d="M16 8V3H3v13h5" /></svg>}
-      {todas && <span>Todas</span>}
     </button>
   );
 }
