@@ -112,27 +112,6 @@ function htmlPT(pt: GrupoPT[], total: number, conTitulo = true) {
   return (conTitulo ? tituloHtml("PRODUCTO EN TRÁNSITO", `${nf2.format(total)} estibas`) : "") + tablaPT(pt, total);
 }
 
-/* ---------- La foto de una tabla ----------
-   LA TOMA EL MISMO NAVEGADOR (html-to-image dibuja la tabla tal cual la pinta Chrome). Antes era html2canvas, que
-   calcula la altura del texto por su cuenta y con Calibri en Windows dejaba las letras corridas hacia abajo y cortadas.
-   Se saca al doble de resolución; ancho y alto van en tamaño normal para que en el correo se vea del tamaño real. */
-type Foto = { blob: Blob; ancho: number; alto: number };
-async function fotografiar(html: string): Promise<Foto> {
-  const { toBlob } = await import("html-to-image");
-  const caja = document.createElement("div");
-  caja.innerHTML = `<div style="font-family:Calibri,'Segoe UI',Arial,sans-serif;color:#111;background:#fff">${html}</div>`;
-  Object.assign(caja.style, { position: "fixed", left: "-20000px", top: "0", padding: "4px 16px 16px", background: "#fff", width: "max-content" });
-  document.body.appendChild(caja);
-  try {
-    await new Promise((r) => requestAnimationFrame(() => r(null)));
-    const ancho = Math.ceil(caja.offsetWidth), alto = Math.ceil(caja.offsetHeight);
-    const blob = await toBlob(caja, { pixelRatio: 2, backgroundColor: "#FFFFFF", cacheBust: true, style: { position: "static", left: "auto", top: "auto" } });
-    if (!blob) throw new Error("No salió la imagen.");
-    return { blob, ancho, alto };
-  } finally { caja.remove() }
-}
-const aDataUrl = (b: Blob) => new Promise<string>((ok, mal) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => mal(r.error); r.readAsDataURL(b) });
-
 /** Un renglón vacío después de la tabla: al pegar, el cursor queda DEBAJO de ella y no dentro de la última celda. */
 const DESPUES = `<p style="font:11pt Calibri,Arial,sans-serif;margin:0">&nbsp;</p>`;
 
@@ -206,12 +185,6 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima }: { filas: Transito
   const asunto = `TRANSITOS ABIERTOS ${dmy(hoy)}`;
   const correos = [...new Set(conDatos.flatMap((s) => s.tipo.correos ?? []))];
 
-  /** Todas las tablas juntas, cada una con su título (el PT va después de la primera, como en el correo de siempre). */
-  function htmlTodo(conCorreos: boolean) {
-    const partes = conDatos.map((s) => htmlSeccion(conCorreos ? s : { ...s, tipo: { ...s.tipo, correos: [] } }));
-    if (pt.length) partes.splice(Math.min(1, partes.length), 0, htmlPT(pt, totalPT));
-    return `<div style="font:11pt Calibri,Arial,sans-serif;color:#000;background:#fff">${partes.join("")}</div>`;
-  }
 
   /**
    * COPIAR COMO IMAGEN — una tabla (el ícono de cada una) o todas juntas en una sola imagen (el ícono de arriba). Se
@@ -220,49 +193,28 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima }: { filas: Transito
    * (con la foto «por llegar»): si se esperara a terminar la foto, el navegador ya no deja copiar. Si el navegador no
    * deja copiar imágenes, se copia como tabla.
    */
+  /**
+   * COPIAR COMO TABLA, CON EL DISEÑO DE LA PANTALLA. El ícono de cada tabla copia esa tabla con su título; el ícono
+   * ámbar de arriba copia TODAS, cada una con su título y un renglón vacío entre ellas: al pegar en el correo quedan
+   * como tablas de verdad, separadas, con los mismos colores (ámbar, estado en rojo o verde suave). Solo va el HTML de
+   * las tablas en el portapapeles —sin imagen—, porque cuando también hay imagen el correo prefiere la imagen y pega
+   * una sola foto.
+   */
   const [copiado, setCopiado] = useState<string | null>(null);
   const marcar = (clave: string) => { setCopiado(clave); setTimeout(() => setCopiado((c) => (c === clave ? null : c)), 1800) };
-  const sinImagenes = () => typeof ClipboardItem === "undefined" || !navigator.clipboard?.write;
-
-  function copiarImagen(html: string, clave: string, que: string) {
-    if (sinImagenes()) {
-      copiarHtml(html + DESPUES) ? avisar.info(`${que} copiada como tabla (este navegador no deja copiar imágenes).`) : avisar.mal("No se pudo copiar.");
-      return;
-    }
-    navigator.clipboard.write([new ClipboardItem({ "image/png": fotografiar(html).then((f) => f.blob) })])
-      .then(() => { avisar.bien(`${que} copiada como imagen. Pégala con Ctrl+V.`); marcar(clave) })
-      .catch((e) => avisar.mal(`No se pudo copiar la imagen: ${e instanceof Error ? e.message : String(e)}`));
+  function copiar(html: string, clave: string, que: string) {
+    if (copiarHtml(`<div style="font-family:Calibri,'Segoe UI',Arial,sans-serif;color:#111">${html}</div>` + DESPUES)) {
+      avisar.bien(`${que}. Pega con Ctrl+V en el correo.`); marcar(clave);
+    } else avisar.mal("No se pudo copiar. Prueba otra vez.");
   }
-
-  /**
-   * COPIAR TODO: un clic, y al pegar en el correo CADA TABLA QUEDA COMO SU PROPIA IMAGEN, una debajo de otra con un
-   * renglón vacío entre ellas (para escribir ahí las @menciones). El portapapeles lleva dos cosas a la vez: el HTML con
-   * las imágenes separadas (lo que toma Outlook) y una sola imagen con todo (lo que toma WhatsApp, que no pega HTML).
-   */
   function copiarTodo() {
     const partes = conDatos.map((s) => htmlSeccion(s, true));
     if (pt.length) partes.splice(Math.min(1, partes.length), 0, htmlPT(pt, totalPT, true));
     if (!partes.length) return;
-    if (sinImagenes()) {
-      copiarHtml(htmlTodo(false) + DESPUES) ? avisar.info("Copiadas como tablas (este navegador no deja copiar imágenes).") : avisar.mal("No se pudo copiar.");
-      return;
-    }
-    const fotos = (async () => {
-      const r: Foto[] = [];
-      for (const h of partes) r.push(await fotografiar(h));   // una por una: el navegador las dibuja en orden
-      return r;
-    })();
-    const html = fotos.then(async (fs) => {
-      const imgs = await Promise.all(fs.map(async (f) => `<p style="margin:0"><img src="${await aDataUrl(f.blob)}" width="${f.ancho}" height="${f.alto}" alt="Tabla"></p>${DESPUES}`));
-      return new Blob([`<div>${imgs.join("")}</div>`], { type: "text/html" });
-    });
-    const una = fotografiar(htmlTodo(false)).then((f) => f.blob);
-    navigator.clipboard.write([new ClipboardItem({ "text/html": html, "image/png": una })])
-      .then(() => { avisar.bien(`${partes.length} tablas copiadas. Al pegar con Ctrl+V cada una queda como su propia imagen.`); marcar("todo") })
-      .catch((e) => avisar.mal(`No se pudo copiar: ${e instanceof Error ? e.message : String(e)}`));
+    copiar(partes.join(DESPUES), "todo", `${partes.length} tablas copiadas, cada una aparte`);
   }
-  const copiarSeccion = (s: Seccion) => copiarImagen(htmlSeccion(s, true), s.tipo.id, `Tabla de ${s.tipo.nombre}`);
-  const copiarPT = () => copiarImagen(htmlPT(pt, totalPT, true), "pt", "Tabla de producto en tránsito");
+  const copiarSeccion = (s: Seccion) => copiar(htmlSeccion(s, true), s.tipo.id, `Tabla de ${s.tipo.nombre} copiada`);
+  const copiarPT = () => copiar(htmlPT(pt, totalPT, true), "pt", "Tabla de producto en tránsito copiada");
   function abrirOutlook() {
     window.location.href = `mailto:${correos.map(encodeURIComponent).join(";")}?subject=${encodeURIComponent(asunto)}`;
   }
@@ -290,7 +242,7 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima }: { filas: Transito
             {ultima && <> ZLTIC del {cuando(ultima.creado_en).replace(/\.$/, "")}.</>}</p>
         </div>
         <div className="tr-rs-acciones">
-          <BotonCopiar todas hecho={copiado === "todo"} onClick={copiarTodo} disabled={!conDatos.length && !pt.length} titulo="Copiar todas las tablas (al pegar, cada una queda como su propia imagen)" />
+          <BotonCopiar todas hecho={copiado === "todo"} onClick={copiarTodo} disabled={!conDatos.length && !pt.length} titulo="Copiar todas las tablas (al pegar, cada una queda aparte)" />
           <button type="button" className="tr-ico" onClick={abrirOutlook} title={`Abrir Outlook · para: ${correos.join("; ")}`} aria-label="Abrir Outlook con los destinatarios">
             <svg viewBox="0 0 24 24" aria-hidden><rect x="3" y="5" width="18" height="14" /><path d="M3 6l9 7 9-7" /></svg>
           </button>
@@ -323,7 +275,7 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima }: { filas: Transito
         <section key={s.tipo.id} id={`tipo-${s.tipo.id}`} className="tr-caja tr-rs-sec">
           <div className="tr-rs-cab">
             <div className="tr-rs-titulo" dangerouslySetInnerHTML={{ __html: tituloHtml(s.tipo.nombre.toUpperCase(), subSeccion(s)) }} />
-            <BotonCopiar hecho={copiado === s.tipo.id} onClick={() => copiarSeccion(s)} titulo={`Copiar la tabla de ${s.tipo.nombre} como imagen`} />
+            <BotonCopiar hecho={copiado === s.tipo.id} onClick={() => copiarSeccion(s)} titulo={`Copiar la tabla de ${s.tipo.nombre}`} />
           </div>
           {s.tipo.correos?.length ? <p className="tr-rs-para">Para: {s.tipo.correos.join(" · ")}</p> : null}
           <div className="tr-rs-vista" dangerouslySetInnerHTML={{ __html: tablaSeccion(s) }} />
@@ -334,7 +286,7 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima }: { filas: Transito
       <section className="tr-caja tr-rs-sec" id="pt">
         <div className="tr-rs-cab">
           <div className="tr-rs-titulo" dangerouslySetInnerHTML={{ __html: tituloHtml("PRODUCTO EN TRÁNSITO", `${nf2.format(totalPT)} estibas`) }} />
-          {pt.length > 0 && <BotonCopiar hecho={copiado === "pt"} onClick={copiarPT} titulo="Copiar la tabla de producto en tránsito como imagen" />}
+          {pt.length > 0 && <BotonCopiar hecho={copiado === "pt"} onClick={copiarPT} titulo="Copiar la tabla de producto en tránsito" />}
         </div>
         <p className="tr-rs-para">Producto terminado (grupo PT del maestro) por llegada estimada.</p>
         {pt.length === 0
