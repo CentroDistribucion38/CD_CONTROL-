@@ -54,17 +54,17 @@ function porEntrega(filas: Transito[]): FilaEntrega[] {
 }
 
 /* ---------- Las tablas (pantalla, correo e imagen son la MISMA tabla) ----------
-   Con los colores de la app: título en recuadro ámbar, cabecera ámbar vivo con letra negra y borde negro; la NOVEDAD en
-   gris carbón con letra blanca; el estado en rojo o verde SUAVE (fondo claro, letra fuerte). Estilos en línea porque
+   Con los colores de la app: título en recuadro ámbar, cabecera y total en ámbar vivo con letra negra y borde negro; la
+   NOVEDAD en letra negra gruesa sobre blanco; el estado en rojo o verde SUAVE (fondo claro, letra fuerte). Estilos en línea porque
    Outlook no lee hojas de estilo: así se pega igual a como se ve. */
-const AMB = "#FFC300", NEG = "#111111", CARBON = "#3B3B3B";
+const AMB = "#FFC300", NEG = "#111111";
 const FUENTE = "font-family:Calibri,'Segoe UI',Arial,sans-serif;font-size:10.5pt";
 const ESTILO_ESTADO: Record<string, string> = {
   ATRASADO: "background:#FBDDE0;color:#B0001E", "A TIEMPO": "background:#DDF2E5;color:#0B6B3A", "SIN ETA": "background:#FFF1C7;color:#7A5B00",
 };
 type Celda = { v: string; al?: "left" | "center" | "right"; b?: boolean; css?: string };
 const C = (v: unknown, al: Celda["al"] = "center", b = false, css = ""): Celda => ({ v: String(v ?? ""), al, b, css });
-const NOV = (v: string): Celda => ({ v, al: "left", b: true, css: `background:${CARBON};color:#fff` });
+const NOV = (v: string): Celda => ({ v, al: "left", b: true });
 const EST = (e: string): Celda => ({ v: e, al: "center", b: true, css: ESTILO_ESTADO[e] ?? "" });
 
 function tituloHtml(t: string, sub: string) {
@@ -77,8 +77,8 @@ function tablaHtml(cab: [string, Celda["al"]?][], filas: Celda[][], pie?: { text
   const td = (c: Celda) =>
     `<td style="padding:5px 11px;${FUENTE};text-align:${c.al ?? "center"};border:1px solid #CFCFCF;white-space:nowrap;color:${NEG}${c.b ? ";font-weight:bold" : ""};${c.css ?? ""}">${esc(c.v)}</td>`;
   const total = pie
-    ? `<tr><td colspan="${pie.span}" style="padding:6px 11px;${FUENTE};font-weight:bold;background:${CARBON};color:${AMB};border:1px solid ${CARBON}">${esc(pie.texto)}</td>`
-      + `<td style="padding:6px 11px;${FUENTE};font-weight:bold;text-align:right;background:${CARBON};color:${AMB};border:1px solid ${CARBON}">${esc(pie.valor)}</td></tr>`
+    ? `<tr><td colspan="${pie.span}" style="padding:6px 11px;${FUENTE};font-weight:bold;background:${AMB};color:${NEG};border:1px solid ${NEG}">${esc(pie.texto)}</td>`
+      + `<td style="padding:6px 11px;${FUENTE};font-weight:bold;text-align:right;background:${AMB};color:${NEG};border:1px solid ${NEG}">${esc(pie.valor)}</td></tr>`
     : "";
   return `<table style="border-collapse:collapse;border:1.5px solid ${NEG};margin:0 0 4px">`
     + `<tr>${cab.map(th).join("")}</tr>` + filas.map((f) => `<tr>${f.map(td).join("")}</tr>`).join("") + total + `</table>`;
