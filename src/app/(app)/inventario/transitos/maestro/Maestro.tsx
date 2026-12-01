@@ -1,0 +1,285 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import { useConfirmar } from "@/components/Confirmar";
+import { useAvisos } from "@/components/Aviso";
+import { usePedirTexto } from "@/components/PedirTexto";
+import type { CausalNov, CentroTr, MaterialTr, TipoNov } from "@/modulos/transitos/datos";
+
+/**
+ * TRÁNSITOS · MAESTRO. Lo que el cruce necesita y cambia poco:
+ *   · Novedades — los TIPOS (Transporte, Troque, SAP…) y las CAUSALES de cada uno. Lo que sale en las listas de la tabla.
+ *   · Centros   — a qué CD pertenece cada centro de origen y cuántos días de ETA tiene (de ahí sale A TIEMPO / ATRASADO).
+ *   · Materiales — unidades por estiba, grupo y familia (para las estibas y el resumen).
+ * Nada se borra que esté en uso: un tipo o una causal se APAGA y deja de salir en la lista, pero lo ya puesto se conserva.
+ */
+
+type Hoja = "novedades" | "centros" | "materiales";
+const nf0 = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 });
+const sinTilde = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+export function Maestro({ tipos, causales, centros, materiales, usados, puedeEditar }: {
+  tipos: TipoNov[]; causales: CausalNov[]; centros: CentroTr[]; materiales: MaterialTr[];
+  usados: Record<string, number>; puedeEditar: boolean;
+}) {
+  const [hoja, setHoja] = useState<Hoja>("novedades");
+  return (
+    <>
+      <section className="cabeza"><div>
+        <p className="ojo">INVENTARIO · TRÁNSITOS · MAESTRO</p>
+        <h1>Maestro de tránsitos</h1>
+        <p className="sub">Los tipos de novedad y sus causales, el ETA de cada centro y el maestro de materiales. Lo que cambies aquí se ve de una vez en Tránsitos.</p>
+      </div></section>
+      <div className="fe-barra">
+        <div className="fe-pes" role="tablist" style={{ flexWrap: "wrap" }}>
+          {([["novedades", "Novedades", tipos.length], ["centros", "Centros y ETA", centros.length], ["materiales", "Materiales", materiales.length]] as [Hoja, string, number][]).map(([h, n, c]) => (
+            <button key={h} type="button" role="tab" aria-selected={hoja === h} className={hoja === h ? "on" : ""} onClick={() => setHoja(h)}>{n} <em>{nf0.format(c)}</em></button>
+          ))}
+        </div>
+      </div>
+      {hoja === "novedades" && <Novedades tipos={tipos} causales={causales} usados={usados} puedeEditar={puedeEditar} />}
+      {hoja === "centros" && <Centros centros={centros} puedeEditar={puedeEditar} />}
+      {hoja === "materiales" && <Materiales materiales={materiales} puedeEditar={puedeEditar} />}
+    </>
+  );
+}
+
+/* ============================== NOVEDADES ============================== */
+function Novedades({ tipos, causales, usados, puedeEditar }: { tipos: TipoNov[]; causales: CausalNov[]; usados: Record<string, number>; puedeEditar: boolean }) {
+  const supabase = useMemo(() => createClient(), []);
+  const router = useRouter();
+  const [avisar, avisos] = useAvisos();
+  const [pedirTexto, ventana] = usePedirTexto();
+  const [nuevoTipo, setNuevoTipo] = useState("");
+  const [nuevas, setNuevas] = useState<Record<string, string>>({});
+  const [ocupado, setOcupado] = useState(false);
+
+  async function hacer(p: PromiseLike<{ error: { message: string } | null }>, bien: string) {
+    setOcupado(true);
+    const { error } = await p;
+    setOcupado(false);
+    if (error) { avisar.mal(error.message); return false }
+    avisar.bien(bien); router.refresh(); return true;
+  }
+  async function crearTipo() {
+    const n = nuevoTipo.trim(); if (!n) return;
+    if (await hacer(supabase.from("tr_tipos").insert({ nombre: n, orden: (tipos.at(-1)?.orden ?? 0) + 10 }), `Tipo «${n}» creado`)) setNuevoTipo("");
+  }
+  async function crearCausal(t: TipoNov) {
+    const n = (nuevas[t.id] ?? "").trim(); if (!n) return;
+    const orden = Math.max(0, ...causales.filter((c) => c.tipo_id === t.id).map((c) => c.orden)) + 10;
+    if (await hacer(supabase.from("tr_causales").insert({ tipo_id: t.id, nombre: n, orden }), `Causal «${n}» agregada a ${t.nombre}`)) setNuevas((x) => ({ ...x, [t.id]: "" }));
+  }
+  async function renombrar(tabla: "tr_tipos" | "tr_causales", id: string, actual: string) {
+    const n = await pedirTexto({ titulo: `Cambiar el nombre de «${actual}»`, rotulo: "Nombre nuevo", marcador: actual, confirmar: "Cambiar" });
+    if (!n || n === actual) return;
+    await hacer(supabase.from(tabla).update({ nombre: n }).eq("id", id), `Ahora se llama «${n}»`);
+  }
+  const prender = (tabla: "tr_tipos" | "tr_causales", id: string, activo: boolean, nombre: string) =>
+    hacer(supabase.from(tabla).update({ activo }).eq("id", id), activo ? `«${nombre}» vuelve a salir en la lista` : `«${nombre}» ya no sale en la lista`);
+
+  return (
+    <>
+      {avisos}{ventana}
+      <div className="tr-tipos">
+        {tipos.map((t) => {
+          const cs = causales.filter((c) => c.tipo_id === t.id);
+          return (
+            <section key={t.id} className={"tr-tipo" + (t.activo ? "" : " apagado")}>
+              <div className="cab">
+                <div className="nom"><h3>{t.nombre}</h3><em>{nf0.format(usados[t.id] ?? 0)} renglones con esta novedad · {nf0.format(cs.length)} {cs.length === 1 ? "causal" : "causales"}</em></div>
+                {puedeEditar && <>
+                  <button type="button" className="tr-mini" disabled={ocupado} onClick={() => renombrar("tr_tipos", t.id, t.nombre)}>Renombrar</button>
+                  <button type="button" className="tr-mini" disabled={ocupado} onClick={() => prender("tr_tipos", t.id, !t.activo, t.nombre)}>{t.activo ? "Apagar" : "Prender"}</button>
+                </>}
+              </div>
+              <ul>
+                {cs.length === 0 && <li className="vacio">Sin causales: se puede poner el tipo solo.</li>}
+                {cs.map((c) => (
+                  <li key={c.id} className={c.activo ? "" : "apagado"}>
+                    <span>{c.nombre}</span>
+                    {puedeEditar && <>
+                      <button type="button" className="tr-mini" disabled={ocupado} onClick={() => renombrar("tr_causales", c.id, c.nombre)}>Renombrar</button>
+                      <button type="button" className="tr-mini" disabled={ocupado} onClick={() => prender("tr_causales", c.id, !c.activo, c.nombre)}>{c.activo ? "Apagar" : "Prender"}</button>
+                    </>}
+                  </li>
+                ))}
+              </ul>
+              {puedeEditar && (
+                <form className="nueva" onSubmit={(e) => { e.preventDefault(); crearCausal(t) }}>
+                  <input className="tr-campo" value={nuevas[t.id] ?? ""} onChange={(e) => setNuevas((x) => ({ ...x, [t.id]: e.target.value }))} placeholder="Nueva causal…" aria-label={`Nueva causal de ${t.nombre}`} />
+                  <button type="submit" className="tr-mini" disabled={ocupado || !(nuevas[t.id] ?? "").trim()}>Agregar</button>
+                </form>
+              )}
+            </section>
+          );
+        })}
+      </div>
+      {puedeEditar && (
+        <form className="tr-nuevo-tipo" onSubmit={(e) => { e.preventDefault(); crearTipo() }}>
+          <input className="tr-campo" value={nuevoTipo} onChange={(e) => setNuevoTipo(e.target.value)} placeholder="Nuevo tipo de novedad (p. ej. Calidad)" aria-label="Nuevo tipo de novedad" />
+          <button type="submit" className="btn" disabled={ocupado || !nuevoTipo.trim()}>Crear tipo</button>
+        </form>
+      )}
+    </>
+  );
+}
+
+/* ============================== CENTROS ============================== */
+type FilaCentro = CentroTr & { nueva?: boolean };
+function Centros({ centros, puedeEditar }: { centros: CentroTr[]; puedeEditar: boolean }) {
+  const supabase = useMemo(() => createClient(), []);
+  const router = useRouter();
+  const [pedir, dialogo] = useConfirmar();
+  const [avisar, avisos] = useAvisos();
+  const [filas, setFilas] = useState<FilaCentro[]>(centros);
+  const [q, setQ] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const original = useMemo(() => new Map(centros.map((c) => [c.centro, c])), [centros]);
+  const cambiadas = filas.filter((f) => { const o = original.get(f.centro); return f.nueva || !o || o.cd !== f.cd || o.eta_dias !== f.eta_dias });
+  const cds = useMemo(() => [...new Set(centros.map((c) => c.cd))].sort(), [centros]);
+  const visibles = filas.filter((f) => !q.trim() || sinTilde(`${f.centro} ${f.cd}`).includes(sinTilde(q.trim())));
+  const poner = (i: number, cambio: Partial<FilaCentro>) => setFilas((fs) => fs.map((f, j) => j === i ? { ...f, ...cambio } : f));
+
+  async function guardar() {
+    const malas = cambiadas.filter((f) => !f.centro.trim() || !f.cd.trim() || !Number.isFinite(f.eta_dias) || f.eta_dias < 0);
+    if (malas.length) { avisar.mal("Cada centro necesita código, CD y días de ETA (0 o más)."); return }
+    setOcupado(true);
+    const { error } = await supabase.from("tr_centros").upsert(cambiadas.map((f) => ({ centro: f.centro.trim(), cd: f.cd.trim(), eta_dias: Math.round(f.eta_dias) })));
+    setOcupado(false);
+    if (error) { avisar.mal(error.message); return }
+    avisar.bien(`${nf0.format(cambiadas.length)} centro${cambiadas.length === 1 ? "" : "s"} guardado${cambiadas.length === 1 ? "" : "s"}`);
+    setFilas((fs) => fs.map((f) => ({ ...f, nueva: false })));
+    router.refresh();
+  }
+  async function borrar(f: FilaCentro) {
+    if (f.nueva) { setFilas((fs) => fs.filter((x) => x !== f)); return }
+    if (!await pedir({ titulo: `Quitar el centro ${f.centro}`, dice: "Los tránsitos de ese centro quedarán «SIN ETA» hasta que lo vuelvas a crear.", confirmar: "Quitar", peligro: true })) return;
+    const { error } = await supabase.from("tr_centros").delete().eq("centro", f.centro);
+    if (error) { avisar.mal(error.message); return }
+    setFilas((fs) => fs.filter((x) => x.centro !== f.centro));
+    avisar.bien(`Centro ${f.centro} quitado`); router.refresh();
+  }
+
+  return (
+    <>
+      {dialogo}{avisos}
+      <div className="fe-barra">
+        <label className="fe-busca"><span className="sr">Buscar centro</span>
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Centro o CD…" /></label>
+        {puedeEditar && <button type="button" className="btn plano" onClick={() => { setQ(""); setFilas((fs) => [{ centro: "", cd: cds[0] ?? "", eta_dias: 1, nueva: true }, ...fs]) }}>Agregar centro</button>}
+      </div>
+      <div className="tr-caja fe-tabla tr-maestro-tabla">
+        <datalist id="tr-cds">{cds.map((c) => <option key={c} value={c} />)}</datalist>
+        <table style={{ minWidth: 520 }}>
+          <thead><tr><th>Centro de origen</th><th>Ciudad / CD</th><th className="n">ETA (días)</th>{puedeEditar && <th />}</tr></thead>
+          <tbody>
+            {visibles.length === 0 && <tr><td className="nada" colSpan={4}>Nada con esa búsqueda.</td></tr>}
+            {visibles.map((f) => {
+              const i = filas.indexOf(f);
+              const o = original.get(f.centro);
+              const cambio = f.nueva || !o || o.cd !== f.cd || o.eta_dias !== f.eta_dias;
+              return (
+                <tr key={f.nueva ? `n${i}` : f.centro} className={cambio ? "cambiada" : ""}>
+                  <td>{f.nueva && puedeEditar ? <input className="tr-campo" value={f.centro} onChange={(e) => poner(i, { centro: e.target.value.toUpperCase() })} placeholder="Ej. 3012" aria-label="Centro" /> : <b>{f.centro}</b>}</td>
+                  <td>{puedeEditar ? <input className="tr-campo" list="tr-cds" value={f.cd} onChange={(e) => poner(i, { cd: e.target.value.toUpperCase() })} aria-label={`CD de ${f.centro}`} /> : f.cd}</td>
+                  <td className="n">{puedeEditar ? <input className="tr-campo num" type="number" min={0} inputMode="numeric" value={Number.isFinite(f.eta_dias) ? f.eta_dias : ""} onChange={(e) => poner(i, { eta_dias: e.target.value === "" ? NaN : Number(e.target.value) })} aria-label={`ETA de ${f.centro}`} /> : f.eta_dias}</td>
+                  {puedeEditar && <td className="n"><button type="button" className="tr-mini" onClick={() => borrar(f)}>Quitar</button></td>}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {puedeEditar && cambiadas.length > 0 && (
+        <div className="tr-guardar-barra">
+          <span>{nf0.format(cambiadas.length)} cambio{cambiadas.length === 1 ? "" : "s"} sin guardar</span>
+          <button type="button" className="btn plano" disabled={ocupado} onClick={() => setFilas(centros)}>Descartar</button>
+          <button type="button" className="btn" disabled={ocupado} onClick={guardar}>{ocupado ? "Guardando…" : "Guardar"}</button>
+        </div>
+      )}
+    </>
+  );
+}
+
+/* ============================== MATERIALES ============================== */
+type FilaMat = MaterialTr & { nueva?: boolean };
+const PASO = 200;
+function Materiales({ materiales, puedeEditar }: { materiales: MaterialTr[]; puedeEditar: boolean }) {
+  const supabase = useMemo(() => createClient(), []);
+  const router = useRouter();
+  const [avisar, avisos] = useAvisos();
+  const [filas, setFilas] = useState<FilaMat[]>(materiales);
+  const [q, setQ] = useState("");
+  const [cuantas, setCuantas] = useState(PASO);
+  const [sinFactor, setSinFactor] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const original = useMemo(() => new Map(materiales.map((m) => [m.material, m])), [materiales]);
+  const difiere = (f: FilaMat) => { const o = original.get(f.material); return !!f.nueva || !o || o.unidades_estiba !== f.unidades_estiba || (o.grupo ?? "") !== (f.grupo ?? "") || (o.familia ?? "") !== (f.familia ?? "") || (o.descripcion ?? "") !== (f.descripcion ?? "") };
+  const cambiadas = filas.filter(difiere);
+  const grupos = useMemo(() => [...new Set(materiales.map((m) => m.grupo).filter(Boolean))].sort() as string[], [materiales]);
+  const familias = useMemo(() => [...new Set(materiales.map((m) => m.familia).filter(Boolean))].sort() as string[], [materiales]);
+  const visibles = useMemo(() => {
+    const t = sinTilde(q.trim());
+    return filas.filter((f) => (f.nueva || !t || sinTilde(`${f.material} ${f.descripcion ?? ""} ${f.grupo ?? ""} ${f.familia ?? ""}`).includes(t)) && (!sinFactor || !f.unidades_estiba));
+  }, [filas, q, sinFactor]);
+  const poner = (f: FilaMat, cambio: Partial<FilaMat>) => setFilas((fs) => fs.map((x) => x === f ? { ...x, ...cambio } : x));
+  const faltan = filas.filter((f) => !f.unidades_estiba).length;
+
+  async function guardar() {
+    if (cambiadas.some((f) => !/^\d+$/.test(f.material.trim()))) { avisar.mal("El código de material va solo con números."); return }
+    setOcupado(true);
+    const { error } = await supabase.from("tr_materiales").upsert(cambiadas.map((f) => ({
+      material: f.material.trim(), descripcion: f.descripcion?.trim() || null, unidades_estiba: f.unidades_estiba && f.unidades_estiba > 0 ? f.unidades_estiba : null,
+      grupo: f.grupo?.trim() || null, familia: f.familia?.trim() || null,
+    })));
+    setOcupado(false);
+    if (error) { avisar.mal(error.message); return }
+    avisar.bien(`${nf0.format(cambiadas.length)} material${cambiadas.length === 1 ? "" : "es"} guardado${cambiadas.length === 1 ? "" : "s"}`);
+    setFilas((fs) => fs.map((f) => ({ ...f, nueva: false })));
+    router.refresh();
+  }
+
+  return (
+    <>
+      {avisos}
+      <div className="fe-barra">
+        <label className="fe-busca"><span className="sr">Buscar material</span>
+          <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setCuantas(PASO) }} placeholder="Material, descripción, grupo, familia…" /></label>
+        <label className="fe-check"><input type="checkbox" checked={sinFactor} onChange={(e) => setSinFactor(e.target.checked)} /> Sin unidades por estiba ({nf0.format(faltan)})</label>
+        {puedeEditar && <button type="button" className="btn plano" onClick={() => setFilas((fs) => [{ material: "", descripcion: "", unidades_estiba: null, grupo: "", familia: "", nueva: true }, ...fs])}>Agregar material</button>}
+      </div>
+      <div className="tr-caja fe-tabla tr-maestro-tabla">
+        <datalist id="tr-grupos">{grupos.map((g) => <option key={g} value={g} />)}</datalist>
+        <datalist id="tr-familias">{familias.map((g) => <option key={g} value={g} />)}</datalist>
+        <table style={{ minWidth: 820 }}>
+          <thead><tr><th>Material</th><th>Descripción</th><th className="n">Unid. por estiba</th><th>Grupo</th><th>Familia</th></tr></thead>
+          <tbody>
+            {visibles.length === 0 && <tr><td className="nada" colSpan={5}>Nada con esa búsqueda.</td></tr>}
+            {visibles.slice(0, cuantas).map((f, i) => (
+              <tr key={f.nueva ? `n${i}` : f.material} className={difiere(f) ? "cambiada" : ""}>
+                <td>{f.nueva && puedeEditar ? <input className="tr-campo" value={f.material} inputMode="numeric" onChange={(e) => poner(f, { material: e.target.value.replace(/\D/g, "") })} placeholder="Código" aria-label="Material" style={{ maxWidth: 120 }} /> : <b>{f.material}</b>}</td>
+                <td>{puedeEditar ? <input className="tr-campo" value={f.descripcion ?? ""} onChange={(e) => poner(f, { descripcion: e.target.value })} aria-label={`Descripción de ${f.material}`} /> : f.descripcion}</td>
+                <td className="n">{puedeEditar
+                  ? <input className="tr-campo num" type="number" min={0} step="any" value={f.unidades_estiba ?? ""} onChange={(e) => poner(f, { unidades_estiba: e.target.value === "" ? null : Number(e.target.value) })} aria-label={`Unidades por estiba de ${f.material}`} />
+                  : f.unidades_estiba == null ? "—" : nf0.format(f.unidades_estiba)}</td>
+                <td>{puedeEditar ? <input className="tr-campo" list="tr-grupos" value={f.grupo ?? ""} onChange={(e) => poner(f, { grupo: e.target.value })} aria-label={`Grupo de ${f.material}`} /> : f.grupo}</td>
+                <td>{puedeEditar ? <input className="tr-campo" list="tr-familias" value={f.familia ?? ""} onChange={(e) => poner(f, { familia: e.target.value })} aria-label={`Familia de ${f.material}`} /> : f.familia}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {visibles.length > cuantas && <div className="tr-mas"><button type="button" className="btn plano" onClick={() => setCuantas((c) => c + PASO)}>Ver más ({nf0.format(visibles.length - cuantas)})</button></div>}
+      </div>
+      {puedeEditar && cambiadas.length > 0 && (
+        <div className="tr-guardar-barra">
+          <span>{nf0.format(cambiadas.length)} cambio{cambiadas.length === 1 ? "" : "s"} sin guardar</span>
+          <button type="button" className="btn plano" disabled={ocupado} onClick={() => setFilas(materiales)}>Descartar</button>
+          <button type="button" className="btn" disabled={ocupado} onClick={guardar}>{ocupado ? "Guardando…" : "Guardar"}</button>
+        </div>
+      )}
+    </>
+  );
+}

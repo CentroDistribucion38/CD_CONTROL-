@@ -177,6 +177,14 @@ const IconoMias = () => (
   </svg>
 );
 /* 5S y PTL › Acciones: la bandeja donde llega el informe enviado, con su marca de visto. */
+/* Tránsitos: el camión que viene en camino. */
+const IconoCamion = () => (
+  <svg viewBox="0 0 24 24" {...P}>
+    <path d="M3 6.5h11v10H3z" />
+    <path d="M14 10h4l3 3.5v3h-7" />
+    <circle cx="7" cy="17.5" r="1.8" /><circle cx="17" cy="17.5" r="1.8" />
+  </svg>
+);
 const IconoBandeja = () => (
   <svg viewBox="0 0 24 24" {...P}>
     <path d="M3.5 13.5 6 5h12l2.5 8.5V19h-17z" />
@@ -461,6 +469,7 @@ const ICONO_RAMA: Record<string, () => React.ReactElement> = {
   "en-sitio": IconoRoturas,
   salida: IconoTolva,
   balance: IconoBalanza,
+  transitos: IconoCamion,
 };
 
 /* EL ICONO DE UN SUBGRUPO del menú (Seccion.grupo): Pasivos es el candado, el EER bloqueado. */
@@ -548,6 +557,10 @@ const ICONO_RUTA: Record<string, () => React.ReactElement> = {
   "/inventario/vertimiento": IconoVerter,
   "/inventario/vertimiento/control": IconoControl,
   "/inventario/vertimiento/tablero": IconoTablero,
+  "/inventario/transitos/cargar": IconoImportar,
+  "/inventario/transitos": IconoCamion,
+  "/inventario/transitos/zexi": IconoComparar,
+  "/inventario/transitos/maestro": IconoLista,
   "/inventario/envase/cargar": IconoEntrada,
   "/inventario/envase/plan": IconoPlan,
   "/inventario/envase": IconoVerificar,

@@ -1,0 +1,210 @@
+/* ---------------------------------------------------------------------
+   TRÁNSITOS — ZLTIC · ZCR1 · ZEXI.
+
+   Cuelga de .fe.tr: toma la cabecera, las pestañas, el buscador, los
+   botones y las tablas de .fe, y aquí va solo lo propio: la tabla que se
+   selecciona como Excel, la barra que aparece abajo al escoger renglones,
+   las tres tarjetas de carga y el maestro. Todo recto.
+   --------------------------------------------------------------------- */
+.fe.tr { --tr-sel: color-mix(in srgb, var(--fe-acento) 13%, #fff); --tr-sel-borde: var(--fe-acento) }
+
+/* ---------- Etiquetas de estado ---------- */
+.fe.tr .tr-etq {
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  padding: 3px 7px; border: 1px solid var(--fe-linea); border-radius: 2px;
+  font: 700 10.5px var(--fe-texto); letter-spacing: .05em; text-transform: uppercase;
+  background: var(--fe-fondo); color: var(--fe-gris-panel);
+}
+.fe.tr .tr-etq::before { content: ""; width: 6px; height: 6px; background: currentColor; flex: none }
+.fe.tr .tr-etq.bien { background: #EAF6EF; border-color: #BFE3CE; color: var(--fe-bien) }
+.fe.tr .tr-etq.mal { background: #FDF2F3; border-color: #F0B9C1; color: var(--fe-mal) }
+.fe.tr .tr-etq.ojo { background: #FFF8E6; border-color: #F0D89B; color: var(--fe-ojo) }
+
+/* ---------- Filtros bajo las pestañas ---------- */
+.fe.tr .tr-filtros { display: flex; gap: 10px; flex-wrap: wrap; align-items: center }
+.fe.tr .tr-filtros > * { flex: 1 1 180px; min-width: 0 }
+.fe.tr .tr-filtros .btn { flex: none }
+
+/* ---------- La tabla que se selecciona ---------- */
+.fe.tr .tr-caja { background: var(--fe-papel); border: 1px solid var(--fe-linea); border-radius: 0; min-width: 0 }
+.fe.tr .tr-tabla { overflow: auto; max-height: calc(100dvh - 250px); min-height: 280px }
+.fe.tr .tr-tabla table { width: 100%; min-width: 1180px; border-collapse: separate; border-spacing: 0; font-size: 12.5px }
+.fe.tr .tr-tabla thead th {
+  position: sticky; top: 0; z-index: 2;
+  text-align: left; padding: 9px 10px; border-bottom: 1.5px solid var(--fe-linea);
+  font: 700 9.5px var(--fe-texto); letter-spacing: .1em; text-transform: uppercase;
+  color: var(--fe-gris-panel); white-space: nowrap; background: var(--fe-fondo);
+}
+.fe.tr .tr-tabla td { white-space: nowrap; padding: 8px 10px; border-bottom: 1px solid var(--fe-linea); vertical-align: top; background: var(--fe-papel) }
+.fe.tr .tr-tabla .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap }
+.fe.tr .tr-tabla .c { width: 40px; text-align: center; padding-left: 8px; padding-right: 4px }
+.fe.tr .tr-tabla .c input { width: 18px; height: 18px; margin: 0; cursor: pointer; accent-color: var(--fe-acento) }
+.fe.tr .tr-tabla td b { font-family: var(--fe-titulo); font-weight: 800 }
+.fe.tr .tr-tabla td small { display: block; margin-top: 2px; font-size: 11px; color: var(--fe-gris); white-space: nowrap }
+.fe.tr .tr-tabla td .desc { display: block; max-width: 260px; white-space: normal; color: var(--fe-gris); font-size: 11.5px; line-height: 1.3; margin-top: 2px }
+.fe.tr .tr-tabla tbody tr { cursor: default }
+.fe.tr .tr-tabla tbody tr.rep td.fac b { opacity: .38 }
+.fe.tr .tr-tabla tbody tr.nueva td { border-top: 1.5px solid color-mix(in srgb, var(--fe-linea) 60%, var(--fe-tinta) 12%) }
+.fe.tr .tr-tabla tbody tr:hover td { background: color-mix(in srgb, var(--fe-fondo) 55%, #fff) }
+.fe.tr .tr-tabla tbody tr.sel td { background: var(--tr-sel) }
+.fe.tr .tr-tabla tbody tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--tr-sel-borde) }
+.fe.tr .tr-tabla .fac-btn {
+  display: inline-block; padding: 0; border: 0; background: none; cursor: pointer; text-align: left;
+  font: 800 12.5px var(--fe-titulo); color: var(--fe-tinta); text-decoration: underline dotted 1px; text-underline-offset: 3px;
+}
+.fe.tr .tr-tabla .fac-btn:hover { color: var(--fe-acento) }
+.fe.tr .tr-tabla .nov { min-width: 210px; white-space: normal }
+.fe.tr .tr-tabla .nov .t { font-weight: 700 }
+.fe.tr .tr-tabla .nov .ca { color: var(--fe-tinta) }
+.fe.tr .tr-tabla .nov .ob { display: block; margin-top: 3px; font-size: 11.5px; color: var(--fe-gris); max-width: 300px; overflow-wrap: anywhere }
+.fe.tr .tr-tabla .nov .sin { color: var(--fe-gris); opacity: .7 }
+.fe.tr .tr-tabla .tarde { color: var(--fe-mal); font-weight: 700 }
+.fe.tr .tr-tabla .nada { text-align: center; padding: 40px 14px; color: var(--fe-gris) }
+.fe.tr .tr-mas { display: flex; justify-content: center; padding: 12px; border-top: 1px solid var(--fe-linea) }
+
+.fe.tr .tr-pie-tabla {
+  display: flex; gap: 14px; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  padding: 9px 12px; border-top: 1px solid var(--fe-linea); font-size: 12px; color: var(--fe-gris);
+}
+.fe.tr .tr-pie-tabla b { color: var(--fe-tinta); font-variant-numeric: tabular-nums }
+.fe.tr .tr-ayuda { margin: 0; font-size: 11.5px; color: var(--fe-gris) }
+.fe.tr .tr-ayuda kbd {
+  font: 600 10.5px var(--fe-texto); padding: 1px 5px; border: 1px solid var(--fe-linea); border-bottom-width: 2px; background: var(--fe-fondo);
+}
+
+/* ---------- La barra de asignar (aparece al escoger) ----------
+   Va PEGADA ABAJO y no arriba de la tabla: se escoge mirando la tabla y
+   la barra queda a la mano sin mover la vista ni tapar las filas de
+   arriba, que es donde se empieza a escoger. */
+.fe.tr .tr-asignar {
+  position: sticky; bottom: 0; z-index: 20;
+  display: grid; grid-template-columns: auto minmax(160px, 1fr) minmax(160px, 1fr) minmax(200px, 1.6fr) auto auto;
+  gap: 10px; align-items: center;
+  padding: 12px 14px; background: var(--fe-papel);
+  border: 1px solid var(--fe-linea); border-top: 3px solid var(--fe-acento);
+  box-shadow: 0 -8px 24px rgba(4, 32, 63, .10);
+}
+.fe.tr .tr-asignar .cuenta { font-size: 12px; color: var(--fe-gris); white-space: nowrap; line-height: 1.3 }
+.fe.tr .tr-asignar .cuenta b { display: block; font: 900 20px/1 var(--fe-titulo); color: var(--fe-tinta); font-variant-numeric: tabular-nums }
+.fe.tr .tr-asignar input[type="text"] {
+  width: 100%; min-height: 44px; padding: 0 12px; font: 500 13.5px var(--fe-texto); color: var(--fe-tinta);
+  background: var(--fe-fondo); border: 1.5px solid var(--fe-linea); border-radius: 0;
+}
+.fe.tr .tr-asignar input[type="text"]:focus { outline: none; background: #fff; border-color: var(--fe-acento) }
+.fe.tr .tr-asignar .acciones { display: flex; gap: 8px }
+.fe.tr .tr-asignar .btn.quitar { color: var(--fe-mal); border-color: #F0B9C1 }
+@media (max-width: 1100px) {
+  .fe.tr .tr-asignar { grid-template-columns: 1fr 1fr; }
+  .fe.tr .tr-asignar .cuenta { grid-column: 1 / -1; display: flex; gap: 8px; align-items: baseline }
+  .fe.tr .tr-asignar .cuenta b { display: inline }
+  .fe.tr .tr-asignar .obs { grid-column: 1 / -1 }
+  .fe.tr .tr-asignar .acciones { grid-column: 1 / -1 }
+  .fe.tr .tr-asignar .acciones .btn { flex: 1 }
+  .fe.tr .tr-asignar .cerrar { position: absolute; top: 8px; right: 8px }
+}
+@media (max-width: 560px) {
+  .fe.tr .tr-asignar { gap: 8px; padding: 10px 12px }
+}
+
+/* ---------- Cargar: las tres transacciones ---------- */
+.fe.tr .tr-tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px }
+@media (max-width: 900px) { .fe.tr .tr-tres { grid-template-columns: 1fr } }
+.fe.tr .tr-trans {
+  display: flex; flex-direction: column; gap: 10px; min-width: 0;
+  background: var(--fe-papel); border: 1px solid var(--fe-linea); padding: 16px 18px 16px;
+  box-shadow: inset 0 3px 0 var(--fe-linea);
+}
+.fe.tr .tr-trans.on { box-shadow: inset 0 3px 0 var(--fe-acento); border-color: color-mix(in srgb, var(--fe-acento) 45%, var(--fe-linea)) }
+.fe.tr .tr-trans .arriba { display: flex; align-items: center; justify-content: space-between; gap: 10px }
+.fe.tr .tr-trans h2 { margin: 0; font: 900 22px var(--fe-titulo); letter-spacing: -.02em }
+.fe.tr .tr-trans .que { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--fe-gris) }
+.fe.tr .tr-trans .ultima {
+  margin: 0; padding: 9px 11px; background: var(--fe-fondo); font-size: 12px; color: var(--fe-gris-panel); line-height: 1.45;
+}
+.fe.tr .tr-trans .ultima b { color: var(--fe-tinta); font-variant-numeric: tabular-nums }
+.fe.tr .tr-trans .btn { width: 100%; margin-top: auto }
+.fe.tr .tr-trans input[type="file"] { display: none }
+
+.fe.tr .tr-previa { background: var(--fe-papel); border: 1px solid var(--fe-linea); border-top: 3px solid var(--fe-acento) }
+.fe.tr .tr-previa .cab {
+  display: flex; gap: 16px; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  padding: 14px 18px; border-bottom: 1px solid var(--fe-linea);
+}
+.fe.tr .tr-previa .cab h2 { margin: 0; font: 800 17px var(--fe-titulo) }
+.fe.tr .tr-previa .cab p { margin: 4px 0 0; font-size: 12.5px; color: var(--fe-gris); overflow-wrap: anywhere }
+.fe.tr .tr-previa .tr-cifras { display: flex; gap: 22px; flex-wrap: wrap }
+.fe.tr .tr-previa .tr-cifras div { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--fe-gris) }
+.fe.tr .tr-previa .tr-cifras b { display: block; font: 900 22px/1.15 var(--fe-titulo); letter-spacing: -.02em; color: var(--fe-tinta); text-transform: none; margin-top: 2px; font-variant-numeric: tabular-nums }
+.fe.tr .tr-previa .tr-cifras .mal b { color: var(--fe-mal) }
+.fe.tr .tr-previa .aviso { margin: 0; padding: 10px 18px; background: #FFF8E6; border-bottom: 1px solid #F0D89B; font-size: 12.5px; color: #6B5518 }
+.fe.tr .tr-previa .pie { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; padding: 12px 18px; border-top: 1px solid var(--fe-linea) }
+.fe.tr .tr-previa .fe-tabla { max-height: 340px; overflow: auto }
+.fe.tr .tr-previa .fe-tabla table { font-size: 12px; min-width: 760px }
+.fe.tr .tr-previa .fe-tabla th { position: sticky; top: 0 }
+.fe.tr .tr-previa .fe-tabla td { padding: 7px 12px; white-space: nowrap }
+
+/* ---------- Plegables del final (historial, ayuda) ---------- */
+.fe.tr details.tr-plegable { background: var(--fe-papel); border: 1px solid var(--fe-linea) }
+.fe.tr details.tr-plegable > summary {
+  list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 16px;
+  font: 800 14px var(--fe-titulo);
+}
+.fe.tr details.tr-plegable > summary::-webkit-details-marker { display: none }
+.fe.tr details.tr-plegable > summary::before {
+  content: ""; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg); transition: transform .15s; flex: none;
+}
+.fe.tr details.tr-plegable[open] > summary::before { transform: rotate(45deg) }
+.fe.tr details.tr-plegable > summary em { margin-left: auto; font-style: normal; font: 600 12px var(--fe-texto); color: var(--fe-gris) }
+.fe.tr details.tr-plegable > .dentro { border-top: 1px solid var(--fe-linea) }
+
+/* ---------- Cruce ZEXI ---------- */
+.fe.tr .tr-dif.pos { color: var(--fe-ojo); font-weight: 800 }
+.fe.tr .tr-dif.neg { color: var(--fe-mal); font-weight: 800 }
+.fe.tr .tr-dif.cero { color: var(--fe-bien); font-weight: 700 }
+
+/* ---------- Maestro ---------- */
+.fe.tr .tr-tipos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 12px }
+.fe.tr .tr-tipo { background: var(--fe-papel); border: 1px solid var(--fe-linea); min-width: 0; display: flex; flex-direction: column }
+.fe.tr .tr-tipo.apagado { opacity: .6 }
+.fe.tr .tr-tipo .cab {
+  display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--fe-linea);
+  box-shadow: inset 4px 0 0 var(--fe-acento);
+}
+.fe.tr .tr-tipo .cab .nom { flex: 1; min-width: 0 }
+.fe.tr .tr-tipo .cab h3 { margin: 0; font: 800 16px var(--fe-titulo); overflow-wrap: break-word }
+.fe.tr .tr-tipo .cab em { display: block; margin-top: 2px; font-style: normal; font-size: 11.5px; color: var(--fe-gris) }
+.fe.tr .tr-tipo ul { list-style: none; margin: 0; padding: 4px 0; flex: 1 }
+.fe.tr .tr-tipo li { display: flex; align-items: center; gap: 8px; padding: 6px 14px; font-size: 13px }
+.fe.tr .tr-tipo li.apagado span { text-decoration: line-through; color: var(--fe-gris) }
+.fe.tr .tr-tipo li span { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.fe.tr .tr-tipo .vacio { padding: 10px 14px; font-size: 12px; color: var(--fe-gris) }
+.fe.tr .tr-tipo .nueva { display: flex; gap: 6px; padding: 10px 14px; border-top: 1px solid var(--fe-linea) }
+.fe.tr .tr-mini {
+  min-height: 32px; padding: 0 9px; border: 1px solid var(--fe-linea); border-radius: 0; background: var(--fe-papel);
+  font: 600 12px var(--fe-texto); color: var(--fe-gris); cursor: pointer; white-space: nowrap;
+}
+.fe.tr .tr-mini:hover { color: var(--fe-tinta); border-color: var(--fe-gris) }
+.fe.tr .tr-mini:disabled { opacity: .5; cursor: not-allowed }
+.fe.tr .tr-campo {
+  width: 100%; min-height: 40px; padding: 0 10px; font: 500 13px var(--fe-texto); color: var(--fe-tinta);
+  background: var(--fe-fondo); border: 1.5px solid var(--fe-linea); border-radius: 0; min-width: 0;
+}
+.fe.tr .tr-campo:focus { outline: none; background: #fff; border-color: var(--fe-acento) }
+.fe.tr .tr-campo.num { text-align: right; font-variant-numeric: tabular-nums; max-width: 110px }
+.fe.tr .tr-nuevo-tipo { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 14px; background: var(--fe-papel); border: 1px dashed var(--fe-linea) }
+.fe.tr .tr-nuevo-tipo .tr-campo { flex: 1 1 220px }
+.fe.tr .tr-maestro-tabla td { padding: 6px 12px }
+.fe.tr .tr-maestro-tabla tr.cambiada td { background: #FFFCF2 }
+.fe.tr .tr-guardar-barra {
+  position: sticky; bottom: 0; z-index: 10; display: flex; gap: 10px; align-items: center; justify-content: flex-end; flex-wrap: wrap;
+  padding: 10px 14px; background: var(--fe-papel); border: 1px solid var(--fe-linea); border-top: 3px solid var(--fe-aviso);
+}
+.fe.tr .tr-guardar-barra span { margin-right: auto; font-size: 12.5px; color: var(--fe-gris) }
+
+@media (max-width: 640px) {
+  .fe.tr .cabeza { grid-template-columns: 1fr }
+  .fe.tr .tr-tabla { max-height: none }
+}
+
+.fe.tr .tr-ayuda a, .fe.tr .cabeza .sub a { color: var(--fe-tinta); font-weight: 700 }

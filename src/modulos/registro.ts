@@ -791,6 +791,18 @@ export const MODULOS: Modulo[] = [
           "El producto que hay que verter en BTS: se carga el inventario inicial y la baja, el operario registra lo que " +
           "vierte y se descuenta del pendiente. Lo vertido de más queda en Control para seguimiento.",
       },
+      /* TRÁNSITOS: lo que viene en camino de otros centros. Se suben las tres transacciones de SAP (ZLTIC de hoy, ZCR1 de
+         portería que se acumula, ZEXI del almacén de tránsito), se cruzan, y a los renglones se les asigna la novedad
+         (tipo, causal y observación) a varios a la vez, como en Excel. */
+      {
+        id: "transitos",
+        nombre: "Tránsitos",
+        eyebrow: "ZLTIC · ZCR1 · ZEXI",
+        ruta: "/inventario/transitos",
+        descripcion:
+          "Lo que viene en camino de otros centros: ZLTIC, ZCR1 y ZEXI cruzadas, con días en tránsito, arribo estimado, " +
+          "entrada de portería y la novedad de cada renglón.",
+      },
     ],
     secciones: [
       /* EL ORDEN LO PUSO QUIEN LA USA («organicemos esto»): se corta lo que
@@ -905,6 +917,12 @@ export const MODULOS: Modulo[] = [
       { nombre: "Verter", ruta: "/inventario/vertimiento", rama: "vertimiento" },
       { nombre: "Control", ruta: "/inventario/vertimiento/control", rama: "vertimiento" },
       { nombre: "Tablero", ruta: "/inventario/vertimiento/tablero", rama: "vertimiento" },
+      /* TRÁNSITOS, EN EL ORDEN DEL PROCESO: se cargan las tres transacciones → se revisan los tránsitos y se les pone la
+         novedad → se cruza la ZEXI contra la ZLTIC → el maestro (listas de novedad, centros con su ETA, materiales). */
+      { nombre: "Cargar", ruta: "/inventario/transitos/cargar", rama: "transitos" },
+      { nombre: "Tránsitos", ruta: "/inventario/transitos", rama: "transitos" },
+      { nombre: "Cruce ZEXI", ruta: "/inventario/transitos/zexi", rama: "transitos" },
+      { nombre: "Maestro", ruta: "/inventario/transitos/maestro", rama: "transitos" },
     ],
   },
 ];

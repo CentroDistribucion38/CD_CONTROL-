@@ -1,0 +1,96 @@
+import { createClient } from "@/lib/supabase/server";
+import { todas } from "@/modulos/inventario/paginas";
+
+/**
+ * TRÁNSITOS · LO QUE SE LEE DE LA BASE. El cruce sale de la vista v_tr_transitos (ZLTIC de hoy + centros/ETA +
+ * maestro + la entrada de portería por la factura + la novedad asignada). Todo por páginas.
+ */
+export type Transito = {
+  id: number; material: string; descripcion: string | null; entrega: string; pos: string; fecha_sm: string | null; factura: string | null;
+  destino: string | null; alm_origen: string | null; origen: string | null; lote: string | null; cantidad: number; umb: string | null;
+  pedido: string | null; alm_destino: string | null; centro_destino: string | null; placa: string | null;
+  cd: string | null; eta_dias: number | null; arribo: string | null; dias_transito: number | null;
+  f_entrada: string | null; h_entrada: string | null; placa_entrada: string | null; f_salida: string | null;
+  estado: "A TIEMPO" | "ATRASADO" | "SIN ETA"; grupo: string | null; familia: string | null; estibas: number | null;
+  tipo_id: string | null; tipo: string | null; causal_id: string | null; causal: string | null; observacion: string | null;
+  actualizado_por_nombre: string | null; actualizado_en: string | null;
+};
+export type TipoNov = { id: string; nombre: string; orden: number; activo: boolean };
+export type CausalNov = { id: string; tipo_id: string; nombre: string; orden: number; activo: boolean };
+export type CargaTr = { id: string; tipo: "zltic" | "zcr1" | "zexi"; archivo: string | null; filas: number; nuevas: number; creado_en: string; quien: string };
+export type CentroTr = { centro: string; cd: string; eta_dias: number };
+export type MaterialTr = { material: string; descripcion: string | null; unidades_estiba: number | null; familia: string | null; grupo: string | null };
+
+const falta = (m?: string | null) => !!m && /does not exist|schema cache|relation .* does not exist|Could not find/i.test(m);
+export const hoyBogota = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Bogota" }).format(new Date());
+
+export async function leerListas(): Promise<{ falta: boolean; tipos: TipoNov[]; causales: CausalNov[] }> {
+  const sb = await createClient();
+  const [t, c] = await Promise.all([
+    sb.from("tr_tipos").select("id, nombre, orden, activo").order("orden").order("nombre"),
+    sb.from("tr_causales").select("id, tipo_id, nombre, orden, activo").order("orden").order("nombre"),
+  ]);
+  return { falta: falta(t.error?.message) || falta(c.error?.message), tipos: (t.data ?? []) as TipoNov[], causales: (c.data ?? []) as CausalNov[] };
+}
+
+export async function leerTransitos(): Promise<{ falta: boolean; error: string | null; filas: Transito[] }> {
+  const sb = await createClient();
+  const r = await todas<Transito>((d, h) => sb.from("v_tr_transitos").select("*").order("fecha_sm").order("factura").order("entrega").order("pos").range(d, h));
+  if (r.error) return { falta: falta(r.error), error: falta(r.error) ? null : r.error, filas: [] };
+  return { falta: false, error: null, filas: r.data.map((x) => ({ ...x, cantidad: Number(x.cantidad), estibas: x.estibas == null ? null : Number(x.estibas) })) };
+}
+
+export async function leerCargas(): Promise<CargaTr[]> {
+  const sb = await createClient();
+  const { data } = await sb.from("tr_cargas").select("id, tipo, archivo, filas, nuevas, creado_en, creado_por").order("creado_en", { ascending: false }).limit(30);
+  const filas = (data ?? []) as (Omit<CargaTr, "quien"> & { creado_por: string | null })[];
+  const ids = [...new Set(filas.map((f) => f.creado_por).filter(Boolean))] as string[];
+  const nombres = new Map<string, string>();
+  if (ids.length) {
+    const { data: p } = await sb.from("perfiles").select("id, nombre, usuario").in("id", ids);
+    for (const x of (p ?? []) as { id: string; nombre: string | null; usuario: string | null }[]) nombres.set(x.id, x.nombre || x.usuario || "—");
+  }
+  return filas.map((f) => ({ ...f, quien: (f.creado_por && nombres.get(f.creado_por)) || "—" }));
+}
+
+export async function contarZcr1(): Promise<{ total: number; ultima: string | null }> {
+  const sb = await createClient();
+  const [c, u] = await Promise.all([
+    sb.from("tr_zcr1").select("id", { count: "exact", head: true }),
+    sb.from("tr_zcr1").select("f_entrada").order("f_entrada", { ascending: false, nullsFirst: false }).limit(1),
+  ]);
+  return { total: c.count ?? 0, ultima: ((u.data ?? [])[0] as { f_entrada: string | null } | undefined)?.f_entrada ?? null };
+}
+
+export async function leerMaestroTr(): Promise<{ centros: CentroTr[]; materiales: MaterialTr[] }> {
+  const sb = await createClient();
+  const [c, m] = await Promise.all([
+    sb.from("tr_centros").select("centro, cd, eta_dias").order("centro"),
+    todas<MaterialTr>((d, h) => sb.from("tr_materiales").select("material, descripcion, unidades_estiba, familia, grupo").order("material").range(d, h)),
+  ]);
+  return { centros: (c.data ?? []) as CentroTr[], materiales: m.data.map((x) => ({ ...x, unidades_estiba: x.unidades_estiba == null ? null : Number(x.unidades_estiba) })) };
+}
+
+export type CruceZexi = {
+  material: string; descripcion: string | null; centro: string | null; almacen: string | null; umb: string | null;
+  libre: number; control_cal: number; bloqueado: number; zexi: number; transitos: number; renglones: number; facturas: number;
+  diferencia: number; estado: "CUADRA" | "DIFERENCIA" | "SOLO ZEXI" | "SOLO ZLTIC"; grupo: string | null; familia: string | null;
+};
+export async function leerCruceZexi(): Promise<{ falta: boolean; error: string | null; filas: CruceZexi[] }> {
+  const sb = await createClient();
+  const r = await todas<CruceZexi>((d, h) => sb.from("v_tr_zexi").select("*").order("material").range(d, h));
+  if (r.error) return { falta: falta(r.error), error: falta(r.error) ? null : r.error, filas: [] };
+  const N = (v: unknown) => Number(v ?? 0);
+  return { falta: false, error: null, filas: r.data.map((x) => ({ ...x, libre: N(x.libre), control_cal: N(x.control_cal), bloqueado: N(x.bloqueado), zexi: N(x.zexi), transitos: N(x.transitos), diferencia: N(x.diferencia) })) };
+}
+
+/** Cuánto hay guardado hoy de cada transacción (para las tarjetas de «Cargar»). */
+export async function contarTr(): Promise<{ falta: boolean; zltic: number; zcr1: number; zexi: number; ultimaZcr1: string | null }> {
+  const sb = await createClient();
+  const [a, b, c] = await Promise.all([
+    sb.from("tr_zltic").select("id", { count: "exact", head: true }),
+    contarZcr1(),
+    sb.from("tr_zexi").select("id", { count: "exact", head: true }),
+  ]);
+  return { falta: falta(a.error?.message) || falta(c.error?.message), zltic: a.count ?? 0, zcr1: b.total, zexi: c.count ?? 0, ultimaZcr1: b.ultima };
+}
