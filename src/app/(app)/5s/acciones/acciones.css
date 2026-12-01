@@ -1,0 +1,238 @@
+/* =====================================================================
+   5S Y PTL · ACCIONES — el informe enviado, su plan y el seguimiento.
+   Todo recto, blanco y ámbar como el resto de 5S (cinco-s.css trae las variables, botones, campos y ventanas).
+   ===================================================================== */
+
+.s5a .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0) }
+.s5a .s5-seg button em { display: inline-block; margin-left: 7px; min-width: 20px; padding: 1px 6px; font: 800 11px var(--s5-titulo); font-style: normal; background: var(--s5-fondo); color: var(--s5-tinta) }
+.s5a .s5-seg button em.nuevo { background: var(--s5-rojo); color: #fff }
+.s5a .s5-bt.ico { width: 40px; padding: 0 }
+.s5a-izq { margin-right: auto }
+.s5a-ayuda { font-size: 12px; color: var(--s5-gris) }
+
+/* ---------- escoger informe ---------- */
+.s5a-escoge { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
+.s5a-escoge > span { font: 700 11px var(--s5-texto); letter-spacing: .14em; text-transform: uppercase; color: var(--s5-gris) }
+.s5a-escoge > :last-child { flex: 1 1 320px; max-width: 640px }
+
+/* ---------- el informe ---------- */
+.s5a-inf { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 300px); background: #fff; border: 1px solid var(--s5-linea); border-top: 5px solid var(--s5-amarillo) }
+.s5a-inf.bajo { border-top-color: var(--s5-rojo) }
+.s5a-inf .txt { padding: 18px 20px; min-width: 0 }
+.s5a-inf .s5-ojo { color: var(--s5-ocre-txt); overflow-wrap: anywhere }
+.s5a-inf h2 { margin: 6px 0 0; font: 900 clamp(26px, 3.2vw, 38px)/1.02 var(--s5-titulo); letter-spacing: -.035em; overflow-wrap: anywhere }
+.s5a-inf .sub { margin: 6px 0 0; font-size: 13px; color: var(--s5-gris) }
+.s5a-inf blockquote { margin: 12px 0 0; padding: 10px 14px; background: #FFFBEA; border-left: 4px solid var(--s5-amarillo); font-size: 14px; line-height: 1.45; white-space: pre-line }
+.s5a-inf .para { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px }
+.s5a-inf .para li { display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px; border: 1px solid var(--s5-linea); font-size: 12.5px }
+.s5a-inf .para li span { font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--s5-rojo) }
+.s5a-inf .para li.visto span { color: var(--s5-gris) }
+.s5a-inf .bts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px }
+.s5a-inf .num { display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 18px 20px; border-left: 1px solid var(--s5-linea); background: #FCFCFD }
+.s5a-inf .num small { font: 700 10.5px var(--s5-texto); letter-spacing: .16em; color: var(--s5-gris) }
+.s5a-inf .num b { font: 900 64px/0.95 var(--s5-titulo); letter-spacing: -.05em; font-variant-numeric: tabular-nums }
+.s5a-inf .num b i { font-size: 26px; font-style: normal; margin-left: 4px; color: var(--s5-gris) }
+.s5a-inf.bajo .num b { color: var(--s5-rojo) }
+.s5a-inf .num span { font-size: 12.5px; color: var(--s5-gris) }
+.s5a-inf .barra { position: relative; height: 10px; background: #ECEEF1 }
+.s5a-inf .barra i { position: absolute; inset: 0 auto 0 0; background: var(--s5-amarillo) }
+.s5a-inf.bajo .barra i { background: var(--s5-rojo) }
+.s5a-inf .barra u { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--s5-tinta) }
+.s5a-inf .kp { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0; border-top: 1px solid var(--s5-linea) }
+.s5a-inf .kp div { padding: 12px 16px; border-left: 1px solid var(--s5-linea); min-width: 0 }
+.s5a-inf .kp div:first-child { border-left: 0 }
+.s5a-inf .kp dt { font: 700 10px var(--s5-texto); letter-spacing: .14em; text-transform: uppercase; color: var(--s5-gris) }
+.s5a-inf .kp dd { margin: 3px 0 0; font: 900 24px/1 var(--s5-titulo); letter-spacing: -.03em; font-variant-numeric: tabular-nums }
+.s5a-inf .kp dd i { font: 700 12px var(--s5-texto); font-style: normal; letter-spacing: 0; color: var(--s5-gris) }
+.s5a-inf .kp div.bajo dd { color: var(--s5-rojo) }
+.s5a-tiempo { font: 800 12px var(--s5-texto); padding: 4px 10px; background: var(--s5-crema); color: var(--s5-ocre-txt) }
+
+/* ---------- el plan (tabla que en celular se vuelve tarjetas) ---------- */
+.s5a-plan { display: flex; flex-direction: column; container: plan / inline-size }
+.s5a-fila { display: grid; grid-template-columns: 40px minmax(0, 2.4fr) minmax(0, 1fr) 64px 64px 64px 44px 124px 124px 150px; gap: 12px; align-items: center; padding: 11px 16px 11px 12px; border-bottom: 1px solid #EEF0F3; border-left: 4px solid transparent; font-size: 13.5px }
+.s5a-fila.cab { padding-top: 9px; padding-bottom: 9px; border-bottom: 2px solid var(--s5-amarillo); font: 700 10.5px var(--s5-texto); letter-spacing: .12em; text-transform: uppercase; color: var(--s5-gris) }
+.s5a-fila:last-child { border-bottom: 0 }
+.s5a-fila.est-vencida { border-left-color: var(--s5-rojo); background: #FFF8F9 }
+.s5a-fila.est-abierta { border-left-color: #C9D3E0 }
+.s5a-fila.est-por_calificar { border-left-color: var(--s5-amarillo) }
+.s5a-fila.est-calificada { border-left-color: var(--s5-carbon) }
+.s5a-fila .n b { display: grid; place-items: center; width: 30px; height: 30px; background: var(--s5-tinta); color: #fff; font: 900 14px var(--s5-titulo) }
+.s5a-fila .que { display: flex; flex-direction: column; gap: 3px; min-width: 0 }
+.s5a-fila .que > b { font: 700 14px/1.35 var(--s5-texto); overflow-wrap: anywhere }
+.s5a-fila .que small { font-size: 12px; color: var(--s5-gris); overflow-wrap: anywhere }
+.s5a-fila .que small.inf { font-weight: 700; color: var(--s5-ocre-txt) }
+.s5a-fila .que small.hecho { color: var(--s5-tinta) }
+.s5a-fila .tipo, .s5a-mias .tipo { align-self: flex-start; padding: 1px 7px; font: 800 10px var(--s5-texto); letter-spacing: .1em; border: 1.5px solid var(--s5-tinta) }
+.s5a-fila .resp { overflow-wrap: anywhere; font-weight: 600 }
+.s5a-fila .resp i { font-style: normal; color: var(--s5-ocre-txt); font-weight: 800 }
+.s5a-fila .f { font-variant-numeric: tabular-nums; white-space: nowrap }
+.s5a-fila .d b { font: 900 18px var(--s5-titulo); font-variant-numeric: tabular-nums }
+.s5a-fila .est { display: flex; flex-direction: column; align-items: flex-start; gap: 4px }
+.s5a-fila .est small, .s5a-fila .cal small { font-size: 11.5px; color: var(--s5-gris) }
+.s5a .ok { color: #1E6B3A; font-weight: 700 }
+.s5a .mal { color: var(--s5-rojo); font-weight: 700 }
+.s5a-bts { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap }
+.s5a-bts .s5-bt { min-height: 36px; padding: 0 12px }
+.s5a-bts .s5-bt.ico { width: 36px; padding: 0 }
+
+.s5a-est { display: inline-block; padding: 2px 8px; font: 800 10.5px var(--s5-texto); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap }
+.s5a-est.est-vencida { background: var(--s5-rojo); color: #fff }
+.s5a-est.est-abierta { background: #E9EEF5; color: var(--s5-tinta) }
+.s5a-est.est-por_calificar { background: var(--s5-amarillo); color: #1b1b1b }
+.s5a-est.est-calificada { background: var(--s5-carbon); color: #fff }
+
+.s5a-nota { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap }
+.s5a-nota > span { display: inline-flex; gap: 2px }
+.s5a-nota > span i { width: 11px; height: 11px; background: #E3E6EA }
+.s5a-nota > span i.on { background: var(--s5-amarillo); box-shadow: inset 0 -2px 0 var(--s5-ocre) }
+.s5a-nota b { font: 900 14px var(--s5-titulo); font-variant-numeric: tabular-nums }
+.s5a-nota small { font-size: 11.5px; color: var(--s5-gris) }
+
+/* ---------- hallazgos sin acción ---------- */
+.s5a-vacio { padding: 18px 16px; display: flex; flex-direction: column; gap: 12px }
+.s5a-vacio > p { margin: 0; color: var(--s5-gris); font-size: 14px }
+.s5a-vacio > p b { color: var(--s5-tinta) }
+.s5a-hz { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 8px }
+.s5a-hz li { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px; background: #fff; border: 1px solid var(--s5-linea); border-left: 4px solid var(--s5-amarillo) }
+.s5a-hz .foto { width: 76px; height: 58px; display: grid; place-items: center; background: var(--s5-fondo) center / cover no-repeat; font-size: 10.5px; color: var(--s5-gris) }
+.s5a-hz small { display: flex; align-items: center; gap: 6px; font: 700 10.5px var(--s5-texto); letter-spacing: .1em; text-transform: uppercase; color: var(--s5-ocre-txt) }
+.s5a-hz small i { font-style: normal; padding: 0 5px; background: var(--s5-crema) }
+.s5a-hz small i.sev-alta { background: var(--s5-carbon); color: #fff }
+.s5a-hz b { display: block; margin-top: 2px; font: 700 13.5px/1.3 var(--s5-texto); overflow-wrap: anywhere }
+.s5a-mas { background: #fff; border: 1px solid var(--s5-linea) }
+.s5a-mas > summary { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 16px; cursor: pointer; font: 800 14px var(--s5-titulo); list-style: none }
+.s5a-mas > summary::-webkit-details-marker { display: none }
+.s5a-mas > summary::before { content: "+"; display: grid; place-items: center; width: 22px; height: 22px; border: 1.5px solid var(--s5-tinta); font: 800 14px var(--s5-texto) }
+.s5a-mas[open] > summary::before { content: "−" }
+.s5a-mas > summary b { padding: 1px 8px; background: var(--s5-amarillo); font-size: 12px }
+.s5a-mas > .s5a-hz { padding: 0 12px 12px }
+
+/* ---------- mis acciones ---------- */
+.s5a-mias { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px }
+.s5a-mias > li { display: grid; grid-template-columns: 120px minmax(0, 1fr) minmax(150px, auto); gap: 16px; align-items: start; padding: 14px; background: #fff; border: 1px solid var(--s5-linea); border-left: 5px solid #C9D3E0 }
+.s5a-mias > li.est-vencida { border-left-color: var(--s5-rojo) }
+.s5a-mias > li.est-por_calificar { border-left-color: var(--s5-amarillo) }
+.s5a-mias > li.est-calificada { border-left-color: var(--s5-carbon); background: #FBFBFC }
+.s5a-mias .foto { width: 120px; height: 92px; display: grid; place-items: center; background: var(--s5-fondo) center / cover no-repeat; border: 1px solid var(--s5-linea); font: 900 18px var(--s5-titulo); color: var(--s5-gris); text-decoration: none }
+.s5a-mias .meta { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 12.5px; color: var(--s5-gris) }
+.s5a-mias .meta b { color: var(--s5-tinta) }
+.s5a-mias h3 { margin: 6px 0 0; font: 800 17px/1.3 var(--s5-titulo); overflow-wrap: anywhere }
+.s5a-mias .hz, .s5a-mias .pie, .s5a-mias .hecho { margin: 5px 0 0; font-size: 12.5px; color: var(--s5-gris); overflow-wrap: anywhere }
+.s5a-mias .hecho { color: var(--s5-tinta) }
+.s5a-mias .pie b { color: var(--s5-tinta) }
+.s5a-mias .lado { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; text-align: right }
+.s5a-mias .lado small { font-size: 12px; color: var(--s5-gris) }
+
+/* ---------- ventanas ---------- */
+.s5a-tipos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1.5px solid var(--s5-linea) }
+.s5a-tipos button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 58px; padding: 6px 4px; border: 0; border-left: 1.5px solid var(--s5-linea); background: #fff; cursor: pointer; color: var(--s5-tinta) }
+.s5a-tipos button:first-child { border-left: 0 }
+.s5a-tipos button b { font: 900 16px var(--s5-titulo); letter-spacing: .02em }
+.s5a-tipos button span { font: 600 12px var(--s5-texto); color: var(--s5-gris) }
+.s5a-tipos button.on { background: var(--s5-crema); box-shadow: inset 0 -4px 0 var(--s5-amarillo) }
+.s5a-tipos button.on span { color: var(--s5-tinta) }
+.s5a-atajos { display: flex; flex-wrap: wrap }
+.s5a-calif { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px }
+.s5a-calif button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 64px; padding: 6px 2px; border: 1.5px solid var(--s5-linea); background: #fff; cursor: pointer; color: var(--s5-tinta) }
+.s5a-calif button b { font: 900 22px var(--s5-titulo) }
+.s5a-calif button span { font: 600 11.5px var(--s5-texto); color: var(--s5-gris) }
+.s5a-calif button.lleno { background: var(--s5-amarillo); border-color: var(--s5-amarillo); box-shadow: inset 0 -3px 0 var(--s5-ocre) }
+.s5a-calif button.lleno span { color: #1b1b1b }
+.s5a-calif button.on { outline: 2px solid var(--s5-tinta); outline-offset: 1px }
+.s5a-cierre { padding: 12px 16px; border-bottom: 1px solid var(--s5-linea) }
+.s5a-cierre .s5-ojo { color: var(--s5-ocre-txt) }
+.s5a-cierre .nota { margin: 6px 0 0; font-size: 14.5px; line-height: 1.45; white-space: pre-line }
+.s5a-cierre .fotos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px }
+.s5a-cierre .fotos a { width: 112px; height: 84px; background: var(--s5-fondo) center / cover no-repeat; border: 1px solid var(--s5-linea) }
+
+/* ---------- seguimiento ---------- */
+.s5a-filtros { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px }
+.s5a-filtros .s5-campo { min-width: 220px }
+.s5a-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; background: #fff; border: 1px solid var(--s5-linea); border-top: 4px solid var(--s5-amarillo) }
+.s5a-kpis > div { padding: 14px 16px; border-left: 1px solid var(--s5-linea); min-width: 0 }
+.s5a-kpis > div:first-child { border-left: 0 }
+.s5a-kpis span { display: block; font: 700 10.5px var(--s5-texto); letter-spacing: .13em; text-transform: uppercase; color: var(--s5-gris) }
+.s5a-kpis b { display: block; margin-top: 4px; font: 900 34px/1 var(--s5-titulo); letter-spacing: -.035em; font-variant-numeric: tabular-nums }
+.s5a-kpis b i { font: 700 14px var(--s5-texto); font-style: normal; letter-spacing: 0; color: var(--s5-gris) }
+.s5a-kpis small { display: block; margin-top: 4px; font-size: 12px; color: var(--s5-gris) }
+.s5a-kpis > div.bajo b { color: var(--s5-rojo) }
+.s5a-kpis > div.pend b { color: var(--s5-ocre-txt) }
+.s5a-graf { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; align-items: stretch }
+.s5a-graf > .s5-card { display: flex; flex-direction: column }
+.s5a-personas { list-style: none; margin: 0; padding: 6px 16px; display: flex; flex-direction: column }
+.s5a-personas li { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(120px, 1.4fr) 92px 56px 56px; gap: 12px; align-items: center; padding: 9px 0; border-bottom: 1px solid #EEF0F3; font-size: 13px }
+.s5a-personas li:last-child { border-bottom: 0 }
+.s5a-personas .nom { overflow-wrap: anywhere; font-weight: 700 }
+.s5a-personas .bar { position: relative; height: 22px; background: #F1F2F4 }
+.s5a-personas .bar i { position: absolute; inset: 0 auto 0 0; background: var(--s5-amarillo) }
+.s5a-personas .bar em { position: absolute; inset: 0 8px 0 auto; display: flex; align-items: center; font: 800 12px var(--s5-titulo); font-style: normal; font-variant-numeric: tabular-nums }
+.s5a-personas .cif { text-align: right; font-variant-numeric: tabular-nums; color: var(--s5-gris); white-space: nowrap }
+.s5a-personas .cif b { color: var(--s5-tinta); font: 900 14px var(--s5-titulo) }
+.s5a-personas .cif i { font-style: normal }
+.s5a-leyenda { margin: auto 0 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 14px; padding: 8px 16px 12px; font-size: 11px; color: var(--s5-gris); border-top: 1px solid #EEF0F3 }
+.s5a-leyenda span.ab::before, .s5a-leyenda span.ce::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; background: var(--s5-amarillo) }
+.s5a-leyenda span.ce::before { background: var(--s5-carbon) }
+.s5a-cols { display: grid; gap: 4px; align-items: end; height: 220px; padding: 26px 16px 8px }
+.s5a-cols .col { display: flex; flex-direction: column; align-items: stretch; gap: 6px; height: 100%; min-width: 0 }
+.s5a-cols .par { flex: 1; display: flex; align-items: flex-end; justify-content: center; gap: 2px }
+.s5a-cols .par span { position: relative; flex: 1; max-width: 18px; min-height: 0; background: var(--s5-amarillo) }
+.s5a-cols .par span.ce { background: var(--s5-carbon) }
+.s5a-cols .par em { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 2px; font: 800 10.5px var(--s5-titulo); font-style: normal; color: var(--s5-tinta) }
+.s5a-cols small { text-align: center; font-size: 10.5px; color: var(--s5-gris); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+
+/* ---------- pantallas medianas y celular ---------- */
+@media (max-width: 1180px) {
+  .s5a-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  .s5a-kpis > div:nth-child(4) { border-left: 0 }
+  .s5a-kpis > div:nth-child(n + 4) { border-top: 1px solid var(--s5-linea) }
+  .s5a-graf { grid-template-columns: minmax(0, 1fr) }
+}
+/* La tabla se vuelve tarjetas según el ancho que de verdad tiene (con o sin menú lateral), no el de la ventana. */
+@container plan (max-width: 1120px) {
+  .s5a-fila.cab { display: none }
+  .s5a-fila { position: relative; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; padding: 14px 14px 14px 56px }
+  .s5a-fila .n { position: absolute; left: 12px; top: 14px }
+  .s5a-fila .que { grid-column: 1 / -1 }
+  .s5a-fila [data-l]::before { content: attr(data-l); display: block; margin-bottom: 2px; font: 700 9.5px var(--s5-texto); letter-spacing: .12em; text-transform: uppercase; color: var(--s5-gris) }
+  .s5a-fila .resp, .s5a-fila .est, .s5a-fila .cal, .s5a-fila .b { grid-column: span 2 }
+  .s5a-fila .b { align-self: end }
+}
+@media (max-width: 760px) {
+  .s5a-inf { grid-template-columns: minmax(0, 1fr) }
+  .s5a-inf .num { border-left: 0; border-top: 1px solid var(--s5-linea) }
+  .s5a-inf .num b { font-size: 52px }
+  .s5a-inf .kp { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  .s5a-inf .kp div:nth-child(4) { border-left: 0 }
+  .s5a-inf .kp div:nth-child(n + 4) { border-top: 1px solid var(--s5-linea) }
+  .s5a-mias > li { grid-template-columns: 84px minmax(0, 1fr) }
+  .s5a-mias .foto { width: 84px; height: 70px }
+  .s5a-mias .lado { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; text-align: left }
+  .s5a-tipos { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .s5a-tipos button:nth-child(3) { border-left: 0 }
+  .s5a-tipos button:nth-child(n + 3) { border-top: 1.5px solid var(--s5-linea) }
+  .s5a-calif button span { font-size: 10px }
+  .s5a-personas li { grid-template-columns: minmax(0, 1fr) 76px 50px 50px }
+  .s5a-personas .bar { grid-column: 1 / -1; order: 2 }
+  .s5a-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .s5a-kpis > div:nth-child(odd) { border-left: 0 }
+  .s5a-kpis > div:nth-child(4) { border-left: 1px solid var(--s5-linea) }
+  .s5a-kpis > div:nth-child(n + 3) { border-top: 1px solid var(--s5-linea) }
+  .s5a-kpis b { font-size: 28px }
+  .s5a .s5-cab .s5-seg { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  .s5a .s5-cab .s5-seg button { padding: 0 6px }
+}
+@container plan (max-width: 520px) {
+  .s5a-fila { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-left: 50px }
+  .s5a-fila .n { left: 10px }
+  .s5a-fila .resp, .s5a-fila .b { grid-column: 1 / -1 }
+  .s5a-fila .est, .s5a-fila .cal { grid-column: span 1 }
+  .s5a-bts { justify-content: flex-start }
+}
+@media (max-width: 520px) {
+  .s5a-hz li { grid-template-columns: 60px minmax(0, 1fr) }
+  .s5a-hz .foto { width: 60px; height: 48px }
+  .s5a-hz li > button { grid-column: 1 / -1 }
+}
+
+/* El plazo dentro de la cabeza de las ventanas va en letra normal (la regla de .s5-mo-hal pone los span en mayúsculas). */
+.s5a .s5-mo-hal small span { display: inline; margin: 0; font: inherit; letter-spacing: 0; text-transform: none }

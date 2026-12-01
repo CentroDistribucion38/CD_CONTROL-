@@ -3,7 +3,7 @@
  * otra, las inspecciones. Si falta correr el SQL, se dice con `falta` y la pantalla lo explica.
  */
 import { createClient } from "@/lib/supabase/server";
-import { FORMATO_5S, type Area5S, type Formato5S, type Hallazgo5S, type Inspeccion5S, type Programada5S, type Punto5S, type Responsable5S, type Seccion5S, type UsuarioApp, type Zona5S } from "./cinco-s";
+import { FORMATO_5S, type Accion5S, type Area5S, type Envio5S, type Formato5S, type Hallazgo5S, type Inspeccion5S, type ItemInspeccion, type Programada5S, type Punto5S, type Responsable5S, type Seccion5S, type UsuarioApp, type Zona5S } from "./cinco-s";
 
 export type Maestro5S = {
   falta: boolean; error: string | null;
@@ -136,4 +136,54 @@ export async function leerHallazgos5S(): Promise<{ falta: boolean; error: string
     .order("fecha", { ascending: false }).order("orden").limit(3000);
   if (error) return { falta: esFalta(error), error: esFalta(error) ? null : error.message, filas: [] };
   return { falta: false, error: null, filas: (data ?? []) as Hallazgo5S[] };
+}
+
+/* ---------- PASO 11: ENVÍOS Y ACCIONES ---------- */
+
+/** Lo que alimenta 5S y PTL › Acciones: los envíos, las acciones y las inspecciones de unos y otras (la base ya
+ *  filtra: quien manda ve todo; los demás, lo que les enviaron o les asignaron). `falta` = no se ha corrido el paso 11. */
+export async function leerAcciones5S(): Promise<{
+  falta: boolean; error: string | null; envios: Envio5S[]; acciones: Accion5S[]; inspecciones: Inspeccion5S[];
+  hallazgos: (ItemInspeccion & { inspeccion_id: string })[]; fotos: Record<string, string>; fotosCierre: Record<string, string>;
+}> {
+  const sb = await createClient();
+  const vacio = { envios: [], acciones: [], inspecciones: [], hallazgos: [], fotos: {}, fotosCierre: {} };
+  const [e, a] = await Promise.all([
+    sb.from("s5_envios").select("*").order("enviado_en", { ascending: false }).limit(2000),
+    sb.from("v_s5_acciones").select("*").order("inspeccion_id").order("numero").limit(5000),
+  ]);
+  const err = e.error ?? a.error;
+  if (err) return { falta: esFalta(err), error: esFalta(err) ? null : err.message, ...vacio };
+  const envios = (e.data ?? []) as Envio5S[];
+  const acciones = ((a.data ?? []) as Accion5S[]).map((x) => ({ ...x, cumplimiento: Number(x.cumplimiento), meta: Number(x.meta), dias: Number(x.dias), cierre_fotos: x.cierre_fotos ?? [] }));
+  const ids = [...new Set([...envios.map((x) => x.inspeccion_id), ...acciones.map((x) => x.inspeccion_id)])];
+  const inspecciones: Inspeccion5S[] = [];
+  const hallazgos: (ItemInspeccion & { inspeccion_id: string })[] = [];
+  const fotosAntes: { item_id: string; ruta: string }[] = [];
+  for (let i = 0; i < ids.length; i += 150) {
+    const lote = ids.slice(i, i + 150);
+    const [ins, it, ft] = await Promise.all([
+      sb.from("v_s5_inspecciones").select("*").in("id", lote),
+      sb.from("s5_inspeccion_puntos").select("*").in("inspeccion_id", lote).eq("resultado", "no_cumple"),
+      sb.from("s5_fotos").select("item_id, ruta, momento").in("inspeccion_id", lote).order("ruta"),
+    ]);
+    inspecciones.push(...((ins.data ?? []) as Inspeccion5S[]).map((x) => ({ ...x, cumplimiento: Number(x.cumplimiento), meta: Number(x.meta) })));
+    hallazgos.push(...((it.data ?? []) as (ItemInspeccion & { inspeccion_id: string })[]).map((x) => ({ ...x, peso: Number(x.peso) })));
+    fotosAntes.push(...((ft.data ?? []) as { item_id: string; ruta: string; momento?: string }[]).filter((f) => f.momento !== "despues"));
+  }
+  /* Una foto del antes por hallazgo y las del cierre de cada acción, firmadas por una hora. */
+  const primera = new Map<string, string>();
+  for (const f of fotosAntes) if (!primera.has(f.item_id)) primera.set(f.item_id, f.ruta);
+  const rutasCierre = acciones.flatMap((x) => x.cierre_fotos);
+  const rutas = [...primera.values(), ...rutasCierre];
+  const url = new Map<string, string>();
+  for (let i = 0; i < rutas.length; i += 400) {
+    const { data } = await sb.storage.from("cinco-s").createSignedUrls(rutas.slice(i, i + 400), 3600);
+    for (const x of data ?? []) if (x.path && x.signedUrl) url.set(x.path, x.signedUrl);
+  }
+  const fotos: Record<string, string> = {};
+  for (const [item, ruta] of primera) { const u = url.get(ruta); if (u) fotos[item] = u }
+  const fotosCierre: Record<string, string> = {};
+  for (const r of rutasCierre) { const u = url.get(r); if (u) fotosCierre[r] = u }
+  return { falta: false, error: null, envios, acciones, inspecciones, hallazgos, fotos, fotosCierre };
 }

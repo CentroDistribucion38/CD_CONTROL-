@@ -18,7 +18,9 @@ import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FORMATO_5S, fechaLarga, pct, semanaIso, type ClaveS, type Responsable5S } from "@/modulos/cinco-s/cinco-s";
+import { FORMATO_5S, fechaLarga, pct, semanaIso, type ClaveS, type Envio5S, type Responsable5S, type UsuarioApp } from "@/modulos/cinco-s/cinco-s";
+import { useConfirmar } from "@/components/Confirmar";
+import { CabezaVentana } from "../../CabezaVentana";
 import { armarHojas, es5S, seccionDe, siglaDe, tituloSeccion, type Bloque, type DatosInforme } from "@/modulos/cinco-s/informe";
 
 const VERSION = "01";
@@ -29,9 +31,13 @@ const RECORDAR_OL = "s5-firma-ol";
 const cap = (s: string | null | undefined) => (s ? s[0].toUpperCase() + s.slice(1) : "");
 const corta = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}`;
 
-export function Informe5S({ datos, descargar, responsables = [], areaResp = null, puedeFirmar = false, olPrevios = [] }: {
+export function Informe5S({ datos, descargar, responsables = [], areaResp = null, puedeFirmar = false, olPrevios = [],
+  manda = true, envios = null, acciones = null, usuarios = [], abrirEnvio = false }: {
   datos: DatosInforme; descargar: boolean; responsables?: Responsable5S[]; areaResp?: string | null; puedeFirmar?: boolean;
   olPrevios?: string[];
+  /** Paso 11: quien manda envía el informe; quien lo recibió vuelve a sus Acciones. null = falta el SQL del paso 11. */
+  manda?: boolean; envios?: Envio5S[] | null; acciones?: { total: number; cerradas: number; vencidas: number } | null;
+  usuarios?: UsuarioApp[]; abrirEnvio?: boolean;
 }) {
   const { items, fotos } = datos;
   /* LAS FIRMAS: la de Warehouse Supervisor ABI es el responsable del área (se escoge de la lista y arranca en él);
@@ -52,6 +58,12 @@ export function Informe5S({ datos, descargar, responsables = [], areaResp = null
   const ref = useRef<HTMLDivElement>(null);
   const [haciendo, setHaciendo] = useState(false);
   const [mal, setMal] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+  const [envio, setEnvio] = useState<{ para: Set<string>; nota: string; q: string } | null>(abrirEnvio && manda ? { para: new Set(), nota: "", q: "" } : null);
+  const [ocupadoEnvio, setOcupadoEnvio] = useState(false);
+  const enviando = useRef(false);
+  enviando.current = !!envio;
+  const [pedir, dialogo] = useConfirmar();
   const generado = useRef(new Date()).current;
   const gen = `${generado.toLocaleDateString("es-CO")} ${generado.toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" })}`;
   /* «Que se descargue con el nombre de la inspección junto con la fecha y la hora»: la hora es la de cuando se
@@ -111,10 +123,11 @@ export function Informe5S({ datos, descargar, responsables = [], areaResp = null
 
   /* La X (y Esc) cierra el informe y vuelve al Historial. */
   const router = useRouter();
-  const cerrar = () => router.push("/5s/historial");
+  const volver = manda ? "/5s/historial" : `/5s/acciones?i=${datos.insp.id}`;
+  const cerrar = () => router.push(volver);
   useEffect(() => {
     /* Esc mientras se escribe una firma no cierra el informe. */
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !(e.target as HTMLElement)?.closest?.("input, select, textarea")) cerrar() };
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !enviando.current && !(e.target as HTMLElement)?.closest?.("input, select, textarea, [role=dialog]")) cerrar() };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -287,13 +300,80 @@ export function Informe5S({ datos, descargar, responsables = [], areaResp = null
   const activos = responsables.filter((x) => x.activo || x.id === firmas.abi);
   const planes = { cerrados: nc.filter((i) => i.cerrada_el).length, conPlan: nc.filter((i) => !i.cerrada_el && i.accion).length };
 
+  /* ---------------- ENVIAR EL INFORME (paso 11) ---------------- */
+  const yaTienen = new Map((envios ?? []).map((e) => [e.para, e]));
+  const sinTilde = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const visibles = envio ? usuarios.filter((u) => !envio.q.trim() || sinTilde(`${u.nombre} ${u.cargo ?? ""}`).includes(sinTilde(envio.q.trim()))) : [];
+  async function enviar() {
+    if (!envio) return;
+    if (envio.para.size === 0) { setMal("Escoge a quién se le envía."); return }
+    setOcupadoEnvio(true); setMal(null);
+    const { data, error } = await createClient().rpc("s5_enviar", { p_insp: datos.insp.id, p_para: [...envio.para], p_nota: envio.nota.trim() || null });
+    setOcupadoEnvio(false);
+    if (error) { setMal(/schema cache|s5_enviar/i.test(error.message) ? "Falta correr 2026-12-cinco-s-11-acciones.sql en Supabase." : error.message); return }
+    fetch("/api/5s/avisar", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tipo: "envio", inspeccion: datos.insp.id }) }).catch(() => {});
+    const n = Number(data) || envio.para.size;
+    setOk(`Informe enviado a ${n === 1 ? usuarios.find((u) => envio.para.has(u.id))?.nombre ?? "1 persona" : `${n} personas`}. Le aparece en 5S y PTL › Acciones.`);
+    setEnvio(null);
+    router.refresh();
+  }
+  async function quitarEnvio(e: Envio5S) {
+    if (!(await pedir({
+      titulo: "¿Quitar este envío?",
+      dice: <><b>{e.para_nombre}</b> deja de ver este informe. Las acciones que ya se abrieron se quedan.</>,
+      confirmar: "Quitar", peligro: true,
+    }))) return;
+    const { error } = await createClient().rpc("s5_quitar_envio", { p_id: e.id });
+    if (error) { setMal(error.message); return }
+    router.refresh();
+  }
+
   return (
     <div className="i5">
+      {dialogo}
+      {envio && (
+        <div className="s5-velo" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget && !ocupadoEnvio) setEnvio(null) }}
+             onKeyDown={(e) => { if (e.key === "Escape" && !ocupadoEnvio) setEnvio(null) }}>
+          <form className="s5-mo" role="dialog" aria-modal="true" aria-label="Enviar informe" onSubmit={(e) => { e.preventDefault(); enviar() }}>
+            <CabezaVentana ojo={`${sigla.toUpperCase()} · ENVIAR INFORME · ${insp.area}`.toUpperCase()} titulo="¿A quién se lo envías?" cerrar={() => { if (!ocupadoEnvio) setEnvio(null) }} />
+            <fieldset className="s5-mo-b i5-env" style={{ border: 0 }} disabled={ocupadoEnvio}>
+              <label className="s5-campo ancho"><span>Buscar persona</span>
+                <input value={envio.q} autoFocus placeholder="Nombre o cargo…" onChange={(e) => setEnvio({ ...envio, q: e.target.value })} /></label>
+              <div className="s5-campo ancho"><span>Usuarios de CONTROL{envio.para.size ? ` · ${envio.para.size} escogido${envio.para.size === 1 ? "" : "s"}` : ""}</span>
+                <ul className="i5-gente" role="listbox" aria-multiselectable="true" aria-label="Personas">
+                  {visibles.length === 0 && <li className="nada">Nadie con ese nombre.</li>}
+                  {visibles.map((u) => {
+                    const on = envio.para.has(u.id), ya = yaTienen.get(u.id);
+                    return (
+                      <li key={u.id}>
+                        <button type="button" role="option" aria-selected={on} className={on ? "on" : ""} onClick={() => {
+                          const n = new Set(envio.para); if (on) n.delete(u.id); else n.add(u.id); setEnvio({ ...envio, para: n });
+                        }}>
+                          <i aria-hidden>{on ? "✓" : ""}</i>
+                          <b>{u.nombre}</b>
+                          <small>{[u.cargo, ya ? (ya.visto_en ? "ya lo tiene · visto" : "ya lo tiene · sin ver") : null].filter(Boolean).join(" · ")}</small>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul></div>
+              <label className="s5-campo ancho"><span>Mensaje (opcional)</span>
+                <textarea value={envio.nota} maxLength={400} placeholder="Revisa la calle 7: hay que liberar las ubicaciones y demarcar. Asigna las acciones al OL."
+                          onChange={(e) => setEnvio({ ...envio, nota: e.target.value })} /></label>
+              <small className="ancho i5-env-ayuda">Le aparece en <b>5S y PTL › Acciones</b> (se le abre esa pantalla sola) y, si activó los avisos en su celular, le llega una notificación. Volver a enviarlo a quien ya lo tiene lo marca como nuevo.</small>
+            </fieldset>
+            <footer className="s5-mo-f">
+              <button type="button" className="s5-bt" disabled={ocupadoEnvio} onClick={() => setEnvio(null)}>Cancelar</button>
+              <button type="submit" className="s5-bt osc" disabled={ocupadoEnvio || envio.para.size === 0}>{ocupadoEnvio ? "Enviando…" : `Enviar${envio.para.size ? ` a ${envio.para.size}` : ""}`}</button>
+            </footer>
+          </form>
+        </div>
+      )}
       <aside className="i5-lado" aria-label="Resumen del informe">
         <div className="top">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/marca/logo-bavaria.png" alt="Bavaria" />
-          <button type="button" className="i5-x" onClick={cerrar} aria-label="Cerrar y volver al Historial" title="Cerrar (Esc)">
+          <button type="button" className="i5-x" onClick={cerrar} aria-label={manda ? "Cerrar y volver al Historial" : "Cerrar y volver a Acciones"} title="Cerrar (Esc)">
             <svg viewBox="0 0 24 24" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>
@@ -317,13 +397,39 @@ export function Informe5S({ datos, descargar, responsables = [], areaResp = null
               );
             })}
           </ul>
-          {nc.length > 0 && (
+          {manda && nc.length > 0 && (
             <Link className="plan" href="/5s/plan">
               <span>Plan de acción</span>
               <b>{planes.cerrados} de {nc.length} {nc.length === 1 ? "cerrado" : "cerrados"}{planes.conPlan ? ` · ${planes.conPlan} en curso` : ""}</b>
             </Link>
           )}
+          {acciones && (acciones.total > 0 || envios?.length || !manda) && (
+            <Link className="plan" href={`/5s/acciones?i=${datos.insp.id}`}>
+              <span>Acciones del informe</span>
+              <b>{acciones.total ? `${acciones.cerradas} de ${acciones.total} ${acciones.total === 1 ? "cerrada" : "cerradas"}${acciones.vencidas ? ` · ${acciones.vencidas} vencida${acciones.vencidas === 1 ? "" : "s"}` : ""}` : "Abrir acciones"}</b>
+            </Link>
+          )}
         </div>
+        {manda && envios && (
+          <div className="sec i5-envio">
+            <p className="s5-ojo tinta">Enviado a</p>
+            {envios.length === 0 ? <small>Todavía no se ha enviado a nadie. Quien lo reciba lo ve en 5S y PTL › Acciones y le abre sus acciones.</small> : (
+              <ul>
+                {envios.map((e) => (
+                  <li key={e.id}>
+                    <b>{e.para_nombre ?? "—"}</b>
+                    <span className={e.visto_en ? "" : "sin"}>{e.visto_en ? `visto ${new Date(e.visto_en).toLocaleDateString("es-CO", { day: "numeric", month: "short" }).replace(/\./g, "")}` : "sin ver"}</span>
+                    <button type="button" aria-label={`Quitar el envío a ${e.para_nombre ?? ""}`} title="Quitar" onClick={() => quitarEnvio(e)}>×</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <button type="button" className="s5-bt osc" onClick={() => setEnvio({ para: new Set(), nota: "", q: "" })}>
+              <svg viewBox="0 0 24 24" aria-hidden><path d="M3 11.5 21 3l-6.5 18-3-7.5z" /><path d="m11.5 13.5 4-4" /></svg>
+              {envios.length ? "Enviar a más personas" : "Enviar informe"}
+            </button>
+          </div>
+        )}
         <div className="sec firmas">
           <p className="s5-ojo tinta">Firmas del informe</p>
           <label className={"s5-campo" + (firmas.ol.trim() ? "" : " falta")}><span>Supervisor OL</span>
@@ -339,6 +445,7 @@ export function Informe5S({ datos, descargar, responsables = [], areaResp = null
           <small>{puedeFirmar ? (firmando ? "Guardando…" : "Se guardan solas y salen en el PDF. ABI arranca en el responsable del área.") : "Solo quien inspecciona puede cambiar las firmas."}</small>
         </div>
         {mal && <p className="s5-aviso mal" role="alert">{mal}</p>}
+        {ok && <p className="s5-aviso" role="status">{ok}</p>}
         <div className="acc">
           <button type="button" className="s5-bt osc" onClick={() => pdf()} disabled={haciendo}>
             <svg viewBox="0 0 24 24" aria-hidden><path d="M12 3v12M7 10l5 5 5-5M5 20h14" /></svg>
@@ -346,7 +453,7 @@ export function Informe5S({ datos, descargar, responsables = [], areaResp = null
           </button>
           <div className="dos">
             <button type="button" className="s5-bt" onClick={() => window.print()}>Imprimir</button>
-            <Link href="/5s" className="s5-bt">Nueva inspección</Link>
+            {manda ? <Link href="/5s" className="s5-bt">Nueva inspección</Link> : <Link href={volver} className="s5-bt">Mis acciones</Link>}
           </div>
           <p className="archivo">Se descarga como «{nombreArchivo}»</p>
         </div>

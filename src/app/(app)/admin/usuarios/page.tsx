@@ -2,7 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { usuarioActual } from "@/lib/sesion";
 import { misPermisos } from "@/lib/permisos";
-import { MODULOS } from "@/modulos/registro";
+import { MODULOS, seccionesRepartibles } from "@/modulos/registro";
 import { hayLlaveDeServicio } from "@/lib/supabase/servicio";
 import "../roles/roles.css";
 import "./usuarios.css";
@@ -79,13 +79,13 @@ export default async function UsuariosPage({ searchParams }: {
 
   /* El catálogo de pantallas sale del REGISTRO, que es la única lista
      que existe: una sección nueva aparece aquí sola el día que se cree. */
-  const catalogo = MODULOS.filter((m) => m.activo && !m.soloManda).map((m) => ({
+  const catalogo = MODULOS.filter((m) => m.activo && (!m.soloManda || seccionesRepartibles(m).length > 0)).map((m) => ({
     id: m.id,
     nombre: m.nombre,
     acento: m.acento,
     /* La RAMA va con cada pantalla: dentro de Inventario hay varias «Control» y «Tablero» (Conteos, Casco, Vertimiento…),
        y sin decir de cuál es, no se sabe a qué se le está dando permiso. */
-    secciones: m.secciones.filter((s) => !s.soloManda).map((s) => ({
+    secciones: seccionesRepartibles(m).map((s) => ({
       nombre: s.nombre, ruta: s.ruta, rama: s.rama ? m.ramas?.find((r) => r.id === s.rama)?.nombre ?? null : null,
     })),
   }));

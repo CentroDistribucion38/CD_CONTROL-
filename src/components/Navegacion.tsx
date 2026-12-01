@@ -176,6 +176,14 @@ const IconoMias = () => (
     <path d="M5 20.5c.6-3.5 3.5-5.5 7-5.5s6.4 2 7 5.5" />
   </svg>
 );
+/* 5S y PTL › Acciones: la bandeja donde llega el informe enviado, con su marca de visto. */
+const IconoBandeja = () => (
+  <svg viewBox="0 0 24 24" {...P}>
+    <path d="M3.5 13.5 6 5h12l2.5 8.5V19h-17z" />
+    <path d="M3.5 13.5h5l1.2 2.2h4.6l1.2-2.2h5" />
+    <path d="m9.3 9.4 1.8 1.8 3.6-3.6" />
+  </svg>
+);
 const IconoVerificar = () => (
   <svg viewBox="0 0 24 24" {...P}>
     <path d="M4 6.5h10M4 12h10M4 17.5h6" />
@@ -582,6 +590,7 @@ const ICONO_RUTA: Record<string, () => React.ReactElement> = {
   "/5s/cronograma": IconoGantt,
   "/5s": IconoInspeccion,
   "/5s/plan": IconoCiclo,
+  "/5s/acciones": IconoBandeja,
   "/5s/historial": IconoHistorial,
   "/5s/tablero": IconoTablero,
   "/5s/maestro": IconoLlave,

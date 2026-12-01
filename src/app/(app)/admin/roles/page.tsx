@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { misPermisos } from "@/lib/permisos";
-import { MODULOS } from "@/modulos/registro";
+import { MODULOS, seccionesRepartibles } from "@/modulos/registro";
 import "./roles.css";
 import { Roles } from "./Roles";
 
@@ -64,12 +64,12 @@ export default async function RolesPage() {
   /* El catálogo de secciones sale del REGISTRO, no de la base: el
      registro es la única lista de pantallas que existe, y una sección
      nueva tiene que aparecer aquí sola el día que alguien la cree. */
-  /* Lo que es solo del super administrador (5S) no se reparte por rol: no sale aquí. */
-  const catalogo = MODULOS.filter((m) => m.activo && !m.soloManda).map((m) => ({
+  /* Lo que es solo del super administrador no se reparte por rol: no sale aquí (de 5S solo sale «Acciones», que es abierta). */
+  const catalogo = MODULOS.filter((m) => m.activo && (!m.soloManda || seccionesRepartibles(m).length > 0)).map((m) => ({
     id: m.id,
     nombre: m.nombre,
     acento: m.acento,
-    secciones: m.secciones.filter((s) => !s.soloManda).map((s) => ({ nombre: s.nombre, ruta: s.ruta, rama: s.rama })),
+    secciones: seccionesRepartibles(m).map((s) => ({ nombre: s.nombre, ruta: s.ruta, rama: s.rama })),
     ramas: m.ramas?.map((r) => ({ id: r.id, nombre: r.nombre, permiso: r.permiso })),
   }));
 

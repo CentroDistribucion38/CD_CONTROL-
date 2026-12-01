@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { misPermisos } from "@/lib/permisos";
-import { formatoDe, type Inspeccion5S, type ItemInspeccion, type Responsable5S } from "@/modulos/cinco-s/cinco-s";
-import { leerFormatos5S } from "@/modulos/cinco-s/datos";
+import { formatoDe, type Envio5S, type Inspeccion5S, type ItemInspeccion, type Responsable5S } from "@/modulos/cinco-s/cinco-s";
+import { leerFormatos5S, leerUsuarios5S } from "@/modulos/cinco-s/datos";
 import { Informe5S } from "./Informe5S";
 import { Falta5S } from "../../Falta";
 import "../../cinco-s.css";
@@ -15,10 +15,10 @@ export const dynamic = "force-dynamic";
  * y la pantalla solo lo acomoda en hojas y lo convierte en PDF.
  */
 export default async function Informe5SPage({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ pdf?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<{ pdf?: string; enviar?: string }>;
 }) {
   const { id } = await params;
-  const { pdf } = await searchParams;
+  const { pdf, enviar } = await searchParams;
   const sb = await createClient();
   const { data: insp, error } = await sb.from("v_s5_inspecciones").select("*").eq("id", id).maybeSingle();
   if (error || !insp) return <Falta5S titulo="Informe" error={error?.message ?? "Esa inspección no existe o no tienes permiso para verla."} />;
@@ -58,7 +58,22 @@ export default async function Informe5SPage({ params, searchParams }: {
   const iS = (s: string) => { const k = formato.secciones.findIndex((x) => x.clave === s); return k < 0 ? 99 : k };
   const items = ((it.data ?? []) as ItemInspeccion[]).map((x) => ({ ...x, peso: Number(x.peso), zona: x.zona ?? null }))
     .sort((a, b) => iS(a.s) - iS(b.s) || a.orden - b.orden);
-  const prev = (ant.data ?? [])[0] as { cumplimiento: number } | undefined;
+  let prev = (ant.data ?? [])[0] as { cumplimiento: number } | undefined;
+  let consecutivo = cuenta.count ?? 1;
+  /* QUIEN RECIBIÓ EL INFORME (no manda) no alcanza a leer las otras inspecciones: la anterior del área y el consecutivo
+     del año los da la base (paso 11). */
+  if (!permisos.manda) {
+    const { data: c } = await sb.rpc("s5_informe_cuentas", { p_insp: id });
+    const x = c as { anterior: number | null; cuenta: number } | null;
+    if (x) { prev = x.anterior == null ? undefined : { cumplimiento: Number(x.anterior) }; consecutivo = x.cuenta || 1 }
+  }
+  /* A QUIÉN SE ENVIÓ y cómo van sus acciones (paso 11; sin su SQL, nada). */
+  const [env, acc, usuarios] = await Promise.all([
+    sb.from("s5_envios").select("*").eq("inspeccion_id", id).order("enviado_en"),
+    sb.from("v_s5_acciones").select("estado").eq("inspeccion_id", id),
+    permisos.manda ? leerUsuarios5S() : Promise.resolve([]),
+  ]);
+  const estados = ((acc.error ? [] : acc.data) ?? []) as { estado: string }[];
 
   return (
     <Informe5S
@@ -66,7 +81,7 @@ export default async function Informe5SPage({ params, searchParams }: {
         insp: i, items, cargo,
         fotos: (ft.data ?? []).map((f) => ({ item_id: f.item_id as string, url: url.get(f.ruta as string) ?? "", momento: (f.momento === "despues" ? "despues" : "antes") as "antes" | "despues" })).filter((f) => f.url),
         anterior: prev ? Number(prev.cumplimiento) : null,
-        numero: `${formato.clave.toUpperCase()}-${anio}-${String(cuenta.count ?? 1).padStart(4, "0")}`,
+        numero: `${formato.clave.toUpperCase()}-${anio}-${String(consecutivo).padStart(4, "0")}`,
         formato,
       }}
       descargar={pdf === "1"}
@@ -74,6 +89,15 @@ export default async function Informe5SPage({ params, searchParams }: {
       areaResp={respId ?? null}
       puedeFirmar={permisos.puedeEditar("/5s") || permisos.puedeEditar("/5s/historial")}
       olPrevios={[...new Set(((prevOl.data ?? []) as { firma_ol: string }[]).map((x) => x.firma_ol.trim()).filter(Boolean))].slice(0, 30)}
+      manda={permisos.manda}
+      envios={env.error ? null : ((env.data ?? []) as Envio5S[])}
+      acciones={acc.error ? null : {
+        total: estados.length,
+        cerradas: estados.filter((x) => x.estado === "por_calificar" || x.estado === "calificada").length,
+        vencidas: estados.filter((x) => x.estado === "vencida").length,
+      }}
+      usuarios={usuarios}
+      abrirEnvio={enviar === "1"}
     />
   );
 }

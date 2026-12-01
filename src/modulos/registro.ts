@@ -24,6 +24,10 @@ export type Seccion = {
   /** SOLO PARA QUIEN MANDA (super administrador): la pantalla no se le muestra ni se le abre a nadie más, diga lo que
    *  diga su rol, y no sale en Roles ni en Usuarios. Lo mismo que `soloManda` del módulo, para una sola pantalla. */
   soloManda?: boolean;
+  /** ABIERTA DENTRO DE UN MÓDULO SOLO PARA QUIEN MANDA: esta pantalla sí se puede dar (por rol o a una persona) y sale
+   *  en Roles y en Usuarios; las demás del módulo siguen cerradas. Es la de 5S y PTL › Acciones: a quien se le envía un
+   *  informe o se le asigna una acción se le abre sola, sin abrirle el resto de 5S. */
+  abierta?: boolean;
   /**
    * Existe, funciona y SIGUE teniendo permiso propio en /admin/roles,
    * pero no se lista en el menú lateral. Es para las pantallas a las que
@@ -650,7 +654,7 @@ export const MODULOS: Modulo[] = [
     /* Ámbar de la marca: 5S es orden visual, y la demarcación de piso es amarilla. */
     acento: "#B58200",
     fondo: "#FFF6DA",
-    etiquetas: ["5S y PTL", "Checklist por sección", "Plan de acción", "Informe carta"],
+    etiquetas: ["5S y PTL", "Checklist por sección", "Informe enviado", "Acciones calificadas"],
     imagen: "/modulos/cinco-s.jpg",
     ruta: "/5s",
     activo: true,
@@ -662,6 +666,8 @@ export const MODULOS: Modulo[] = [
       { nombre: "Cronograma", ruta: "/5s/cronograma" },
       { nombre: "Inspeccionar", ruta: "/5s" },
       { nombre: "Plan de acción", ruta: "/5s/plan" },
+      /* EL INFORME ENVIADO Y SUS ACCIONES: lo único de 5S que ve quien no manda (a quien se le envía o se le asigna). */
+      { nombre: "Acciones", ruta: "/5s/acciones", abierta: true },
       { nombre: "Historial", ruta: "/5s/historial" },
       { nombre: "Tablero", ruta: "/5s/tablero" },
       { nombre: "Maestro", ruta: "/5s/maestro" },
@@ -944,8 +950,20 @@ export function modulosVisibles(rol: string): Modulo[] {
 export function esSoloManda(pathname: string): boolean {
   const m = moduloPorRuta(pathname);
   if (!m) return false;
-  if (m.soloManda) return true;
+  if (m.soloManda) {
+    /* Dentro de un módulo cerrado, una pantalla `abierta` (y lo que cuelga de ella) no es solo de quien manda. */
+    const suya = m.secciones
+      .filter((x) => pathname === x.ruta || pathname.startsWith(`${x.ruta}/`))
+      .sort((a, b) => b.ruta.length - a.ruta.length)[0];
+    return !suya?.abierta;
+  }
   return m.secciones.some((x) => x.soloManda && (pathname === x.ruta || pathname.startsWith(`${x.ruta}/`)));
+}
+
+/** Las pantallas de un módulo que se pueden REPARTIR en Roles y en Usuarios: en un módulo solo de quien manda,
+ *  únicamente las abiertas; en los demás, todas menos las solo de quien manda. */
+export function seccionesRepartibles(m: Modulo): Seccion[] {
+  return m.soloManda ? m.secciones.filter((s) => s.abierta) : m.secciones.filter((s) => !s.soloManda);
 }
 
 export function moduloPorRuta(pathname: string): Modulo | undefined {

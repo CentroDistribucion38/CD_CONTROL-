@@ -130,3 +130,43 @@ export const fechaLarga = (f: string) =>
   new Date(f + "T12:00:00").toLocaleDateString("es-CO", { weekday: "short", day: "numeric", month: "short", year: "numeric" }).replace(/\./g, "");
 
 export const hoyCo = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Bogota" }).format(new Date());
+
+/* ---------- PASO 11: EL INFORME SE ENVÍA Y DE ÉL NACEN ACCIONES ---------- */
+
+/** A quién se le mandó un informe (una fila por persona). */
+export type Envio5S = {
+  id: string; inspeccion_id: string; para: string; para_nombre: string | null; de: string | null; de_nombre: string | null;
+  nota: string | null; enviado_en: string; visto_en: string | null;
+};
+
+export type TipoAccion = "inmediata" | "correctiva" | "preventiva" | "mejora";
+/** Los tipos, con la sigla corta que va en la tabla del plan. */
+export const TIPOS_ACCION: { v: TipoAccion; t: string; c: string; que: string }[] = [
+  { v: "inmediata", t: "Inmediata", c: "INM", que: "Contener ya lo que se encontró" },
+  { v: "correctiva", t: "Correctiva", c: "COR", que: "Quitar la causa de lo encontrado" },
+  { v: "preventiva", t: "Preventiva", c: "PREV", que: "Que no pase en otra calle o área" },
+  { v: "mejora", t: "Mejora", c: "MEJ", que: "Subir el estándar" },
+];
+export const TIPO_ACCION = Object.fromEntries(TIPOS_ACCION.map((x) => [x.v, x])) as Record<TipoAccion, (typeof TIPOS_ACCION)[number]>;
+
+export type EstadoAccion = "vencida" | "abierta" | "por_calificar" | "calificada";
+export const ESTADOS_ACCION: Record<EstadoAccion, string> = {
+  vencida: "Vencida", abierta: "Abierta", por_calificar: "Por calificar", calificada: "Calificada",
+};
+/** La calificación del cierre, de 1 a 5. */
+export const CALIFICACIONES: { n: number; t: string }[] = [
+  { n: 1, t: "Deficiente" }, { n: 2, t: "Regular" }, { n: 3, t: "Aceptable" }, { n: 4, t: "Buena" }, { n: 5, t: "Excelente" },
+];
+
+/** Una acción de un informe, como la entrega v_s5_acciones. */
+export type Accion5S = {
+  id: string; inspeccion_id: string; item_id: string | null; numero: number; tipo: TipoAccion; que: string;
+  responsable: string | null; responsable_nombre: string | null; apertura: string; compromiso: string;
+  cerrada_el: string | null; cerrada_por: string | null; cerrada_por_nombre: string | null; cierre_nota: string | null; cierre_fotos: string[];
+  calificacion: number | null; calificacion_nota: string | null; calificada_por_nombre: string | null; calificada_el: string | null;
+  creado_por: string | null; creado_por_nombre: string | null; creado_en: string; actualizado_en: string;
+  insp_fecha: string; area: string; area_id: string | null; formato: string | null; formato_id: string | null;
+  cumplimiento: number; meta: number;
+  s: string | null; pregunta: string | null; hallazgo: string | null; zona: string | null; severidad: Severidad | null;
+  estado: EstadoAccion; dias: number; a_tiempo: boolean | null;
+};
