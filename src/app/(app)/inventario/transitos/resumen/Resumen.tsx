@@ -62,8 +62,11 @@ const FUENTE = "font-family:Calibri,'Segoe UI',Arial,sans-serif;font-size:10.5pt
 const ESTILO_ESTADO: Record<string, string> = {
   ATRASADO: "background:#FBDDE0;color:#B0001E", "A TIEMPO": "background:#DDF2E5;color:#0B6B3A", "SIN ETA": "background:#FFF1C7;color:#7A5B00",
 };
-type Celda = { v: string; al?: "left" | "center" | "right"; b?: boolean; css?: string };
-const C = (v: unknown, al: Celda["al"] = "center", b = false, css = ""): Celda => ({ v: String(v ?? ""), al, b, css });
+type Celda = { v: string; al?: "left" | "center" | "right"; b?: boolean; css?: string; span?: number };
+const C = (v: unknown, al: Celda["al"] = "center", b = false, css = "", span?: number): Celda => ({ v: String(v ?? ""), al, b, css, span });
+/* SUBTOTALES: ámbar claro; el TOTAL GENERAL, ámbar vivo con borde negro (como la cabecera). */
+const SUB = "background:#FFF1C2";
+const TOT = `background:#FFC300;border:1px solid #111111`;
 const NOV = (v: string): Celda => ({ v, al: "left", b: true });
 const EST = (e: string): Celda => ({ v: e, al: "center", b: true, css: ESTILO_ESTADO[e] ?? "" });
 
@@ -75,7 +78,7 @@ function tablaHtml(cab: [string, Celda["al"]?][], filas: Celda[][], pie?: { text
   const th = ([h, al]: [string, Celda["al"]?]) =>
     `<th style="background:${AMB};color:${NEG};padding:6px 11px;${FUENTE};font-size:9.5pt;font-weight:bold;text-align:${al ?? "center"};border:1px solid ${NEG};white-space:nowrap">${esc(h)}</th>`;
   const td = (c: Celda) =>
-    `<td style="padding:5px 11px;${FUENTE};text-align:${c.al ?? "center"};border:1px solid #CFCFCF;white-space:nowrap;color:${NEG}${c.b ? ";font-weight:bold" : ""};${c.css ?? ""}">${esc(c.v)}</td>`;
+    `<td${c.span ? ` colspan="${c.span}"` : ""} style="padding:5px 11px;${FUENTE};text-align:${c.al ?? "center"};border:1px solid #CFCFCF;white-space:nowrap;color:${NEG}${c.b ? ";font-weight:bold" : ""};${c.css ?? ""}">${esc(c.v)}</td>`;
   const total = pie
     ? `<tr><td colspan="${pie.span}" style="padding:6px 11px;${FUENTE};font-weight:bold;background:${AMB};color:${NEG};border:1px solid ${NEG}">${esc(pie.texto)}</td>`
       + `<td style="padding:6px 11px;${FUENTE};font-weight:bold;text-align:right;background:${AMB};color:${NEG};border:1px solid ${NEG}">${esc(pie.valor)}</td></tr>`
@@ -88,9 +91,21 @@ const subSeccion = (s: Seccion) => s.tipo.detalle === "item"
   : `${s.entregas.length} ${s.entregas.length === 1 ? "entrega" : "entregas"}${s.atrasadas ? ` · ${s.atrasadas} ${s.atrasadas === 1 ? "atrasada" : "atrasadas"}` : ""}`;
 function tablaSeccion(s: Seccion) {
   if (s.tipo.detalle === "item") {
-    return tablaHtml([["MATERIAL"], ["DESCRIPCIÓN", "left"], ["NoENTREGA"], ["POS"], ["FACTURA"], ["ALM"], ["ORIGEN"], ["CANTIDAD", "right"], ["NoPEDIDO"], ["NOVEDAD", "left"], ["ESTADO"]],
-      s.filas.map((f) => [C(f.material, "center", true), C(f.descripcion, "left"), C(f.entrega, "center", true), C(posNum(f.pos)), C(f.factura), C(f.alm_origen), C(f.origen),
-        C(nf0.format(f.cantidad), "right", true), C(f.pedido), NOV(textoObs(f)), EST(f.estado)]));
+    /* Subtotal de cantidad por entrega y total general al final. */
+    const filas: Celda[][] = [];
+    const suma = (t: string, n: number, css: string) => filas.push([C(t, "left", true, css, 7), C(nf0.format(n), "right", true, css), C("", "center", false, css, 3)]);
+    let total = 0;
+    for (let i = 0; i < s.filas.length;) {
+      const ent = s.filas[i].entrega; let sub = 0;
+      for (; i < s.filas.length && s.filas[i].entrega === ent; i++) {
+        const f = s.filas[i]; sub += f.cantidad;
+        filas.push([C(f.material, "center", true), C(f.descripcion, "left"), C(f.entrega, "center", true), C(posNum(f.pos)), C(f.factura), C(f.alm_origen), C(f.origen),
+          C(nf0.format(f.cantidad), "right", true), C(f.pedido), NOV(textoObs(f)), EST(f.estado)]);
+      }
+      suma(`SUBTOTAL ENTREGA ${ent}`, sub, SUB); total += sub;
+    }
+    suma("TOTAL GENERAL", total, TOT);
+    return tablaHtml([["MATERIAL"], ["DESCRIPCIÓN", "left"], ["NoENTREGA"], ["POS"], ["FACTURA"], ["ALM"], ["ORIGEN"], ["CANTIDAD", "right"], ["NoPEDIDO"], ["NOVEDAD", "left"], ["ESTADO"]], filas);
   }
   return tablaHtml([["S.M."], ["FACTURA"], ["NoENTREGA"], ["PLACA"], ["CD"], ["DÍAS"], ["NOVEDAD", "left"], ["ESTADO"]],
     s.entregas.map((e) => [C(dmy(e.fecha_sm), "center", true), C(e.factura), C(e.entrega, "center", true), C(e.placa || "(en blanco)"), C(e.cd, "center", true),
@@ -101,12 +116,19 @@ function htmlSeccion(s: Seccion, conTitulo = true) {
 }
 type GrupoPT = { arribo: string | null; cd: string | null; material: string; descripcion: string | null; placa: string | null; estibas: number };
 function tablaPT(pt: GrupoPT[], total: number) {
-  let antes: string | null | undefined = "∅";
+  /* Subtotal de estibas por llegada estimada y total general al final. */
+  const filas: Celda[][] = [];
+  for (let i = 0; i < pt.length;) {
+    const dia = pt[i].arribo; let sub = 0, primera = true;
+    for (; i < pt.length && pt[i].arribo === dia; i++) {
+      const g = pt[i]; sub += g.estibas;
+      filas.push([C(primera ? dmy(g.arribo) : "", "center", true), C(g.cd, "left"), C(g.material, "right"), C(g.descripcion, "left", true), C(g.placa), C(nf2.format(g.estibas), "right", true)]);
+      primera = false;
+    }
+    filas.push([C(`SUBTOTAL ${dia ? dmy(dia) : "SIN FECHA"}`, "left", true, SUB, 5), C(nf2.format(sub), "right", true, SUB)]);
+  }
   return tablaHtml([["LLEGADA ESTIMADA"], ["CD", "left"], ["MATERIAL", "right"], ["DESCRIPCIÓN", "left"], ["PLACA"], ["ESTIBAS", "right"]],
-    pt.map((g) => {
-      const fecha = g.arribo !== antes ? dmy(g.arribo) : ""; antes = g.arribo;
-      return [C(fecha, "center", true), C(g.cd, "left"), C(g.material, "right"), C(g.descripcion, "left", true), C(g.placa), C(nf2.format(g.estibas), "right", true)];
-    }), { texto: "TOTAL GENERAL", valor: nf2.format(total), span: 5 });
+    filas, { texto: "TOTAL GENERAL", valor: nf2.format(total), span: 5 });
 }
 function htmlPT(pt: GrupoPT[], total: number, conTitulo = true) {
   return (conTitulo ? tituloHtml("PRODUCTO EN TRÁNSITO", `${nf2.format(total)} estibas`) : "") + tablaPT(pt, total);
