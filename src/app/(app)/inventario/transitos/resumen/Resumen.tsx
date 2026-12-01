@@ -70,18 +70,24 @@ const TOT = `background:#FFC300;border:1px solid #111111`;
 const NOV = (v: string): Celda => ({ v, al: "left", b: true });
 const EST = (e: string): Celda => ({ v: e, al: "center", b: true, css: ESTILO_ESTADO[e] ?? "" });
 
+/* EL TÍTULO ES UNA TABLITA DE DOS CELDAS y no texto con fondo: Outlook le quita el fondo a un texto suelto y lo parte
+   en dos renglones; a una celda de tabla le respeta el color (va también como bgcolor, que Outlook lee siempre). */
 function tituloHtml(t: string, sub: string) {
-  return `<p style="margin:18px 0 6px;${FUENTE}"><span style="display:inline-block;background:${AMB};color:${NEG};font-weight:bold;font-size:12pt;line-height:1.35;padding:3px 10px;vertical-align:middle">${esc(t)}</span>`
-    + `&nbsp;&nbsp;<span style="display:inline-block;color:#333;font-weight:bold;vertical-align:middle">${esc(sub)}</span></p>`;
+  return `<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin:16px 0 6px"><tr>`
+    + `<td bgcolor="${AMB}" style="background:${AMB};color:${NEG};${FUENTE};font-size:12pt;font-weight:bold;padding:4px 12px;white-space:nowrap">${esc(t)}</td>`
+    + `<td style="color:#333;${FUENTE};font-weight:bold;padding:4px 0 4px 10px;white-space:nowrap">${esc(sub)}</td>`
+    + `</tr></table>`;
 }
+/** El fondo de una celda también como bgcolor (Outlook de escritorio lee eso aunque ignore parte del CSS). */
+const bg = (css?: string) => { const m = /background:(#[0-9A-Fa-f]{6})/.exec(css ?? ""); return m ? ` bgcolor="${m[1]}"` : "" };
 function tablaHtml(cab: [string, Celda["al"]?][], filas: Celda[][], pie?: { texto: string; valor: string; span: number }) {
   const th = ([h, al]: [string, Celda["al"]?]) =>
-    `<th style="background:${AMB};color:${NEG};padding:6px 11px;${FUENTE};font-size:9.5pt;font-weight:bold;text-align:${al ?? "center"};border:1px solid ${NEG};white-space:nowrap">${esc(h)}</th>`;
+    `<th bgcolor="${AMB}" style="background:${AMB};color:${NEG};padding:6px 11px;${FUENTE};font-size:9.5pt;font-weight:bold;text-align:${al ?? "center"};border:1px solid ${NEG};white-space:nowrap">${esc(h)}</th>`;
   const td = (c: Celda) =>
-    `<td${c.span ? ` colspan="${c.span}"` : ""} style="padding:5px 11px;${FUENTE};text-align:${c.al ?? "center"};border:1px solid #CFCFCF;white-space:nowrap;color:${NEG}${c.b ? ";font-weight:bold" : ""};${c.css ?? ""}">${esc(c.v)}</td>`;
+    `<td${c.span ? ` colspan="${c.span}"` : ""}${bg(c.css)} style="padding:5px 11px;${FUENTE};text-align:${c.al ?? "center"};border:1px solid #CFCFCF;white-space:nowrap;color:${NEG}${c.b ? ";font-weight:bold" : ""};${c.css ?? ""}">${esc(c.v)}</td>`;
   const total = pie
-    ? `<tr><td colspan="${pie.span}" style="padding:6px 11px;${FUENTE};font-weight:bold;background:${AMB};color:${NEG};border:1px solid ${NEG}">${esc(pie.texto)}</td>`
-      + `<td style="padding:6px 11px;${FUENTE};font-weight:bold;text-align:right;background:${AMB};color:${NEG};border:1px solid ${NEG}">${esc(pie.valor)}</td></tr>`
+    ? `<tr><td colspan="${pie.span}" bgcolor="${AMB}" style="padding:6px 11px;${FUENTE};font-weight:bold;background:${AMB};color:${NEG};border:1px solid ${NEG}">${esc(pie.texto)}</td>`
+      + `<td bgcolor="${AMB}" style="padding:6px 11px;${FUENTE};font-weight:bold;text-align:right;background:${AMB};color:${NEG};border:1px solid ${NEG}">${esc(pie.valor)}</td></tr>`
     : "";
   return `<table style="border-collapse:collapse;border:1.5px solid ${NEG};margin:0 0 4px">`
     + `<tr>${cab.map(th).join("")}</tr>` + filas.map((f) => `<tr>${f.map(td).join("")}</tr>`).join("") + total + `</table>`;

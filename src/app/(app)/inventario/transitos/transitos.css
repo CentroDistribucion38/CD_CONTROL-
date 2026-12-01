@@ -350,7 +350,7 @@
 
 /* Las tablas del Resumen se pintan con el MISMO HTML que se pega en el correo (estilos en línea): aquí solo el marco. */
 .fe.tr .tr-rs-sec .tr-rs-cab { box-shadow: none; border-bottom: 0; padding: 4px 18px 0 }
-.fe.tr .tr-rs-titulo p { margin: 12px 0 4px !important }
+.fe.tr .tr-rs-titulo table { margin: 12px 0 4px !important }
 .fe.tr .tr-rs-para { margin: 0 18px 8px; font-size: 12px; color: var(--fe-gris); overflow-wrap: anywhere }
 .fe.tr .tr-rs-vista { overflow-x: auto; padding: 0 18px 18px }
 .fe.tr .tr-rs-vista table { min-width: max-content }
