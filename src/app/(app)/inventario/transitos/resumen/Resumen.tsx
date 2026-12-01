@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
 import Link from "next/link";
 import { useAvisos } from "@/components/Aviso";
 import type { CargaTr, CorreoTr, TipoNov, Transito } from "@/modulos/transitos/datos";
@@ -250,6 +251,51 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima, correo }: { filas: 
   }
   const copiarSeccion = (s: Seccion) => copiar(htmlSeccion(s, true), s.tipo.id, `Tabla de ${s.tipo.nombre} copiada`);
   const copiarPT = () => copiar(htmlPT(pt, totalPT, true, correo.texto_pt), "pt", "Tabla de producto en tránsito copiada");
+  /**
+   * EL EXCEL DE TRÁNSITOS (el TRANSITOS.xlsm de siempre, ya cruzado): RESUMEN y PT como el correo, el cruce completo,
+   * la ZEXI, las dos transacciones, lo agregado a mano y los maestros. Lo que no está en esta pantalla se lee al pedirlo.
+   */
+  const [armandoLibro, setArmandoLibro] = useState(false);
+  async function bajarExcel() {
+    setArmandoLibro(true);
+    try {
+      const sb = createClient();
+      const todas = async <T,>(tabla: string, orden: string): Promise<T[]> => {
+        const r: T[] = [];
+        for (let d = 0; ; d += 1000) {
+          const { data, error } = await sb.from(tabla).select("*").order(orden).range(d, d + 999);
+          if (error) throw new Error(error.message);
+          r.push(...((data ?? []) as T[]));
+          if (!data || data.length < 1000) return r;
+        }
+      };
+      const N = (v: unknown) => Number(v ?? 0);
+      const [cruce, zcr1, zexi, centros, materiales, manual, { armarLibroTransitos }] = await Promise.all([
+        todas<Record<string, unknown>>("v_tr_zexi", "material"), todas<Record<string, unknown>>("tr_zcr1", "id"), todas<Record<string, unknown>>("tr_zexi", "material"),
+        todas<Record<string, unknown>>("tr_centros", "centro"), todas<Record<string, unknown>>("tr_materiales", "material"),
+        todas<Record<string, unknown>>("tr_manual", "creado_en").catch(() => []), import("@/modulos/transitos/libro"),
+      ]);
+      const buf = await armarLibroTransitos({
+        hoy, transitos: filas, tipos, correo,
+        cruce: cruce.map((c) => ({ ...c, libre: N(c.libre), control_cal: N(c.control_cal), bloqueado: N(c.bloqueado), zexi: N(c.zexi), transitos: N(c.transitos), diferencia: N(c.diferencia),
+          manual_zexi: N(c.manual_zexi), manual_zltic: N(c.manual_zltic), manuales: N(c.manuales), renglones: N(c.renglones), facturas: N(c.facturas) })) as never,
+        zcr1: zcr1.map((z) => ({ ...z, caj_ent: z.caj_ent == null ? null : N(z.caj_ent), caj_sal: z.caj_sal == null ? null : N(z.caj_sal) })) as never,
+        zexi: zexi.map((z) => ({ ...z, libre: N(z.libre), control_cal: N(z.control_cal), bloqueado: N(z.bloqueado), total: N(z.total) })) as never,
+        centros: centros.map((c) => ({ ...c, eta_dias: N(c.eta_dias) })) as never,
+        materiales: materiales.map((m) => ({ ...m, unidades_estiba: m.unidades_estiba == null ? null : N(m.unidades_estiba) })) as never,
+        manual: manual.map((m) => ({ ...m, cantidad: N(m.cantidad) })) as never,
+      });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      a.download = `TRANSITOS ${dmy(hoy).replace(/\//g, "-")}.xlsx`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+      avisar.bien("Excel de tránsitos descargado");
+    } catch (e) {
+      avisar.mal(`No se pudo armar el Excel: ${e instanceof Error ? e.message : String(e)}`);
+    } finally { setArmandoLibro(false) }
+  }
+
   function abrirOutlook() {
     const q = [cc.length ? `cc=${cc.map(encodeURIComponent).join(";")}` : "", `subject=${encodeURIComponent(asunto)}`].filter(Boolean).join("&");
     window.location.href = `mailto:${para.map(encodeURIComponent).join(";")}?${q}`;
@@ -279,6 +325,9 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima, correo }: { filas: 
         </div>
         <div className="tr-rs-acciones">
           <BotonCopiar todas hecho={copiado === "todo"} onClick={copiarTodo} disabled={!conDatos.length && !pt.length} titulo="Copiar todas las tablas (al pegar, cada una queda aparte)" />
+          <button type="button" className="tr-ico" onClick={bajarExcel} disabled={armandoLibro} title="Descargar el Excel de tránsitos (resumen, PT, cruce, ZEXI, ZLTIC, ZCR1 y maestros)" aria-label="Descargar el Excel de tránsitos">
+            {armandoLibro ? <span className="tr-ico-cargando" aria-hidden /> : <svg viewBox="0 0 24 24" aria-hidden><rect x="4" y="3" width="16" height="18" /><path d="M8 8l4 6M12 8l-4 6" /><path d="M14 9h3M14 13h3M8 17h9" /></svg>}
+          </button>
           <button type="button" className="tr-ico" onClick={abrirOutlook} title={`Abrir Outlook · Para: ${para.join("; ")}${cc.length ? ` · CC: ${cc.join("; ")}` : ""}`} aria-label="Abrir Outlook con los destinatarios">
             <svg viewBox="0 0 24 24" aria-hidden><rect x="3" y="5" width="18" height="14" /><path d="M3 6l9 7 9-7" /></svg>
           </button>

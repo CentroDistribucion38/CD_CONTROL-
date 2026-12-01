@@ -399,3 +399,6 @@
 .fe.tr .tr-correo-caja .nueva { display: flex; gap: 6px }
 .fe.tr .tr-correo-campo { display: flex; flex-direction: column; gap: 5px }
 .fe.tr .tr-correo-campo span { font: 700 10px var(--fe-texto); letter-spacing: .1em; text-transform: uppercase; color: var(--fe-gris) }
+.fe.tr .tr-ico-cargando { width: 18px; height: 18px; border: 2px solid var(--fe-linea); border-top-color: var(--fe-tinta); border-radius: 50%; animation: tr-gira .8s linear infinite }
+@keyframes tr-gira { to { transform: rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) { .fe.tr .tr-ico-cargando { animation-duration: 2.4s } }

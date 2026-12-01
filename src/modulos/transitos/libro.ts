@@ -1,0 +1,298 @@
+/**
+ * TRÁNSITOS · EL EXCEL — el «TRANSITOS.xlsm» de siempre, pero armado por la app con todo ya cruzado.
+ *
+ * Las hojas van en el orden del proceso: lo que se manda primero (RESUMEN y PT, como el correo), luego el cruce
+ * completo (TRANSITOS), el cruce de stock (ZEXI), las dos transacciones tal como se cargaron (DATOS ZLTIC y
+ * ENTRADA ZCR1), lo agregado a mano y los maestros (ETA y MAESTRO). Con los colores de la app: cabecera ámbar con
+ * letra negra, ATRASADO en rojo suave y A TIEMPO en verde suave; tablas de Excel con filtro y la fila de títulos fija.
+ *
+ * Es puro: recibe los datos ya leídos y devuelve el archivo. Se arma en el navegador (exceljs se carga al pedirlo).
+ */
+import ExcelJS from "exceljs";
+import type { CruceZexi, ManualTr, MaterialTr, CentroTr, TipoNov, Transito } from "./datos";
+import { ordenTransito, posNum } from "./orden";
+
+export type FilaZcr1Base = {
+  placa: string | null; f_entrada: string | null; doc_exter: string | null; documento: string | null; caj_ent: number | null; f_salida: string | null;
+  documento2: string | null; caj_sal: number | null; tv: string | null; no_entrada: string | null; no_salida: string | null; h_llegada: string | null;
+  h_entrada: string | null; h_salida: string | null; supervisor: string | null; supervisor2: string | null; tde: string | null;
+};
+export type FilaZexiBase = { material: string; descripcion: string | null; centro: string | null; almacen: string | null; libre: number; control_cal: number; bloqueado: number; total: number; umb: string | null };
+export type DatosLibro = {
+  hoy: string; transitos: Transito[]; tipos: TipoNov[]; cruce: CruceZexi[]; zcr1: FilaZcr1Base[]; zexi: FilaZexiBase[];
+  centros: CentroTr[]; materiales: MaterialTr[]; manual: ManualTr[]; correo: { saludo: string; texto_pt: string };
+};
+
+/* ---------- estilo ---------- */
+const AMB = "FFFFC300", NEG = "FF111111", BLANCO = "FFFFFFFF", LINEA = "FFD0D0D0", SUB = "FFFFF1C2";
+const ROJO_F = "FFFBDDE0", ROJO_L = "FFB0001E", VERDE_F = "FFDDF2E5", VERDE_L = "FF0B6B3A", OCRE_F = "FFFFF1C7", OCRE_L = "FF7A5B00";
+const FUENTE = "Calibri";
+const relleno = (argb: string): ExcelJS.Fill => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
+const borde = (argb: string): Partial<ExcelJS.Borders> => ({ top: { style: "thin", color: { argb } }, left: { style: "thin", color: { argb } }, bottom: { style: "thin", color: { argb } }, right: { style: "thin", color: { argb } } });
+const fecha = (iso: string | null | undefined) => iso ? new Date(`${iso.slice(0, 10)}T00:00:00Z`) : null;
+const dmy = (iso: string | null) => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "";
+const ESTADO: Record<string, [string, string]> = { ATRASADO: [ROJO_F, ROJO_L], "A TIEMPO": [VERDE_F, VERDE_L], "SIN ETA": [OCRE_F, OCRE_L], CUADRA: [VERDE_F, VERDE_L], DIFERENCIA: [ROJO_F, ROJO_L], "SOLO ZEXI": [OCRE_F, OCRE_L], "SOLO ZLTIC": [OCRE_F, OCRE_L] };
+const obsDe = (f: Pick<Transito, "tipo" | "causal" | "observacion">) =>
+  [`${f.tipo ?? ""} ${f.causal ?? ""}`.trim().toUpperCase(), f.observacion?.trim()].filter(Boolean).join(" · ");
+
+type Col = { t: string; w: number; f?: string; al?: "left" | "center" | "right" };
+/** Una hoja de datos como TABLA de Excel: cabecera ámbar, filtro, fila de títulos fija, formatos por columna. */
+function hojaTabla(libro: ExcelJS.Workbook, nombre: string, cols: Col[], filas: unknown[][], opciones: { estadoCol?: number; tabla?: string; pestaña?: string } = {}) {
+  const ws = libro.addWorksheet(nombre, { views: [{ state: "frozen", ySplit: 1 }], properties: { tabColor: { argb: opciones.pestaña ?? AMB } },
+    pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "1:1" } });
+  ws.columns = cols.map((c) => ({ width: c.w }));
+  if (filas.length) {
+    ws.addTable({
+      name: opciones.tabla ?? nombre.replace(/[^A-Za-z0-9]/g, ""), ref: "A1", headerRow: true,
+      style: { theme: "TableStyleLight1", showRowStripes: false },
+      columns: cols.map((c) => ({ name: c.t, filterButton: true })), rows: filas,
+    });
+  } else {
+    ws.addRow(cols.map((c) => c.t));
+  }
+  const cab = ws.getRow(1);
+  cab.height = 22;
+  cab.eachCell((c) => { c.fill = relleno(AMB); c.font = { name: FUENTE, size: 10, bold: true, color: { argb: NEG } }; c.alignment = { vertical: "middle", horizontal: "center", wrapText: true }; c.border = borde(NEG) });
+  for (let r = 2; r <= filas.length + 1; r++) {
+    const fila = ws.getRow(r);
+    cols.forEach((c, i) => {
+      const cel = fila.getCell(i + 1);
+      cel.font = { name: FUENTE, size: 10, color: { argb: NEG } };
+      cel.border = borde(LINEA);
+      cel.alignment = { vertical: "middle", horizontal: c.al ?? (c.f ? "right" : "left") };
+      if (c.f) cel.numFmt = c.f;
+    });
+    if (opciones.estadoCol != null) {
+      const cel = fila.getCell(opciones.estadoCol + 1);
+      const e = ESTADO[String(cel.value ?? "")];
+      if (e) { cel.fill = relleno(e[0]); cel.font = { name: FUENTE, size: 10, bold: true, color: { argb: e[1] } }; cel.alignment = { horizontal: "center", vertical: "middle" } }
+    }
+  }
+  return ws;
+}
+
+/* ---------- RESUMEN y PT: como el correo ---------- */
+type Seccion = { tipo: TipoNov; filas: Transito[] };
+type Entrega = { entrega: string; factura: string | null; placa: string | null; fecha_sm: string | null; cd: string | null; dias: number | null; obs: string; estado: string; items: number };
+function porEntrega(fs: Transito[]): Entrega[] {
+  const m = new Map<string, Transito[]>();
+  for (const f of fs) { if (!m.has(f.entrega)) m.set(f.entrega, []); m.get(f.entrega)!.push(f) }
+  return [...m.values()].map((g) => {
+    const p = g[0];
+    const cuenta = new Map<string, number>();
+    for (const f of g) { const t = obsDe(f); cuenta.set(t, (cuenta.get(t) ?? 0) + 1) }
+    const obs = [...cuenta.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+    return {
+      entrega: p.entrega, factura: p.factura, placa: p.placa, fecha_sm: p.fecha_sm, cd: p.cd, dias: p.dias_transito, items: g.length,
+      obs: obs + (cuenta.size > 1 ? ` (+${cuenta.size - 1} más)` : ""),
+      estado: g.some((f) => f.estado === "ATRASADO") ? "ATRASADO" : g.some((f) => f.estado === "SIN ETA") ? "SIN ETA" : "A TIEMPO",
+    };
+  }).sort((a, b) => ordenTransito({ ...a, pos: "0" }, { ...b, pos: "0" }));
+}
+
+class Pizarra {
+  r = 1;
+  constructor(public ws: ExcelJS.Worksheet) {}
+  titulo(t: string, sub: string) {
+    this.r++;
+    const a = this.ws.getCell(this.r, 1);
+    a.value = t; a.fill = relleno(AMB); a.font = { name: FUENTE, size: 12, bold: true, color: { argb: NEG } }; a.alignment = { vertical: "middle" };
+    const b = this.ws.getCell(this.r, 2);
+    b.value = sub; b.font = { name: FUENTE, size: 10, bold: true, color: { argb: "FF333333" } }; b.alignment = { vertical: "middle" };
+    this.ws.getRow(this.r).height = 22;
+    this.r++;
+  }
+  texto(t: string, negrita = false) {
+    if (!t.trim()) return;
+    const c = this.ws.getCell(this.r, 1);
+    c.value = t.trim(); c.font = { name: FUENTE, size: 11, bold: negrita, color: { argb: NEG } };
+    this.r++;
+  }
+  cabecera(cols: string[]) {
+    const fila = this.ws.getRow(this.r);
+    cols.forEach((t, i) => { const c = fila.getCell(i + 1); c.value = t; c.fill = relleno(AMB); c.font = { name: FUENTE, size: 10, bold: true, color: { argb: NEG } }; c.border = borde(NEG); c.alignment = { horizontal: "center", vertical: "middle" } });
+    fila.height = 20; this.r++;
+  }
+  fila(vals: { v: unknown; al?: "left" | "center" | "right"; b?: boolean; f?: string; estado?: string; fondo?: string }[]) {
+    const fila = this.ws.getRow(this.r);
+    vals.forEach((x, i) => {
+      const c = fila.getCell(i + 1);
+      c.value = x.v as ExcelJS.CellValue;
+      c.font = { name: FUENTE, size: 10, bold: !!x.b, color: { argb: NEG } };
+      c.border = borde(LINEA); c.alignment = { horizontal: x.al ?? "center", vertical: "middle" };
+      if (x.f) c.numFmt = x.f;
+      if (x.fondo) c.fill = relleno(x.fondo);
+      const e = x.estado ? ESTADO[x.estado] : null;
+      if (e) { c.fill = relleno(e[0]); c.font = { name: FUENTE, size: 10, bold: true, color: { argb: e[1] } } }
+    });
+    this.r++;
+  }
+  /** Fila de subtotal o total: la etiqueta ocupa `span` columnas y el valor va en la siguiente. */
+  suma(etq: string, valor: number, span: number, total: number, fmt: string, fondo: string) {
+    this.ws.mergeCells(this.r, 1, this.r, span);
+    const a = this.ws.getCell(this.r, 1);
+    a.value = etq; a.font = { name: FUENTE, size: 10, bold: true, color: { argb: NEG } }; a.fill = relleno(fondo); a.border = borde(fondo === AMB ? NEG : LINEA);
+    const v = this.ws.getCell(this.r, span + 1);
+    v.value = valor; v.numFmt = fmt; v.font = { name: FUENTE, size: 10, bold: true, color: { argb: NEG } }; v.fill = relleno(fondo); v.border = borde(fondo === AMB ? NEG : LINEA); v.alignment = { horizontal: "right" };
+    for (let i = span + 2; i <= total; i++) { const c = this.ws.getCell(this.r, i); c.fill = relleno(fondo); c.border = borde(fondo === AMB ? NEG : LINEA) }
+    this.r++;
+  }
+  aire() { this.r++ }
+}
+
+function tablaPT(p: Pizarra, ts: Transito[], texto: string) {
+  const g = new Map<string, { arribo: string | null; cd: string | null; material: string; descripcion: string | null; placa: string | null; estibas: number }>();
+  for (const f of ts) {
+    if ((f.grupo ?? "").toUpperCase() !== "PT") continue;
+    const k = `${f.arribo}|${f.cd}|${f.material}|${f.placa}`;
+    const x = g.get(k) ?? { arribo: f.arribo, cd: f.cd, material: f.material, descripcion: f.descripcion, placa: f.placa, estibas: 0 };
+    x.estibas += f.estibas ?? 0; g.set(k, x);
+  }
+  const pt = [...g.values()].sort((a, b) => (a.arribo ?? "9").localeCompare(b.arribo ?? "9") || (a.cd ?? "").localeCompare(b.cd ?? "") || a.material.localeCompare(b.material, "es", { numeric: true }));
+  const total = pt.reduce((a, x) => a + x.estibas, 0);
+  p.titulo("PRODUCTO EN TRÁNSITO", `${total.toFixed(2).replace(".", ",")} estibas`);
+  p.texto(texto);
+  p.cabecera(["LLEGADA ESTIMADA", "CD", "MATERIAL", "DESCRIPCIÓN", "PLACA", "ESTIBAS"]);
+  for (let i = 0; i < pt.length;) {
+    const dia = pt[i].arribo; let sub = 0, primera = true;
+    for (; i < pt.length && pt[i].arribo === dia; i++) {
+      const x = pt[i]; sub += x.estibas;
+      p.fila([{ v: primera ? fecha(x.arribo) : null, b: true, f: "dd/mm/yyyy" }, { v: x.cd, al: "left" }, { v: Number(x.material) || x.material, al: "right" }, { v: x.descripcion, al: "left", b: true }, { v: x.placa }, { v: x.estibas, al: "right", b: true, f: "#,##0.00" }]);
+      primera = false;
+    }
+    p.suma(`SUBTOTAL ${dia ? dmy(dia) : "SIN FECHA"}`, sub, 5, 6, "#,##0.00", SUB);
+  }
+  p.suma("TOTAL GENERAL", total, 5, 6, "#,##0.00", AMB);
+  return pt.length;
+}
+
+function seccion(p: Pizarra, s: Seccion) {
+  const ents = porEntrega(s.filas);
+  const atr = ents.filter((e) => e.estado === "ATRASADO").length;
+  if (s.tipo.detalle === "item") {
+    p.titulo(s.tipo.nombre.toUpperCase(), `${s.filas.length} ítems · ${ents.length} entregas`);
+    p.texto(s.tipo.texto ?? "");
+    p.cabecera(["MATERIAL", "DESCRIPCIÓN", "NoENTREGA", "POS", "FACTURA", "ALM", "ORIGEN", "CANTIDAD", "NoPEDIDO", "NOVEDAD", "ESTADO"]);
+    let total = 0;
+    for (let i = 0; i < s.filas.length;) {
+      const ent = s.filas[i].entrega; let sub = 0;
+      for (; i < s.filas.length && s.filas[i].entrega === ent; i++) {
+        const f = s.filas[i]; sub += f.cantidad;
+        p.fila([{ v: Number(f.material) || f.material, b: true }, { v: f.descripcion, al: "left" }, { v: Number(f.entrega) || f.entrega, b: true }, { v: posNum(f.pos) }, { v: Number(f.factura) || f.factura },
+          { v: f.alm_origen }, { v: f.origen }, { v: f.cantidad, al: "right", b: true, f: "#,##0" }, { v: Number(f.pedido) || f.pedido }, { v: obsDe(f), al: "left", b: true }, { v: f.estado, estado: f.estado }]);
+      }
+      p.suma(`SUBTOTAL ENTREGA ${ent}`, sub, 7, 11, "#,##0", SUB); total += sub;
+    }
+    p.suma("TOTAL GENERAL", total, 7, 11, "#,##0", AMB);
+    return;
+  }
+  p.titulo(s.tipo.nombre.toUpperCase(), `${ents.length} ${ents.length === 1 ? "entrega" : "entregas"}${atr ? ` · ${atr} ${atr === 1 ? "atrasada" : "atrasadas"}` : ""}`);
+  p.texto(s.tipo.texto ?? "");
+  p.cabecera(["S.M.", "FACTURA", "NoENTREGA", "PLACA", "CD", "DÍAS", "NOVEDAD", "ESTADO"]);
+  for (const e of ents) p.fila([{ v: fecha(e.fecha_sm), b: true, f: "dd/mm/yyyy" }, { v: Number(e.factura) || e.factura }, { v: Number(e.entrega) || e.entrega, b: true }, { v: e.placa || "(en blanco)" },
+    { v: e.cd, b: true }, { v: e.dias, b: true }, { v: e.obs, al: "left", b: true }, { v: e.estado, estado: e.estado }]);
+}
+
+export async function armarLibroTransitos(d: DatosLibro): Promise<ArrayBuffer> {
+  const libro = new ExcelJS.Workbook();
+  libro.creator = "CONTROL · CD38"; libro.created = new Date();
+  const ts = [...d.transitos].sort(ordenTransito);
+  const tipos = [...d.tipos].sort((a, b) => a.orden - b.orden);
+  const secciones = tipos.map((t) => ({ tipo: t, filas: ts.filter((f) => f.tipo_id === t.id) })).filter((s) => s.filas.length);
+
+  /* 1. RESUMEN — el correo */
+  {
+    const ws = libro.addWorksheet("RESUMEN", { properties: { tabColor: { argb: AMB } }, views: [{ showGridLines: false }] });
+    /* Un solo juego de anchos para tablas distintas (por entrega, por ítem y el PT): cada columna con el ancho de lo
+       más largo que le cae (la llegada y el título del PT en la A, descripciones en B y D, novedad en G y J). */
+    ws.columns = [26, 30, 14, 36, 16, 10, 44, 13, 13, 44, 12].map((w) => ({ width: w }));
+    ws.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } };
+    const p = new Pizarra(ws);
+    const t = ws.getCell(1, 1); t.value = `TRÁNSITOS ABIERTOS ${dmy(d.hoy)}`; t.font = { name: FUENTE, size: 16, bold: true, color: { argb: NEG } };
+    p.r = 2;
+    p.texto(d.correo.saludo || "Buen día,");
+    secciones.forEach((s, i) => {
+      seccion(p, s); p.aire();
+      if (i === 0) { tablaPT(p, ts, d.correo.texto_pt); p.aire() }
+    });
+    if (!secciones.length) { tablaPT(p, ts, d.correo.texto_pt); p.aire() }
+    const sinNov = porEntrega(ts.filter((f) => !f.tipo_id && f.estado === "ATRASADO"));
+    if (sinNov.length) {
+      p.titulo("ATRASADAS SIN NOVEDAD", `${sinNov.length} entregas · no salen en el correo`);
+      p.cabecera(["S.M.", "FACTURA", "NoENTREGA", "PLACA", "CD", "DÍAS", "ÍTEMS", "ESTADO"]);
+      for (const e of sinNov) p.fila([{ v: fecha(e.fecha_sm), f: "dd/mm/yyyy" }, { v: Number(e.factura) || e.factura }, { v: Number(e.entrega) || e.entrega, b: true }, { v: e.placa || "(en blanco)" }, { v: e.cd }, { v: e.dias }, { v: e.items }, { v: e.estado, estado: e.estado }]);
+    }
+  }
+
+  /* 2. PT — producto en tránsito (la tabla dinámica de siempre, ya con subtotales) */
+  {
+    const ws = libro.addWorksheet("PT", { properties: { tabColor: { argb: AMB } }, views: [{ showGridLines: false }] });
+    ws.columns = [26, 22, 12, 40, 12, 12].map((w) => ({ width: w }));
+    ws.pageSetup = { orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+    const p = new Pizarra(ws); p.r = 0;
+    tablaPT(p, ts, "");
+  }
+
+  /* 3. TRANSITOS — el cruce completo, por ítem */
+  hojaTabla(libro, "TRANSITOS", [
+    { t: "PLACA", w: 12 }, { t: "S.M.", w: 11, f: "dd/mm/yyyy" }, { t: "NoENTREGA", w: 13, al: "center" }, { t: "POS", w: 6, al: "center" }, { t: "FACTURA", w: 13, al: "center" },
+    { t: "MATERIAL", w: 11, al: "center" }, { t: "DESCRIPCIÓN", w: 36 }, { t: "CANTIDAD", w: 11, f: "#,##0" }, { t: "UMB", w: 6, al: "center" }, { t: "ESTIBAS", w: 9, f: "#,##0.00" },
+    { t: "ALM ORIGEN", w: 10, al: "center" }, { t: "CD", w: 18 }, { t: "ORIGEN", w: 9, al: "center" }, { t: "ALM DESTINO", w: 11, al: "center" }, { t: "DESTINO", w: 9, al: "center" },
+    { t: "LOTE", w: 11 }, { t: "NoPEDIDO", w: 12, al: "center" }, { t: "ETA", w: 6, f: "0" }, { t: "ARRIBO ESTIMADO", w: 12, f: "dd/mm/yyyy" }, { t: "DÍAS EN TRÁNSITO", w: 10, f: "0" },
+    { t: "FECHA ENTRADA", w: 12, f: "dd/mm/yyyy" }, { t: "HORA", w: 8, al: "center" }, { t: "FECHA SALIDA", w: 12, f: "dd/mm/yyyy" }, { t: "ESTADO", w: 12, al: "center" },
+    { t: "TIPO", w: 18 }, { t: "CAUSAL", w: 20 }, { t: "OBSERVACIÓN", w: 36 }, { t: "GRUPO", w: 8, al: "center" }, { t: "FAMILIA", w: 10 }, { t: "ACTUALIZÓ", w: 18 },
+  ], ts.map((f) => [
+    f.placa ?? "", fecha(f.fecha_sm), Number(f.entrega) || f.entrega, posNum(f.pos), Number(f.factura) || f.factura || "", Number(f.material) || f.material, f.descripcion ?? "",
+    f.cantidad, f.umb ?? "", f.estibas, f.alm_origen ?? "", f.cd ?? "", f.origen ?? "", f.alm_destino ?? "", f.centro_destino ?? "", f.lote ?? "", Number(f.pedido) || f.pedido || "",
+    f.eta_dias, fecha(f.arribo), f.dias_transito, fecha(f.f_entrada), f.h_entrada?.slice(0, 5) ?? "", fecha(f.f_salida), f.estado,
+    f.tipo ?? "", f.causal ?? "", f.observacion ?? "", f.grupo ?? "", f.familia ?? "", f.actualizado_por_nombre ?? "",
+  ]), { estadoCol: 23, tabla: "Transitos" });
+
+  /* 4. ZEXI — el stock del almacén de tránsito contra la ZLTIC */
+  hojaTabla(libro, "ZEXI", [
+    { t: "MATERIAL", w: 11, al: "center" }, { t: "DESCRIPCIÓN", w: 36 }, { t: "CE.", w: 7, al: "center" }, { t: "ALM.", w: 7, al: "center" }, { t: "LIBRE UTILIZ.", w: 12, f: "#,##0" },
+    { t: "CONTROL CAL.", w: 11, f: "#,##0" }, { t: "BLOQUEADO", w: 11, f: "#,##0" }, { t: "TOTAL ZEXI", w: 12, f: "#,##0" }, { t: "UMB", w: 6, al: "center" },
+    { t: "TRÁNSITOS (ZLTIC)", w: 14, f: "#,##0" }, { t: "A MANO ZEXI", w: 11, f: "#,##0" }, { t: "A MANO ZLTIC", w: 11, f: "#,##0" }, { t: "RENGLONES", w: 10, f: "0" },
+    { t: "DIFERENCIA", w: 12, f: "#,##0;[Red]-#,##0" }, { t: "ESTADO", w: 13, al: "center" }, { t: "GRUPO", w: 8, al: "center" }, { t: "FAMILIA", w: 10 },
+  ], [...d.cruce].sort((a, b) => Math.abs(b.diferencia) - Math.abs(a.diferencia) || a.material.localeCompare(b.material)).map((c) => [
+    Number(c.material) || c.material, c.descripcion ?? "", c.centro ?? "", c.almacen ?? "", c.libre, c.control_cal, c.bloqueado, c.zexi, c.umb ?? "",
+    c.transitos, c.manual_zexi || null, c.manual_zltic || null, c.renglones, c.diferencia, c.estado, c.grupo ?? "", c.familia ?? "",
+  ]), { estadoCol: 14, tabla: "Zexi" });
+
+  /* 5. DATOS ZLTIC — la transacción tal como se cargó */
+  hojaTabla(libro, "DATOS ZLTIC", [
+    { t: "MATERIAL", w: 11, al: "center" }, { t: "DESCRIPCION", w: 36 }, { t: "NoENTREGA", w: 13, al: "center" }, { t: "POS", w: 6, al: "center" }, { t: "FECHA S/M", w: 11, f: "dd/mm/yyyy" },
+    { t: "FACTURA", w: 13, al: "center" }, { t: "DESTINO", w: 9, al: "center" }, { t: "ALM", w: 7, al: "center" }, { t: "Origen", w: 9, al: "center" }, { t: "LOTE", w: 11 },
+    { t: "CANTIDAD", w: 11, f: "#,##0" }, { t: "UMB", w: 6, al: "center" }, { t: "NoPEDIDO", w: 12, al: "center" }, { t: "ALM.", w: 7, al: "center" }, { t: "Destino", w: 9, al: "center" }, { t: "PLACA", w: 12 },
+  ], ts.map((f) => [Number(f.material) || f.material, f.descripcion ?? "", Number(f.entrega) || f.entrega, posNum(f.pos), fecha(f.fecha_sm), Number(f.factura) || f.factura || "",
+    f.destino ?? "", f.alm_origen ?? "", f.origen ?? "", f.lote ?? "", f.cantidad, f.umb ?? "", Number(f.pedido) || f.pedido || "", f.alm_destino ?? "", f.centro_destino ?? "", f.placa ?? ""]),
+  { tabla: "DatosZltic", pestaña: "FF8A8E8A" });
+
+  /* 6. ENTRADA ZCR1 — portería (lo acumulado) */
+  hojaTabla(libro, "ENTRADA ZCR1", [
+    { t: "PLACA", w: 11 }, { t: "F. ENTRADA", w: 11, f: "dd/mm/yyyy" }, { t: "DOC.EXTER", w: 11 }, { t: "DOCUMENTO", w: 13, al: "center" }, { t: "CAJ ENT", w: 9, f: "#,##0" },
+    { t: "F. SALIDA", w: 11, f: "dd/mm/yyyy" }, { t: "DOCUMENTO2", w: 13, al: "center" }, { t: "CAJ SAL", w: 9, f: "#,##0" }, { t: "TV", w: 5, al: "center" }, { t: "NO ENTRADA", w: 12, al: "center" },
+    { t: "NO SALIDA", w: 12, al: "center" }, { t: "H. LLEGADA", w: 9, al: "center" }, { t: "H. ENTRADA", w: 9, al: "center" }, { t: "H. SALIDA", w: 9, al: "center" },
+    { t: "SUPERVISOR", w: 14 }, { t: "SUPERVISOR2", w: 14 }, { t: "TDE", w: 5, al: "center" },
+  ], [...d.zcr1].sort((a, b) => (b.f_entrada ?? "").localeCompare(a.f_entrada ?? "")).map((z) => [
+    z.placa ?? "", fecha(z.f_entrada), z.doc_exter ?? "", Number(z.documento) || z.documento || "", z.caj_ent, fecha(z.f_salida), Number(z.documento2) || z.documento2 || "", z.caj_sal, z.tv ?? "",
+    Number(z.no_entrada) || z.no_entrada || "", Number(z.no_salida) || z.no_salida || "", z.h_llegada?.slice(0, 8) ?? "", z.h_entrada?.slice(0, 8) ?? "", z.h_salida?.slice(0, 8) ?? "",
+    z.supervisor ?? "", z.supervisor2 ?? "", z.tde ?? "",
+  ]), { tabla: "EntradaZcr1", pestaña: "FF8A8E8A" });
+
+  /* 7. Lo agregado a mano en el cruce ZEXI */
+  if (d.manual.length) {
+    hojaTabla(libro, "AGREGADO A MANO", [
+      { t: "MATERIAL", w: 11, al: "center" }, { t: "DESCRIPCIÓN", w: 36 }, { t: "SUMA A", w: 16 }, { t: "CANTIDAD", w: 12, f: "#,##0;[Red]-#,##0" }, { t: "OBSERVACIÓN", w: 36 }, { t: "QUIÉN", w: 18 }, { t: "CUÁNDO", w: 16, f: "dd/mm/yyyy hh:mm" },
+    ], d.manual.map((m) => [Number(m.material) || m.material, m.descripcion ?? "", m.lado === "zexi" ? "Stock (ZEXI)" : "Tránsito (ZLTIC)", m.cantidad, m.observacion ?? "", m.creado_por_nombre ?? "", new Date(m.creado_en)]),
+    { tabla: "AgregadoMano", pestaña: "FF8A8E8A" });
+  }
+
+  /* 8. Los maestros */
+  hojaTabla(libro, "ETA", [{ t: "CENTRO", w: 10, al: "center" }, { t: "CENTRO DE DISTRIBUCIÓN", w: 26 }, { t: "ETA (DÍAS)", w: 10, f: "0" }],
+    d.centros.map((c) => [c.centro, c.cd, c.eta_dias]), { tabla: "Eta", pestaña: "FF8A8E8A" });
+  hojaTabla(libro, "MAESTRO", [{ t: "MATERIAL", w: 11, al: "center" }, { t: "DESCRIPCIÓN", w: 38 }, { t: "UNID. POR ESTIBA", w: 14, f: "#,##0" }, { t: "FAMILIA", w: 12 }, { t: "GRUPO", w: 8, al: "center" }],
+    d.materiales.map((m) => [Number(m.material) || m.material, m.descripcion ?? "", m.unidades_estiba, m.familia ?? "", m.grupo ?? ""]), { tabla: "Maestro", pestaña: "FF8A8E8A" });
+
+  return libro.xlsx.writeBuffer() as Promise<ArrayBuffer>;
+}
