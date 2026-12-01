@@ -208,3 +208,40 @@
 }
 
 .fe.tr .tr-ayuda a, .fe.tr .cabeza .sub a { color: var(--fe-tinta); font-weight: 700 }
+
+/* ---------- La hoja como Excel ----------
+   La celda activa lleva el marco del color del tema; el rango, un fondo suave; el cuadrito de la esquina rellena.
+   Las columnas que se editan llevan ✎ en el título. Nada de esto se ve en el celular salvo al tocar. */
+.fe.tr .tr-hoja { outline: none; user-select: none; -webkit-user-select: none }
+.fe.tr .tr-hoja:focus-visible { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--fe-acento) 35%, transparent) }
+.fe.tr .tr-hoja thead th { cursor: s-resize; user-select: none }
+.fe.tr .tr-hoja thead th.c { cursor: default }
+.fe.tr .tr-hoja thead th.ed { color: var(--fe-tinta) }
+.fe.tr .tr-hoja thead th.ed i { font-style: normal; margin-left: 5px; opacity: .55 }
+.fe.tr .tr-hoja thead th.en { background: color-mix(in srgb, var(--fe-tinta) 14%, var(--fe-fondo)) }
+.fe.tr .tr-hoja td { position: relative; cursor: cell; scroll-margin-top: 44px; scroll-margin-left: 40px }
+.fe.tr .tr-hoja td.c { cursor: default }
+.fe.tr .tr-hoja td.ed { background: color-mix(in srgb, var(--fe-fondo) 35%, #fff); min-width: 130px }
+.fe.tr .tr-hoja td.obs { min-width: 240px; max-width: 340px; white-space: normal; overflow-wrap: anywhere }
+.fe.tr .tr-hoja td .t { font-weight: 700 }
+.fe.tr .tr-hoja td .sin { color: var(--fe-gris); opacity: .7 }
+.fe.tr .tr-hoja tbody tr td.en { background: color-mix(in srgb, var(--fe-tinta) 8%, #fff) }
+.fe.tr .tr-hoja tbody tr td.activa { box-shadow: inset 0 0 0 2px var(--fe-tinta); z-index: 1 }
+.fe.tr .tr-hoja tbody tr td.malo { background: #FDECEE; color: var(--fe-mal); box-shadow: inset 0 0 0 1.5px #E8A3AE }
+.fe.tr .tr-hoja tbody tr td.malo.activa { box-shadow: inset 0 0 0 2px var(--fe-mal) }
+.fe.tr .tr-hoja tbody tr td.rell { box-shadow: inset 0 0 0 1px var(--fe-acento); outline: 1px dashed var(--fe-acento); outline-offset: -4px }
+.fe.tr .tr-hoja tbody tr td.editando { padding: 0; box-shadow: inset 0 0 0 2px var(--fe-acento); background: #fff }
+.fe.tr .tr-asa {
+  position: absolute; right: -4px; bottom: -4px; z-index: 3; width: 9px; height: 9px;
+  background: var(--fe-acento); border: 1.5px solid #fff; cursor: crosshair;
+}
+.fe.tr .tr-celda-ed {
+  display: block; width: 100%; min-height: 100%; height: 44px; padding: 0 10px; border: 0; outline: none;
+  font: 600 12.5px var(--fe-texto); color: var(--fe-tinta); background: #fff; user-select: text;
+}
+.fe.tr .tr-guardado { font-weight: 600 }
+.fe.tr .tr-guardado.listo { color: var(--fe-bien) }
+.fe.tr .tr-guardado.listo::before { content: "✓ " }
+.fe.tr .tr-guardado.espera, .fe.tr .tr-guardado.guardando { color: var(--fe-ojo) }
+.fe.tr .tr-guardado.error { color: var(--fe-mal) }
+.fe.tr .tr-rojo { color: var(--fe-mal) }
