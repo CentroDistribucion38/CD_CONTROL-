@@ -242,12 +242,16 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima, correo }: { filas: 
   }
   /** EL CORREO ENTERO: el saludo y, por cada sección, su título, su texto con @menciones y su tabla, en el orden del
    *  maestro (el producto en tránsito después de la primera), como el correo de siempre. */
-  function copiarTodo() {
+  function correoEntero(): { html: string; tablas: number } | null {
     const partes = conDatos.map((s) => htmlSeccion(s, true));
     if (pt.length) partes.splice(Math.min(1, partes.length), 0, htmlPT(pt, totalPT, true, correo.texto_pt));
-    if (!partes.length) return;
+    if (!partes.length) return null;
     const saludo = correo.saludo?.trim() ? `<p style="margin:0 0 6px;${FUENTE};font-size:11pt">${esc(correo.saludo.trim())}</p>` : "";
-    copiar(saludo + partes.join(DESPUES), "todo", `Correo copiado: ${partes.length} tablas, cada una con su texto`);
+    return { html: saludo + partes.join(DESPUES), tablas: partes.length };
+  }
+  function copiarTodo() {
+    const c = correoEntero();
+    if (c) copiar(c.html, "todo", `Correo copiado: ${c.tablas} tablas, cada una con su texto`);
   }
   const copiarSeccion = (s: Seccion) => copiar(htmlSeccion(s, true), s.tipo.id, `Tabla de ${s.tipo.nombre} copiada`);
   const copiarPT = () => copiar(htmlPT(pt, totalPT, true, correo.texto_pt), "pt", "Tabla de producto en tránsito copiada");
@@ -296,9 +300,18 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima, correo }: { filas: 
     } finally { setArmandoLibro(false) }
   }
 
+  /**
+   * ABRIR EL CORREO YA ARMADO. Un enlace mailto: solo lleva Para, CC y asunto en texto plano —ningún programa de correo
+   * acepta tablas por ahí—, así que el mismo clic deja copiado EL CORREO ENTERO (saludo, textos con @menciones y todas
+   * las tablas con su diseño) y abre Outlook: en el cuerpo solo falta Ctrl+V.
+   */
   function abrirOutlook() {
+    const c = correoEntero();
+    const copio = c ? copiarHtml(`<div style="font-family:Calibri,'Segoe UI',Arial,sans-serif;color:#111">${c.html}</div>` + DESPUES) : false;
     const q = [cc.length ? `cc=${cc.map(encodeURIComponent).join(";")}` : "", `subject=${encodeURIComponent(asunto)}`].filter(Boolean).join("&");
     window.location.href = `mailto:${para.map(encodeURIComponent).join(";")}?${q}`;
+    if (copio && c) { marcar("todo"); avisar.bien(`Correo abierto y las ${c.tablas} tablas copiadas: haz clic en el cuerpo del correo y pulsa Ctrl+V.`) }
+    else if (c) avisar.mal("Se abrió el correo pero no se pudieron copiar las tablas: usa el ícono de copiar todo y pega con Ctrl+V.");
   }
 
   const maxTipo = Math.max(1, ...secciones.map((s) => s.entregas.length));
@@ -328,7 +341,7 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima, correo }: { filas: 
           <button type="button" className="tr-ico" onClick={bajarExcel} disabled={armandoLibro} title="Descargar el Excel de tránsitos (resumen, PT, cruce, ZEXI, ZLTIC, ZCR1 y maestros)" aria-label="Descargar el Excel de tránsitos">
             {armandoLibro ? <span className="tr-ico-cargando" aria-hidden /> : <svg viewBox="0 0 24 24" aria-hidden><rect x="4" y="3" width="16" height="18" /><path d="M8 8l4 6M12 8l-4 6" /><path d="M14 9h3M14 13h3M8 17h9" /></svg>}
           </button>
-          <button type="button" className="tr-ico" onClick={abrirOutlook} title={`Abrir Outlook · Para: ${para.join("; ")}${cc.length ? ` · CC: ${cc.join("; ")}` : ""}`} aria-label="Abrir Outlook con los destinatarios">
+          <button type="button" className="tr-ico" onClick={abrirOutlook} title={`Abrir el correo con todo copiado (en el cuerpo, Ctrl+V) · Para: ${para.join("; ")}${cc.length ? ` · CC: ${cc.join("; ")}` : ""}`} aria-label="Abrir Outlook con los destinatarios y las tablas copiadas">
             <svg viewBox="0 0 24 24" aria-hidden><rect x="3" y="5" width="18" height="14" /><path d="M3 6l9 7 9-7" /></svg>
           </button>
         </div>
