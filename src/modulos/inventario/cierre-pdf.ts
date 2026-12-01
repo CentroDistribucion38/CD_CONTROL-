@@ -22,6 +22,9 @@ export type OpcionesCierrePdf = {
   ojoPortada: string; ojo: string;
   /** data URL de /marca/logo-bavaria.png (540×160) y de /marca/logo-b.png. */
   logo?: string; sello?: string;
+  /** Si viene, aquí queda la página donde empezó cada ficha (por su `id`): el informe de evidencias pinta dos
+   *  veces para poner esas páginas en su índice. */
+  paginas?: Record<string, number>;
 };
 
 const px = (v: number) => v * 0.2646;          // px del diseño → mm
@@ -35,6 +38,8 @@ const TEXTO: RGB = [35, 39, 45];                 // #23272d
 const LINEA: RGB = [225, 227, 230];              // #e1e3e6
 const LINEA_PIE: RGB = [207, 210, 214];          // #cfd2d6
 const SEP: RGB = [154, 158, 164];                // #9a9ea4
+const ROJO: RGB = [179, 38, 30];                 // #b3261e — lo malo, y nada más
+const FONDO_FOTO: RGB = [238, 240, 242];         // #eef0f2
 
 export function dibujarCierre(JsPDFCtor: typeof JsPDF, bloques: Bloque[], o: OpcionesCierrePdf): JsPDF {
   const doc = new JsPDFCtor({ orientation: "portrait", unit: "mm", format: "letter" });
@@ -116,7 +121,7 @@ export function dibujarCierre(JsPDFCtor: typeof JsPDF, bloques: Bloque[], o: Opc
     if (b.sub) { fuente("normal", 9); color(GRIS); const t = partir(b.sub, CW); doc.text(t, M, y + px(9)); y += t.length * lh(9, 1.45) + px(4) }
   };
 
-  const parrafo = (txt: string, tenue?: boolean) => {
+  const parrafo = (txt: string, tenue?: boolean, rojo?: boolean) => {
     const tam = tenue ? 8.5 : 10.5, k = tenue ? 1.5 : 1.6;
     fuente("normal", tam);
     const t = partir(txt, CW);
@@ -126,7 +131,7 @@ export function dibujarCierre(JsPDFCtor: typeof JsPDF, bloques: Bloque[], o: Opc
       cabe(lh(tam, k) + 1);
       const caben = Math.max(1, Math.floor((TOPE - y) / lh(tam, k)));
       const trozo = t.slice(i, i + caben);
-      fuente("normal", tam); color(tenue ? GRIS : TEXTO);
+      fuente(rojo ? "bold" : "normal", tam); color(rojo ? ROJO : tenue ? GRIS : TEXTO);
       trozo.forEach((l, j) => doc.text(l, M, y + px(tam) + j * lh(tam, k)));
       y += trozo.length * lh(tam, k);
       i += trozo.length;
@@ -239,18 +244,74 @@ export function dibujarCierre(JsPDFCtor: typeof JsPDF, bloques: Bloque[], o: Opc
     y += px(8);
   };
 
+  /* LA FICHA DE UNA UBICACIÓN: raya de tinta, el nombre grande, la tendencia en un rótulo de borde (rojo si es
+     mala) y la línea de lo encontrado; debajo sus fotos, cuatro por fila, recortadas a 4:3 y con su número. */
+  const ficha = (b: Extract<Bloque, { t: "ficha" }>) => {
+    const G = px(8), COLS = 4, an = (CW - (COLS - 1) * G) / COLS, al = an * 0.75;
+    fuente("bold", 20); const wC = doc.getTextWidth(b.clave);
+    fuente("bold", 8); doc.setCharSpace(px(8 * 0.14)); const wE = doc.getTextWidth(b.etiqueta) + px(12); doc.setCharSpace(0);
+    fuente("normal", 9.5);
+    const libre = CW - wC - wE - px(24);
+    const lineas = doc.getTextWidth(b.linea) <= libre ? [] : partir(b.linea, CW);
+    const altoCab = px(10) + px(24) + (lineas.length ? lineas.length * lh(9.5, 1.4) + px(4) : 0) + px(8);
+    const filasF = Math.ceil(b.fotos.length / COLS);
+    /* El nombre nunca queda solo al pie: se va con su primera fila de fotos (o con el arranque de su tabla). */
+    cabe((b.primera ? px(6) : px(22)) + altoCab + (filasF ? al + G : 0) + px(70));
+    y += b.primera ? px(6) : px(22);
+    if (o.paginas) o.paginas[b.id] = doc.getNumberOfPages();
+    raya(M, y, W - M, 2, TINTA);
+    y += px(10);
+    const base = y + px(19);
+    fuente("bold", 20); color(TINTA); doc.text(b.clave, M, base);
+    const xE = M + wC + px(12);
+    doc.setDrawColor(...(b.alerta ? ROJO : TINTA)); doc.setLineWidth(px(1));
+    doc.rect(xE, base - px(13), wE, px(17));
+    fuente("bold", 8); color(b.alerta ? ROJO : TINTA); doc.setCharSpace(px(8 * 0.14));
+    doc.text(b.etiqueta, xE + px(6), base - px(1.5)); doc.setCharSpace(0);
+    fuente("normal", 9.5); color(SUB);
+    if (!lineas.length) doc.text(b.linea, xE + wE + px(12), base - px(1.5));
+    y += px(24);
+    if (lineas.length) { doc.text(lineas, M, y + px(9.5)); y += lineas.length * lh(9.5, 1.4) + px(4) }
+    y += px(8);
+    for (let r = 0; r < filasF; r++) {
+      cabe(al + G);
+      b.fotos.slice(r * COLS, r * COLS + COLS).forEach((f, i) => {
+        const x = M + i * (an + G);
+        doc.setFillColor(...FONDO_FOTO); doc.rect(x, y, an, al, "F");
+        /* «cover»: la foto llena la caja sin deformarse; lo que sobra se recorta. */
+        const k = Math.max(an / f.foto.w, al / f.foto.h), w = f.foto.w * k, h = f.foto.h * k;
+        try {
+          doc.saveGraphicsState();
+          doc.rect(x, y, an, al, null); doc.clip(); doc.discardPath();
+          doc.addImage(f.foto.jpg, "JPEG", x + (an - w) / 2, y + (al - h) / 2, w, h, undefined, "FAST");
+          doc.restoreGraphicsState();
+        } catch {
+          try { doc.restoreGraphicsState() } catch { /* sigue */ }
+          const k2 = Math.min(an / f.foto.w, al / f.foto.h);
+          try { doc.addImage(f.foto.jpg, "JPEG", x + (an - f.foto.w * k2) / 2, y + (al - f.foto.h * k2) / 2, f.foto.w * k2, f.foto.h * k2, undefined, "FAST") } catch { /* sin foto */ }
+        }
+        const t = String(f.n);
+        fuente("bold", 8.5); const wn = doc.getTextWidth(t) + px(10);
+        doc.setFillColor(...TINTA); doc.rect(x, y, wn, px(15), "F");
+        doc.setTextColor(255, 255, 255); doc.text(t, x + px(5), y + px(11));
+      });
+      y += al + G;
+    }
+  };
+
   /* ----------------- recorrido ----------------- */
   for (const [i, b] of bloques.entries()) {
     switch (b.t) {
       case "portada": portada(b); break;
       case "modulo": modulo(b, bloques[i + 1]); break;
       case "sub": encabezadoSeccion(b.texto, b.extra); break;
-      case "p": parrafo(b.texto, b.gris); break;
+      case "p": parrafo(b.texto, b.gris, b.rojo); break;
+      case "ficha": ficha(b); break;
       case "lista": lista(b.items); break;
       case "pares": pares(b); break;
       case "tabla": tabla(b); break;
       case "img": imagen(b); break;
-      /* El informe de cierre no lleva tarjetas ni fotos. */
+      /* Este diseño no lleva tarjetas ni la rejilla de fotos vieja. */
       default: break;
     }
   }

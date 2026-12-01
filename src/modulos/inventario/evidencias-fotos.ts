@@ -2,17 +2,16 @@
  * LAS FOTOS DE LAS EVIDENCIAS PARA EL INFORME — se bajan del bucket «inventario» y se achican.
  *
  * Una foto del celular pesa ~0,5 MB; sesenta en un PDF serían un archivo de 30 MB que nadie manda
- * por correo. Aquí cada una se baja a ~360 px de ancho (JPEG): se ve qué es y de dónde, y el
- * archivo queda en pocos MB. Si una no baja (sin señal, borrada) se omite y el informe sale igual.
+ * por correo. Aquí cada una se achica (JPEG; 360 px de miniatura o 720 px para el expediente): se ve qué es
+ * y de dónde, y el archivo queda en pocos MB. Si una no baja (sin señal, borrada) se omite y el informe sale igual.
  * Solo corre en el navegador.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Novedad } from "./evidencias";
 import type { Foto } from "./evidencias-informe";
 
-const ANCHO = 360;
 
-async function achicar(blob: Blob): Promise<Foto | null> {
+async function achicar(blob: Blob, ANCHO: number, calidad: number): Promise<Foto | null> {
   try {
     let w = 0, h = 0, dibujar: (g: CanvasRenderingContext2D, cw: number, ch: number) => void;
     if (typeof createImageBitmap === "function") {
@@ -28,13 +27,15 @@ async function achicar(blob: Blob): Promise<Foto | null> {
     const cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
     const c = document.createElement("canvas"); c.width = cw; c.height = ch;
     const g = c.getContext("2d")!; g.fillStyle = "#fff"; g.fillRect(0, 0, cw, ch); dibujar(g, cw, ch);
-    return { jpg: c.toDataURL("image/jpeg", 0.72), w: cw, h: ch };
+    return { jpg: c.toDataURL("image/jpeg", calidad), w: cw, h: ch };
   } catch { return null }
 }
 
 /** Baja hasta `max` fotos distintas (las de los días más recientes primero). Devuelve ruta → miniatura. */
 export async function cargarFotos(
   supabase: SupabaseClient, novs: Novedad[], max: number, progreso?: (hechas: number, total: number) => void,
+  /** El lado mayor de cada foto. 360 = miniatura; el expediente por ubicación las quiere a 720 para que se vea el daño. */
+  ancho = 360, calidad = 0.72,
 ): Promise<Map<string, Foto>> {
   const rutas: string[] = [];
   for (const n of [...novs].sort((a, b) => b.dia.localeCompare(a.dia))) {
@@ -49,7 +50,7 @@ export async function cargarFotos(
       const ruta = rutas[i++];
       try {
         const { data, error } = await supabase.storage.from("inventario").download(ruta);
-        if (!error && data) { const f = await achicar(data); if (f) out.set(ruta, f) }
+        if (!error && data) { const f = await achicar(data, ancho, calidad); if (f) out.set(ruta, f) }
       } catch { /* esa foto se omite */ }
       progreso?.(++hechas, rutas.length);
     }

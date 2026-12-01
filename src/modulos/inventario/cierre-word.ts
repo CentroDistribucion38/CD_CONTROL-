@@ -36,16 +36,16 @@ export async function aclararImagen(dataUrl: string, opacidad = 0.07): Promise<s
 const TW_ANCHO = 12240, TW_ALTO = 15840, MARGEN = 720;
 const CW = TW_ANCHO - 2 * MARGEN;
 const EMU_TW = 635;
-const TINTA = "15181C", ROTULO = "3B4047", GRIS = "6B7078", SUB = "4A4F57", TEXTO = "23272D", LINEA = "E1E3E6", SEP = "9A9EA4";
+const TINTA = "15181C", ROTULO = "3B4047", GRIS = "6B7078", SUB = "4A4F57", TEXTO = "23272D", LINEA = "E1E3E6", SEP = "9A9EA4", ROJO = "B3261E";
 const X = (s: string) => s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const hex = (h: string) => h.replace("#", "").toUpperCase();
 
 type Run = { t: string; b?: boolean; sz?: number; color?: string; esp?: number };
 const run = (r: Run) =>
   `<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>${r.b ? "<w:b/>" : ""}${r.color ? `<w:color w:val="${r.color}"/>` : ""}${r.esp ? `<w:spacing w:val="${r.esp}"/>` : ""}<w:sz w:val="${r.sz ?? 20}"/><w:szCs w:val="${r.sz ?? 20}"/></w:rPr><w:t xml:space="preserve">${X(r.t)}</w:t></w:r>`;
-type PPr = { al?: "left" | "center" | "right"; antes?: number; despues?: number; keep?: boolean; salto?: boolean; abajo?: { sz: number; color: string }; tab?: number; linea?: number };
+type PPr = { al?: "left" | "center" | "right"; antes?: number; despues?: number; keep?: boolean; salto?: boolean; abajo?: { sz: number; color: string }; arriba?: { sz: number; color: string }; tab?: number; linea?: number };
 const ppr = (p: PPr) =>
-  `<w:pPr>${p.keep ? "<w:keepNext/>" : ""}${p.salto ? "<w:pageBreakBefore/>" : ""}${p.abajo ? `<w:pBdr><w:bottom w:val="single" w:sz="${p.abajo.sz}" w:space="3" w:color="${p.abajo.color}"/></w:pBdr>` : ""}${p.tab ? `<w:tabs><w:tab w:val="right" w:pos="${p.tab}"/></w:tabs>` : ""}<w:spacing w:before="${p.antes ?? 0}" w:after="${p.despues ?? 0}"${p.linea ? ` w:line="${p.linea}" w:lineRule="auto"` : ""}/>${p.al ? `<w:jc w:val="${p.al}"/>` : ""}</w:pPr>`;
+  `<w:pPr>${p.keep ? "<w:keepNext/>" : ""}${p.salto ? "<w:pageBreakBefore/>" : ""}${p.abajo || p.arriba ? `<w:pBdr>${p.arriba ? `<w:top w:val="single" w:sz="${p.arriba.sz}" w:space="8" w:color="${p.arriba.color}"/>` : ""}${p.abajo ? `<w:bottom w:val="single" w:sz="${p.abajo.sz}" w:space="3" w:color="${p.abajo.color}"/>` : ""}</w:pBdr>` : ""}${p.tab ? `<w:tabs><w:tab w:val="right" w:pos="${p.tab}"/></w:tabs>` : ""}<w:spacing w:before="${p.antes ?? 0}" w:after="${p.despues ?? 0}"${p.linea ? ` w:line="${p.linea}" w:lineRule="auto"` : ""}/>${p.al ? `<w:jc w:val="${p.al}"/>` : ""}</w:pPr>`;
 const para = (runs: Run[], p: PPr = {}) => `<w:p>${ppr(p)}${runs.map(run).join("")}</w:p>`;
 const tab = `<w:r><w:tab/></w:r>`;
 
@@ -76,8 +76,9 @@ export function armarWordCierre(bloques: Bloque[], o: OpcionesCierreWord): Uint8
     relsCab.push(`<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${nombre}"/>`);
     return { id, nombre };
   };
-  const grafico = (id: string, nombre: string, cx: number, cy: number) =>
-    `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="${nombre}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>`;
+  /* `recorte` (en milésimas de %, como lo pide Word): para llenar la caja de la foto sin deformarla. */
+  const grafico = (id: string, nombre: string, cx: number, cy: number, recorte?: { l: number; t: number }) =>
+    `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="${nombre}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${id}"/>${recorte ? `<a:srcRect l="${recorte.l}" t="${recorte.t}" r="${recorte.l}" b="${recorte.t}"/>` : ""}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>`;
 
   let logoXml = "", aguaXml = "";
   if (o.logo) {
@@ -127,7 +128,33 @@ export function armarWordCierre(bloques: Bloque[], o: OpcionesCierreWord): Uint8
         break;
       }
       case "sub": titulo(b.texto, b.extra, false); break;
-      case "p": body.push(para([{ t: b.texto, sz: b.gris ? 13 : 16, color: b.gris ? GRIS : TEXTO }], { antes: b.gris ? 100 : 200, despues: 40, linea: b.gris ? 300 : 320 })); break;
+      case "p": body.push(para([{ t: b.texto, sz: b.gris ? 13 : 16, color: b.rojo ? ROJO : b.gris ? GRIS : TEXTO, b: !!b.rojo }], { antes: b.gris ? 100 : 200, despues: 40, linea: b.gris ? 300 : 320 })); break;
+      case "ficha": {
+        /* LA FICHA DE UNA UBICACIÓN: el nombre grande con su rótulo y la línea de lo encontrado, raya de tinta
+           arriba; debajo sus fotos numeradas, cuatro por fila, recortadas a 4:3. */
+        body.push(para([{ t: b.clave, b: true, sz: 30, color: TINTA }, { t: "   " + b.etiqueta, b: true, sz: 13, color: b.alerta ? ROJO : TINTA, esp: 20 }, { t: "   " + b.linea, sz: 15, color: SUB }],
+          { antes: b.primera ? 80 : 360, despues: 120, keep: true, arriba: { sz: 12, color: TINTA } }));
+        const COLS = 4, G = 120, an = (CW - (COLS - 1) * G) / COLS, al = an * 0.75;
+        const filas: string[] = [];
+        for (let r = 0; r < b.fotos.length; r += COLS) {
+          const celdas = Array.from({ length: COLS }, (_, i) => {
+            const f = b.fotos[r + i];
+            const ancho = an + (i < COLS - 1 ? G : 0);
+            if (!f) return celda(para([]), ancho, { mar: 0 });
+            try {
+              const { id, nombre } = imgDoc(f.foto.jpg);
+              const cx = Math.round(an * EMU_TW), cy = Math.round(al * EMU_TW);
+              const asp = f.foto.w / Math.max(1, f.foto.h), caja = an / al;
+              const recorte = asp > caja ? { l: Math.round(((1 - caja / asp) / 2) * 100000), t: 0 } : { l: 0, t: Math.round(((1 - asp / caja) / 2) * 100000) };
+              const dib = `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${8000 + nImg}" name="${nombre}"/><wp:cNvGraphicFramePr/>${grafico(id, nombre, cx, cy, recorte)}</wp:inline></w:drawing></w:r>`;
+              return `<w:tc><w:tcPr><w:tcW w:w="${Math.round(ancho)}" w:type="dxa"/><w:tcBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/></w:tcBorders><w:tcMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:right w:w="${i < COLS - 1 ? G : 0}" w:type="dxa"/></w:tcMar></w:tcPr><w:p>${ppr({})}${dib}</w:p>${para([{ t: `Foto ${f.n}`, b: true, sz: 13, color: TINTA }], { antes: 30 })}</w:tc>`;
+            } catch { return celda(para([]), ancho, { mar: 0 }) }
+          }).join("");
+          filas.push(celdas);
+        }
+        if (filas.length) body.push(tablaXml(Array.from({ length: COLS }, (_, i) => an + (i < COLS - 1 ? G : 0)), filas, false), espacio(60));
+        break;
+      }
       case "lista": for (const it of b.items) body.push(para([{ t: "·  " + it, sz: 16, color: TEXTO }], { despues: 60 })); break;
       case "pares": {
         const G = 420, wL = (CW - G) * 0.62 / 2, wV = (CW - G) * 0.38 / 2;

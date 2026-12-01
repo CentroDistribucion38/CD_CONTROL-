@@ -9,8 +9,7 @@ import {
 } from "@/modulos/inventario/evidencias";
 import { armarGraficas } from "@/modulos/inventario/evidencias-graficas";
 import { cargarFotos } from "@/modulos/inventario/evidencias-fotos";
-import { construirInforme, detalleNovedad, periodoTxt, type Graficas } from "@/modulos/inventario/evidencias-informe";
-import { leerPaleta } from "../informe";
+import { detalleNovedad, periodoTxt, type Graficas } from "@/modulos/inventario/evidencias-informe";
 
 import { CampoFecha } from "@/components/CampoFecha";
 /**
@@ -27,10 +26,9 @@ const nf = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 });
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/Bogota" });
 type Rango = "hoy" | "ayer" | "7" | "30" | "otro";
 /* EL INFORME LLEVA TODAS LAS FOTOS Y TODAS LAS NOVEDADES, sin tope: «hay más de 50 y solo se ven 24, no lo
-   limites». Cada foto va en miniatura (~25 KB), así que cien fotos siguen siendo un archivo de pocos MB. Lo único que
+   limites». Cada foto va a 720 px (~70 KB), así que cien fotos siguen siendo un archivo de pocos MB. Lo único que
    sigue con tope es la LISTA DE LA PANTALLA, que se dibuja entera en el navegador. */
-const MAX_FOTOS = Infinity, MAX_ANEXO = Infinity, MAX_PANTALLA = 300;
-const rgbHex = (c: [number, number, number]) => "#" + c.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
+const MAX_FOTOS = Infinity, MAX_PANTALLA = 300;
 
 export function Evidencias() {
   const supabase = useMemo(() => createClient(), []);
@@ -115,17 +113,11 @@ export function Evidencias() {
     if (armando || !novs) return;
     setArmando(formato); setAviso(null); setAvance("Preparando…");
     try {
-      const fotos = await cargarFotos(supabase, vistas, MAX_FOTOS, (h, t) => setAvance(t ? `Bajando fotos ${h} de ${t}…` : "Armando…"));
+      /* El expediente por ubicación muestra las fotos grandes: se bajan a 720 px (y no a la miniatura de 360). */
+      const fotos = await cargarFotos(supabase, vistas, MAX_FOTOS, (h, t) => setAvance(t ? `Bajando fotos ${h} de ${t}…` : "Armando…"), 720, 0.78);
       setAvance("Armando el informe…");
-      const g = armarGraficas(an);
-      let quien = "—";
-      try {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (user) { const { data: p } = await supabase.from("perfiles").select("nombre, usuario").eq("id", user.id).maybeSingle(); quien = p?.nombre || p?.usuario || user.email || "—" }
-      } catch { /* sin nombre */ }
       const generado = new Date().toLocaleString("es-CO", { dateStyle: "long", timeStyle: "short", timeZone: "America/Bogota" });
       const tiposTxt = tipos.length === TIPOS.length ? "avería, PNC, módulo mezclado y módulo sin acceso" : TIPOS.filter((t) => tipos.includes(t.k)).map((t) => t.nombre.toLowerCase()).join(", ");
-      const bloques = construirInforme(an, vistas, { desde, hasta, tiposTxt, tipos, quien, generado, graficas: g, fotos, maxFotos: MAX_FOTOS, maxFilasAnexo: MAX_ANEXO });
       const comoDataUrl = async (url: string) => {
         try {
           const r = await fetch(url); if (!r.ok) return null;
@@ -133,20 +125,29 @@ export function Evidencias() {
           return await new Promise<string | null>((ok) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = () => ok(null); f.readAsDataURL(b) });
         } catch { return null }
       };
-      const [palabra, sello] = await Promise.all([comoDataUrl("/marca/logo-bavaria.png"), comoDataUrl("/marca/logo-b.png")]);
-      const paleta = leerPaleta(raiz.current);
-      const periodo = periodoTxt(desde, hasta);
-      const filtros = `Novedades: ${tiposTxt}`;
+      const [logo, sello] = await Promise.all([comoDataUrl("/marca/logo-bavaria.png"), comoDataUrl("/marca/logo-b.png")]);
+      /* EL MISMO DISEÑO DEL INFORME DE CIERRE (análisis de diferencia), con el cuerpo por ubicación. */
+      const { construirExpediente, nombreExpediente, periodoLargo, OJO_EVIDENCIAS, OJO_EVIDENCIAS_PORTADA } = await import("@/modulos/inventario/evidencias-expediente");
+      const op = { desde, hasta, tiposTxt, tipos, generado, fotos };
+      const periodo = periodoLargo(desde, hasta);
+      const pie = `Periodo: ${periodo.charAt(0).toLowerCase()}${periodo.slice(1)} · Evidencias del conteo`;
+      const fechaPortada = new Date().toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric", timeZone: "America/Bogota" });
       if (formato === "pdf") {
-        const [{ jsPDF }, { dibujarEvidencias, nombreEvidenciasPdf }] = await Promise.all([import("jspdf"), import("@/modulos/inventario/evidencias-pdf")]);
-        const doc = dibujarEvidencias(jsPDF, bloques, { periodo, filtros, generado, marca: { palabra: palabra ?? undefined, sello: sello ?? undefined }, paleta });
-        doc.save(nombreEvidenciasPdf(desde, hasta));
+        const [{ jsPDF }, { dibujarCierre }] = await Promise.all([import("jspdf"), import("@/modulos/inventario/cierre-pdf")]);
+        const opPdf = { pie, fechaPortada, fechaHojas: periodo, ojoPortada: OJO_EVIDENCIAS_PORTADA, ojo: OJO_EVIDENCIAS, logo: logo ?? undefined, sello: sello ?? undefined };
+        /* Dos pasadas: la primera mide en qué página cae cada ficha; la segunda pone esas páginas en el índice
+           (la columna existe en las dos, así nada se corre de hoja). */
+        const paginas: Record<string, number> = {};
+        dibujarCierre(jsPDF, construirExpediente(an, vistas, { ...op, paginas: {} }), { ...opPdf, paginas });
+        const doc = dibujarCierre(jsPDF, construirExpediente(an, vistas, { ...op, paginas }), opPdf);
+        doc.save(nombreExpediente(desde, hasta, "pdf"));
       } else {
-        const { armarWord, nombreEvidenciasWord } = await import("@/modulos/inventario/evidencias-word");
-        const bytes = armarWord(bloques, { periodo, filtros, generado, tinta: rgbHex(paleta.tinta), acento: rgbHex(paleta.acento), logo: palabra ?? undefined });
+        const { armarWordCierre, aclararImagen } = await import("@/modulos/inventario/cierre-word");
+        const agua = sello ? await aclararImagen(sello, 0.07) : null;
+        const bytes = armarWordCierre(construirExpediente(an, vistas, op), { pie, fechaHojas: periodo, ojo: OJO_EVIDENCIAS, titulo: `Informe de evidencias del conteo · ${periodo}`, logo: logo ?? undefined, sello: agua ?? undefined });
         const blob = new Blob([bytes as BlobPart], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
         const url = URL.createObjectURL(blob);
-        const a = document.createElement("a"); a.href = url; a.download = nombreEvidenciasWord(desde, hasta);
+        const a = document.createElement("a"); a.href = url; a.download = nombreExpediente(desde, hasta, "docx");
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 4000);
       }

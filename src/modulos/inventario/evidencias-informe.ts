@@ -24,14 +24,19 @@ export type Bloque =
   /** UNA TABLA DE DOS COLUMNAS de rótulo / cifra («Resumen del cierre»): cada fila lleva un par a la izquierda
    *  y otro a la derecha. `sep` = raya más fuerte encima (empieza otro grupo); `fuerte` = la cifra más grande. */
   | { t: "pares"; filas: { a: [string, CeldaT]; b?: [string, CeldaT]; sep?: boolean; fuerte?: boolean }[] }
-  | { t: "p"; texto: string; gris?: boolean }
+  /** `rojo`: un aviso de algo que falta o está mal (el único color del diseño sobrio). */
+  | { t: "p"; texto: string; gris?: boolean; rojo?: boolean }
   | { t: "lista"; items: string[] }
   | { t: "kpis"; items: { rotulo: string; valor: string; detalle?: string; color?: string }[] }
   | { t: "img"; img: Imagen; ancho?: number; pie?: string }
   | { t: "imgs2"; a: Imagen; b: Imagen; pieA?: string; pieB?: string }
   /** `total`: la última fila es el TOTAL (va en negrita, con raya encima). */
   | { t: "tabla"; cols: Col[]; filas: CeldaT[][]; nota?: string; compacta?: boolean; total?: boolean }
-  | { t: "fotos"; items: { foto: Foto; titulo: string; detalle: string }[]; nota?: string };
+  | { t: "fotos"; items: { foto: Foto; titulo: string; detalle: string }[]; nota?: string }
+  /** LA FICHA DE UNA UBICACIÓN (informe de evidencias, expediente): su nombre grande, la tendencia como rótulo,
+   *  una línea con lo que se encontró y sus fotos numeradas (la tabla que sigue usa esos números).
+   *  `alerta`: la tendencia es mala (persiste / reincide) y el rótulo va en rojo. `id`: para saber su página. */
+  | { t: "ficha"; id: string; clave: string; etiqueta: string; alerta?: boolean; linea: string; fotos: { foto: Foto; n: number }[]; primera?: boolean };
 
 export type Graficas = { dias: Imagen; cobertura: Imagen; dona: Imagen; top: Imagen; tendencias: Imagen };
 
