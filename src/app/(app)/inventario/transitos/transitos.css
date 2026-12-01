@@ -369,3 +369,21 @@
 .fe.tr .tr-ico.fuerte:hover { background: #FFCF33; border-color: #111 }
 .fe.tr .tr-ico.hecho { background: #EAF6EF; border-color: #8FCBA8; color: var(--fe-bien) }
 .fe.tr .tr-ico.hecho svg { stroke-width: 2.4 }
+
+/* ---------- Ordenar (Tránsitos) ---------- */
+.fe.tr .tr-orden { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px; border-bottom: 1px solid var(--fe-linea); font-size: 12.5px }
+.fe.tr .tr-orden .rot { font: 700 10px var(--fe-texto); letter-spacing: .12em; text-transform: uppercase; color: var(--fe-gris) }
+.fe.tr .tr-orden .siempre { color: var(--fe-gris) }
+.fe.tr .tr-orden .nivel { display: inline-flex; align-items: center; gap: 2px }
+.fe.tr .tr-orden .nivel em { font-style: normal; color: var(--fe-gris); margin: 0 6px 0 2px }
+.fe.tr .tr-chip { min-height: 32px; padding: 0 10px; border: 1px solid #111; background: #FFC300; color: #111; font: 800 12px var(--fe-titulo); cursor: pointer; border-radius: 0 }
+.fe.tr .tr-chip.x { padding: 0 8px; background: #fff; border-color: var(--fe-linea); color: var(--fe-gris); font-size: 15px; font-weight: 600 }
+.fe.tr .tr-chip.x:hover { color: var(--fe-mal) }
+.fe.tr .tr-orden .tr-orden-sel { width: 190px }
+.fe.tr .tr-ord {
+  margin-left: 5px; padding: 0 4px; min-width: 20px; height: 20px; border: 1px solid transparent; background: none; cursor: pointer;
+  font: 700 10px var(--fe-texto); color: var(--fe-gris); vertical-align: middle; border-radius: 0;
+}
+.fe.tr .tr-ord:hover { border-color: var(--fe-linea); color: var(--fe-tinta) }
+.fe.tr .tr-ord.on { background: #FFC300; color: #111; border-color: #111 }
+.fe.tr .tr-ord sub { font-size: 8px; margin-left: 1px }

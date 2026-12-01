@@ -67,6 +67,30 @@ const COLS: Col[] = [
 ];
 const PRIMERA_EDITABLE = COLS.findIndex((c) => c.edita);
 
+/* ORDENAR COMO EN EXCEL: por cualquier columna y en varios niveles (p. ej. Arribo ↑ y luego Estado). El orden de
+   siempre —día de salida, placa, entrega, posición— es el que queda cuando no se escoge nada, y desempata siempre. */
+type Nivel = { col: string; dir: 1 | -1 };
+const GRAVEDAD: Record<string, number> = { ATRASADO: 0, "SIN ETA": 1, "A TIEMPO": 2 };
+const CLAVE: Record<string, (f: Transito) => string | number | null> = {
+  pla: (f) => f.placa || null, ent: (f) => f.entrega, fac: (f) => f.factura || null, mat: (f) => f.material,
+  can: (f) => f.cantidad, est: (f) => f.estibas, ori: (f) => f.alm_origen || null, arr: (f) => f.arribo,
+  eta: (f) => GRAVEDAD[f.estado] ?? 9, por: (f) => f.f_entrada,
+  tipo: (f) => f.tipo || null, causal: (f) => f.causal || null, obs: (f) => f.observacion || null,
+};
+function comparar(niveles: Nivel[]) {
+  return (a: Transito, b: Transito) => {
+    for (const n of niveles) {
+      const ka = CLAVE[n.col]?.(a), kb = CLAVE[n.col]?.(b);
+      /* Lo vacío va siempre al final, se ordene hacia arriba o hacia abajo. */
+      if (ka == null || kb == null) { if (ka == null && kb == null) continue; return ka == null ? 1 : -1 }
+      const c = typeof ka === "number" && typeof kb === "number" ? ka - kb : String(ka).localeCompare(String(kb), "es", { numeric: true });
+      if (c) return c * n.dir;
+    }
+    return ordenTransito(a, b);
+  };
+}
+const NOMBRE_COL = (id: string) => COLS.find((c) => c.id === id)?.titulo.replace(" · salida", "").replace(" · pos", "") ?? id;
+
 /* El portapapeles de Excel: tabuladores y saltos de línea, con comillas cuando una celda los trae dentro. */
 function aTSV(m: string[][]) {
   return m.map((r) => r.map((v) => /[\t\n\r"]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v).join("\t")).join("\r\n");
@@ -140,7 +164,25 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
       return true;
     });
   }, [filas, estado, cd, nov, q]);
-  const enPantalla = visibles.slice(0, cuantas);
+  const [orden, setOrden] = useState<Nivel[]>([]);
+  /* El orden escogido se recuerda en este navegador para la próxima vez. */
+  useEffect(() => { try { const o = JSON.parse(localStorage.getItem("tr-orden") ?? "[]"); if (Array.isArray(o)) setOrden(o.filter((n: Nivel) => CLAVE[n.col])) } catch { /* sin memoria */ } }, []);
+  useEffect(() => { try { localStorage.setItem("tr-orden", JSON.stringify(orden)) } catch { /* sin memoria */ } }, [orden]);
+  const ordenados = useMemo(() => orden.length ? [...visibles].sort(comparar(orden)) : visibles, [visibles, orden]);
+  /** Clic en la flecha de un título: ordena solo por esa columna (↑, luego ↓, luego el orden de siempre).
+   *  Con Mayús: la agrega como el siguiente nivel (o le cambia la dirección si ya está). */
+  function ordenarPor(col: string, agregar: boolean) {
+    setOrden((o) => {
+      const i = o.findIndex((n) => n.col === col);
+      if (agregar) {
+        if (i >= 0) return o.map((n, j) => j === i ? { ...n, dir: (n.dir === 1 ? -1 : 1) as 1 | -1 } : n);
+        return [...o, { col, dir: 1 as const }].slice(0, 4);
+      }
+      if (o.length === 1 && i === 0) return o[0].dir === 1 ? [{ col, dir: -1 }] : [];
+      return [{ col, dir: 1 }];
+    });
+  }
+  const enPantalla = ordenados.slice(0, cuantas);
 
   /* =====================================================================
      GUARDAR: los cambios se juntan y salen en tanda al segundo. Si falla, quedan esperando para reintentar.
@@ -293,7 +335,7 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
   const [relleno, setRelleno] = useState<number | null>(null);
   const nR = enPantalla.length, nC = COLS.length;
 
-  useEffect(() => { setCuantas(PASO); anclaFila.current = null; setAncla(null); setPunta(null); setEditando(null) }, [estado, cd, nov, q]);
+  useEffect(() => { setCuantas(PASO); anclaFila.current = null; setAncla(null); setPunta(null); setEditando(null) }, [estado, cd, nov, q, orden]);
 
   const rango = ancla && punta ? {
     r1: Math.min(ancla.r, punta.r), r2: Math.max(ancla.r, punta.r), c1: Math.min(ancla.c, punta.c), c2: Math.max(ancla.c, punta.c),
@@ -581,7 +623,7 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
   }
 
   function exportar() {
-    const datos = visibles.map((f) => ({
+    const datos = ordenados.map((f) => ({
       PLACA: f.placa, "FECHA S.M.": f.fecha_sm, ENTREGA: f.entrega, POS: posNum(f.pos), FACTURA: f.factura, MATERIAL: f.material, DESCRIPCION: f.descripcion, CANTIDAD: f.cantidad, UMB: f.umb,
       ESTIBAS: f.estibas, ORIGEN: f.alm_origen, "ALM DESTINO": f.alm_destino, "CENTRO DESTINO": f.centro_destino, "CIUDAD ORIGEN": f.cd, "ETA (DÍAS)": f.eta_dias,
       ARRIBO: f.arribo, "DÍAS EN TRÁNSITO": f.dias_transito, ESTADO: f.estado, PEDIDO: f.pedido, LOTE: f.lote,
@@ -704,6 +746,23 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
       </div>
 
       <div className="tr-caja">
+        <div className="tr-orden">
+          <span className="rot">Orden</span>
+          {orden.length === 0 && <span className="siempre">El de siempre: salida · placa · entrega · posición</span>}
+          {orden.map((n, i) => (
+            <span key={n.col} className="nivel">
+              {i > 0 && <em>luego</em>}
+              <button type="button" className="tr-chip" onClick={() => setOrden((o) => o.map((x, j) => j === i ? { ...x, dir: (x.dir === 1 ? -1 : 1) as 1 | -1 } : x))}
+                      title="Cambiar dirección">{NOMBRE_COL(n.col)} {n.dir === 1 ? "▲" : "▼"}</button>
+              <button type="button" className="tr-chip x" onClick={() => setOrden((o) => o.filter((_, j) => j !== i))} aria-label={`Quitar ${NOMBRE_COL(n.col)} del orden`}>×</button>
+            </span>
+          ))}
+          {orden.length < 4 && (
+            <Selector valor="" onCambiar={(v) => v && setOrden((o) => [...o, { col: v, dir: 1 }])} vacio={orden.length ? "＋ luego por…" : "＋ ordenar por…"} ariaLabel="Agregar un nivel de orden"
+                      opciones={COLS.filter((c) => !orden.some((n) => n.col === c.id)).map((c) => ({ valor: c.id, etiqueta: NOMBRE_COL(c.id) }))} className="tr-orden-sel" />
+          )}
+          {orden.length > 0 && <button type="button" className="tr-mini" onClick={() => setOrden([])}>Volver al de siempre</button>}
+        </div>
         <div className="tr-tabla tr-hoja" ref={hoja} tabIndex={0} onKeyDown={tecla} aria-label="Tabla de tránsitos. Flechas para moverse, Ctrl+C y Ctrl+V para copiar y pegar.">
           <table>
             <thead>
@@ -713,6 +772,16 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
                   <th key={col.id} className={(col.n ? "n " : "") + (col.edita && puedeEditar ? "ed " : "") + (rango && c >= rango.c1 && c <= rango.c2 ? "en" : "")}
                       onMouseDown={(e) => bajarEnTitulo(e, c)} title="Clic: toma la columna">
                     {col.titulo}{col.edita && puedeEditar && <i aria-hidden>✎</i>}
+                    {(() => {
+                      const i = orden.findIndex((n) => n.col === col.id), n = orden[i];
+                      return (
+                        <button type="button" className={"tr-ord" + (n ? " on" : "")} onMouseDown={(e) => e.stopPropagation()}
+                                onClick={(e) => { e.stopPropagation(); ordenarPor(col.id, e.shiftKey) }}
+                                title={`Ordenar por ${NOMBRE_COL(col.id)} · Mayús+clic: agregar como otro nivel`} aria-label={`Ordenar por ${NOMBRE_COL(col.id)}`}>
+                          {n ? <>{n.dir === 1 ? "▲" : "▼"}{orden.length > 1 && <sub>{i + 1}</sub>}</> : "⇅"}
+                        </button>
+                      );
+                    })()}
                   </th>
                 ))}
               </tr>
@@ -723,7 +792,7 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
                 const k = clave(f);
                 /* Raya gruesa al cambiar de placa, fina al cambiar de entrega; los ítems de una misma entrega van pegados. */
                 const ant = r > 0 ? enPantalla[r - 1] : null;
-                const grupo = !ant ? "" : (ant.placa ?? "") !== (f.placa ?? "") || ant.fecha_sm !== f.fecha_sm ? "placa" : ant.entrega !== f.entrega ? "nueva" : "rep";
+                const grupo = !ant || orden.length ? "" : (ant.placa ?? "") !== (f.placa ?? "") || ant.fecha_sm !== f.fecha_sm ? "placa" : ant.entrega !== f.entrega ? "nueva" : "rep";
                 const malo = malos.get(k);
                 return (
                   <tr key={f.id} className={(sel.has(k) ? "sel " : "") + grupo}>
@@ -769,7 +838,7 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
             </span>{guardado === "error" && <button type="button" className="tr-mini" onClick={() => void vaciar()} style={{ marginLeft: 6 }}>Reintentar</button>}</>}
             {nMalos > 0 && <> · <b className="tr-rojo">{nf0.format(nMalos)} en rojo sin guardar</b> (pasa el mouse para ver por qué)</>}
           </span>
-          {puedeEditar && <p className="tr-ayuda"><kbd>↑↓←→</kbd> moverse · <kbd>Mayús</kbd> rango · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>V</kbd> con Excel · escribir encima · <kbd>Supr</kbd> borra · arrastra el cuadrito o <kbd>Ctrl</kbd>+<kbd>D</kbd> rellena · <kbd>Ctrl</kbd>+<kbd>Z</kbd> deshace</p>}
+          {puedeEditar && <p className="tr-ayuda"><kbd>↑↓←→</kbd> moverse · <kbd>Mayús</kbd> rango · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>V</kbd> con Excel · escribir encima · <kbd>Supr</kbd> borra · arrastra el cuadrito o <kbd>Ctrl</kbd>+<kbd>D</kbd> rellena · <kbd>Ctrl</kbd>+<kbd>Z</kbd> deshace · <b>⇅</b> en el título ordena (<kbd>Mayús</kbd>+clic agrega otro nivel)</p>}
         </div>
       </div>
 
