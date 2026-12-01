@@ -166,18 +166,43 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima }: { filas: Transito
   const asunto = `TRANSITOS ABIERTOS ${dmy(hoy)}`;
   const correos = [...new Set(conDatos.flatMap((s) => s.tipo.correos ?? []))];
 
-  function htmlCorreo() {
-    const partes = conDatos.map((s) => htmlSeccion(s));
+  /** Todas las tablas juntas, cada una con su título (el PT va después de la primera, como en el correo de siempre). */
+  function htmlTodo(conCorreos: boolean) {
+    const partes = conDatos.map((s) => htmlSeccion(conCorreos ? s : { ...s, tipo: { ...s.tipo, correos: [] } }));
     if (pt.length) partes.splice(Math.min(1, partes.length), 0, htmlPT(pt, totalPT));
-    return `<div style="font:11pt Calibri,Arial,sans-serif"><p style="font:11pt Calibri,Arial,sans-serif">Buen día,</p>${partes.join("")}</div>`;
+    return `<div style="font:11pt Calibri,Arial,sans-serif;color:#000;background:#fff">${partes.join("")}</div>`;
   }
-  function copiarCorreo(abrir: boolean) {
-    const ok = copiarHtml(htmlCorreo());
-    if (!ok) { avisar.mal("No se pudo copiar. Prueba otra vez."); return }
-    if (abrir) {
-      window.location.href = `mailto:${correos.map(encodeURIComponent).join(";")}?subject=${encodeURIComponent(asunto)}`;
-      avisar.bien("Copiado. En el correo que se abrió, pega con Ctrl+V en el cuerpo.");
-    } else avisar.bien("Resumen copiado. Pégalo con Ctrl+V en Outlook.");
+
+  /**
+   * TODO COMO UNA FOTO, CON UN CLIC. Las tablas se dibujan en la página (fuera de la vista), se fotografían en alta
+   * (×2) y la imagen queda en el portapapeles: en el correo se pega con Ctrl+V como una imagen limpia, igual se vea
+   * en Outlook, en el celular o reenviada. El portapapeles se pide EN EL MISMO clic (con la foto «por llegar»):
+   * si se esperara a terminar la foto, el navegador ya no deja copiar.
+   */
+  function copiarImagen() {
+    if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) { avisar.mal("Este navegador no deja copiar imágenes. Usa «Copiar todo como tablas»."); return }
+    const foto = (async () => {
+      const html2canvas = (await import("html2canvas")).default;
+      const caja = document.createElement("div");
+      caja.innerHTML = htmlTodo(false);
+      Object.assign(caja.style, { position: "fixed", left: "-20000px", top: "0", padding: "14px 18px", background: "#fff", width: "max-content" });
+      document.body.appendChild(caja);
+      try {
+        const lienzo = await html2canvas(caja, { scale: 2, backgroundColor: "#FFFFFF", logging: false });
+        const blob = await new Promise<Blob | null>((ok) => lienzo.toBlob(ok, "image/png"));
+        if (!blob) throw new Error("No salió la imagen.");
+        return blob;
+      } finally { caja.remove() }
+    })();
+    navigator.clipboard.write([new ClipboardItem({ "image/png": foto })])
+      .then(() => avisar.bien("Imagen copiada. En el correo pégala con Ctrl+V."))
+      .catch((e) => avisar.mal(`No se pudo copiar la imagen: ${e instanceof Error ? e.message : String(e)}`));
+  }
+  function copiarTablas() {
+    copiarHtml(htmlTodo(false) + DESPUES) ? avisar.bien("Todas las tablas copiadas. Pégalas con Ctrl+V en el correo.") : avisar.mal("No se pudo copiar. Prueba otra vez.");
+  }
+  function abrirOutlook() {
+    window.location.href = `mailto:${correos.map(encodeURIComponent).join(";")}?subject=${encodeURIComponent(asunto)}`;
   }
   function copiarSeccion(s: Seccion) {
     const ok = copiarHtml(htmlSeccion(s, false) + DESPUES);
@@ -211,8 +236,9 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima }: { filas: Transito
             {ultima && <> ZLTIC del {cuando(ultima.creado_en).replace(/\.$/, "")}.</>}</p>
         </div>
         <div className="tr-rs-acciones">
-          <button type="button" className="btn" onClick={() => copiarCorreo(true)} disabled={!conDatos.length && !pt.length}>Preparar correo</button>
-          <button type="button" className="btn plano" onClick={() => copiarCorreo(false)} disabled={!conDatos.length && !pt.length}>Solo copiar</button>
+          <button type="button" className="btn" onClick={copiarImagen} disabled={!conDatos.length && !pt.length}>Copiar todo como imagen</button>
+          <button type="button" className="btn plano" onClick={copiarTablas} disabled={!conDatos.length && !pt.length}>Copiar todo como tablas</button>
+          <button type="button" className="btn plano" onClick={abrirOutlook} title={`Para: ${correos.join("; ")}`}>Abrir Outlook ({correos.length})</button>
         </div>
       </section>
 
