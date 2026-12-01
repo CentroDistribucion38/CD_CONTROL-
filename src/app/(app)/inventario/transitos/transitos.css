@@ -254,3 +254,7 @@
 .fe.tr .tr-rojo { color: var(--fe-mal) }
 .fe.tr .tr-tabla td.k-mat { min-width: 250px }
 .fe.tr .tr-tabla td.k-mat .desc { max-width: 300px }
+.fe.tr .tr-partes { list-style: none; margin: 0; padding: 10px 18px; display: flex; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--fe-linea); background: var(--fe-fondo) }
+.fe.tr .tr-partes li { display: inline-flex; align-items: center; gap: 10px; padding: 4px 4px 4px 12px; background: var(--fe-papel); border: 1px solid var(--fe-linea); font-size: 12.5px; min-width: 0 }
+.fe.tr .tr-partes li b { font-family: var(--fe-titulo); overflow-wrap: anywhere }
+.fe.tr .tr-partes li span { color: var(--fe-gris); white-space: nowrap; font-variant-numeric: tabular-nums }

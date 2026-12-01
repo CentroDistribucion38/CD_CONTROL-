@@ -21,10 +21,36 @@ import { ordenTransito, posNum } from "@/modulos/transitos/orden";
  */
 
 type Tipo = "zltic" | "zcr1" | "zexi";
+/* VARIAS PARTES: la ZLTIC (y cualquiera de las tres) a veces baja de SAP en varios archivos. Se escogen juntos o se
+   van agregando; se leen por separado, se juntan y lo repetido entre partes entra una sola vez. */
+type Parte<T> = { archivo: string; tam: number; lectura: Lectura<T> };
+type Junta<T> = { partes: Parte<T>[]; archivo: string; repetidas: number; lectura: Lectura<T> };
 type Previa =
-  | { tipo: "zltic"; archivo: string; lectura: Lectura<FilaZltic> }
-  | { tipo: "zcr1"; archivo: string; lectura: Lectura<FilaZcr1> }
-  | { tipo: "zexi"; archivo: string; lectura: Lectura<FilaZexi> };
+  | ({ tipo: "zltic" } & Junta<FilaZltic>)
+  | ({ tipo: "zcr1" } & Junta<FilaZcr1>)
+  | ({ tipo: "zexi" } & Junta<FilaZexi>);
+
+const LLAVE: { [K in Tipo]: (f: K extends "zltic" ? FilaZltic : K extends "zcr1" ? FilaZcr1 : FilaZexi) => string } = {
+  zltic: (f) => `${f.entrega}|${posNum(f.pos)}`,
+  zcr1: (f) => `${f.no_entrada}|${f.documento}|${f.documento2}|${f.placa}`,
+  zexi: (f) => `${f.material}|${f.centro}|${f.almacen}`,
+};
+function juntar<T>(partes: Parte<T>[], llave: (f: T) => string): Junta<T> {
+  const vistas = new Set<string>();
+  const filas: T[] = [];
+  let repetidas = 0, descartadas = 0;
+  for (const p of partes) {
+    descartadas += p.lectura.descartadas;
+    for (const f of p.lectura.filas) { const k = llave(f); if (vistas.has(k)) { repetidas++; continue } vistas.add(k); filas.push(f) }
+  }
+  const avisos = partes.filter((p) => p.lectura.aviso).map((p) => partes.length > 1 ? `${p.archivo}: ${p.lectura.aviso}` : p.lectura.aviso!);
+  const fechas = partes.map((p) => p.lectura.fechaArchivo).filter(Boolean).sort() as string[];
+  const nombres = partes.map((p) => p.archivo).join(" + ");
+  return {
+    partes, repetidas, archivo: nombres.length > 180 ? `${partes.length} partes: ${nombres.slice(0, 160)}…` : nombres,
+    lectura: { filas, descartadas, aviso: avisos.length ? avisos.join(" · ") : null, fechaArchivo: fechas.at(-1) ?? null },
+  };
+}
 
 const nf0 = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 });
 const cuando = (ts: string) => new Date(ts).toLocaleString("es-CO", { day: "2-digit", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
@@ -50,22 +76,38 @@ export function Cargar({ cargas, actuales, puedeEditar }: {
   const [leyendo, setLeyendo] = useState<Tipo | null>(null);
   const [cargando, setCargando] = useState<string | null>(null);
 
-  async function escoger(tipo: Tipo, archivo: File | undefined) {
-    if (!archivo) return;
-    setLeyendo(tipo); setPrevia(null);
+  /** Lee uno o varios archivos. Si ya hay partes de esa misma transacción en pantalla, se AGREGAN (el mismo archivo
+   *  escogido dos veces reemplaza al anterior, no se duplica). */
+  async function escoger(tipo: Tipo, lista: FileList | null) {
+    const archivos = lista ? [...lista] : [];
+    if (!archivos.length) return;
+    setLeyendo(tipo);
+    const antes = (previa?.tipo === tipo ? previa.partes : []) as Parte<unknown>[];
+    const nuevas: Parte<unknown>[] = [];
     try {
-      const buf = await archivo.arrayBuffer();
-      /* Se deja respirar a la pantalla antes de leer: un ZCR1 de 17.000 filas tarda unos segundos. */
-      await new Promise((r) => setTimeout(r, 30));
-      if (tipo === "zltic") setPrevia({ tipo, archivo: archivo.name, lectura: leerZltic(buf) });
-      else if (tipo === "zcr1") setPrevia({ tipo, archivo: archivo.name, lectura: leerZcr1(buf) });
-      else setPrevia({ tipo, archivo: archivo.name, lectura: leerZexi(buf) });
-    } catch (e) {
-      avisar.mal(`No pude leer ${archivo.name}: ${e instanceof Error ? e.message : String(e)}`);
+      for (const a of archivos) {
+        const buf = await a.arrayBuffer();
+        /* Se deja respirar a la pantalla antes de leer: un ZCR1 de 17.000 filas tarda unos segundos. */
+        await new Promise((r) => setTimeout(r, 30));
+        try {
+          const lectura = tipo === "zltic" ? leerZltic(buf) : tipo === "zcr1" ? leerZcr1(buf) : leerZexi(buf);
+          nuevas.push({ archivo: a.name, tam: a.size, lectura: lectura as Lectura<unknown> });
+        } catch (e) {
+          avisar.mal(`No pude leer ${a.name}: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
+      const todas = [...antes.filter((p) => !nuevas.some((n) => n.archivo === p.archivo && n.tam === p.tam)), ...nuevas];
+      if (todas.length) armar(tipo, todas);
     } finally {
       setLeyendo(null);
       const r = entradas[tipo].current; if (r) r.value = "";
     }
+  }
+  function armar(tipo: Tipo, partes: Parte<unknown>[]) {
+    if (!partes.length) { setPrevia(null); return }
+    if (tipo === "zltic") setPrevia({ tipo, ...juntar(partes as Parte<FilaZltic>[], LLAVE.zltic) });
+    else if (tipo === "zcr1") setPrevia({ tipo, ...juntar(partes as Parte<FilaZcr1>[], LLAVE.zcr1) });
+    else setPrevia({ tipo, ...juntar(partes as Parte<FilaZexi>[], LLAVE.zexi) });
   }
 
   async function cargar() {
@@ -146,9 +188,9 @@ export function Cargar({ cargas, actuales, puedeEditar }: {
               </p>
               {puedeEditar && (
                 <>
-                  <input ref={entradas[t]} type="file" accept={t === "zltic" ? ".xls,.xlsx,.xlsm,.txt" : ".xls,.xlsx,.xlsm"} onChange={(e) => escoger(t, e.target.files?.[0])} />
+                  <input ref={entradas[t]} type="file" multiple accept={t === "zltic" ? ".xls,.xlsx,.xlsm,.txt" : ".xls,.xlsx,.xlsm"} onChange={(e) => escoger(t, e.target.files)} />
                   <button type="button" className={"btn" + (previa?.tipo === t ? " plano" : "")} disabled={!!leyendo || !!cargando} onClick={() => entradas[t].current?.click()}>
-                    {leyendo === t ? "Leyendo…" : previa?.tipo === t ? "Escoger otro archivo" : `Escoger ${info.nombre}`}
+                    {leyendo === t ? "Leyendo…" : previa?.tipo === t ? "Agregar otra parte" : `Escoger ${info.nombre}`}
                   </button>
                 </>
               )}
@@ -159,7 +201,10 @@ export function Cargar({ cargas, actuales, puedeEditar }: {
 
       {!puedeEditar && <p className="fe-vacio">Puedes ver lo cargado, pero tu rol no puede subir archivos.</p>}
 
-      {previa && <Vista previa={previa} cargando={cargando} cargar={cargar} cancelar={() => setPrevia(null)} />}
+      {puedeEditar && !previa && <p className="tr-ayuda">Si SAP te la baja en partes, escógelas todas juntas (Ctrl+clic) o ve agregando: se juntan y lo repetido entra una sola vez.</p>}
+
+      {previa && <Vista previa={previa} cargando={cargando} cargar={cargar} cancelar={() => setPrevia(null)}
+                        quitarParte={(i) => armar(previa.tipo, (previa.partes as Parte<unknown>[]).filter((_, j) => j !== i))} />}
 
       <details className="tr-plegable">
         <summary>Historial de cargas <em>{nf0.format(cargas.length)}</em></summary>
@@ -183,7 +228,7 @@ export function Cargar({ cargas, actuales, puedeEditar }: {
   );
 }
 
-function Vista({ previa, cargando, cargar, cancelar }: { previa: Previa; cargando: string | null; cargar: () => void; cancelar: () => void }) {
+function Vista({ previa, cargando, cargar, cancelar, quitarParte }: { previa: Previa; cargando: string | null; cargar: () => void; cancelar: () => void; quitarParte: (i: number) => void }) {
   const { lectura } = previa;
   const n = lectura.filas.length;
   /* La ZLTIC se ve ya organizada como quedará en Tránsitos: por día, placa, entrega y posición. */
@@ -208,14 +253,26 @@ function Vista({ previa, cargando, cargar, cancelar }: { previa: Previa; cargand
       <div className="cab">
         <div>
           <h2>{INFO[previa.tipo].nombre} · lo que se leyó</h2>
-          <p>{previa.archivo}{lectura.fechaArchivo && <> · generado el {corto(lectura.fechaArchivo)}</>}</p>
+          <p>{previa.partes.length === 1 ? previa.partes[0].archivo : `${previa.partes.length} partes juntas`}{lectura.fechaArchivo && <> · generado el {corto(lectura.fechaArchivo)}</>}</p>
         </div>
         <div className="tr-cifras">
           <div>Filas<b>{nf0.format(n)}</b></div>
           {extra.map((e) => <div key={e.rot}>{e.rot}<b>{e.val}</b></div>)}
+          {previa.repetidas > 0 && <div>Repetidas entre partes<b>{nf0.format(previa.repetidas)}</b></div>}
           {lectura.descartadas > 0 && <div className="mal">Descartadas<b>{nf0.format(lectura.descartadas)}</b></div>}
         </div>
       </div>
+      {previa.partes.length > 1 && (
+        <ul className="tr-partes" aria-label="Partes">
+          {previa.partes.map((pt, i) => (
+            <li key={pt.archivo + i}>
+              <b>{pt.archivo}</b>
+              <span>{nf0.format(pt.lectura.filas.length)} {previa.tipo === "zexi" ? "materiales" : previa.tipo === "zcr1" ? "entradas" : "renglones"}</span>
+              <button type="button" className="tr-mini" disabled={!!cargando} onClick={() => quitarParte(i)} aria-label={`Quitar ${pt.archivo}`}>Quitar</button>
+            </li>
+          ))}
+        </ul>
+      )}
       {lectura.aviso && <p className="aviso">{lectura.aviso}</p>}
       {n > 0 && (
         <div className="fe-tabla">
