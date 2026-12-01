@@ -43,8 +43,15 @@
 .fe.tr .tr-tabla td small { display: block; margin-top: 2px; font-size: 11px; color: var(--fe-gris); white-space: nowrap }
 .fe.tr .tr-tabla td .desc { display: block; max-width: 260px; white-space: normal; color: var(--fe-gris); font-size: 11.5px; line-height: 1.3; margin-top: 2px }
 .fe.tr .tr-tabla tbody tr { cursor: default }
-.fe.tr .tr-tabla tbody tr.rep td.fac b { opacity: .38 }
+/* AGRUPADO COMO EL EXCEL: lo que se repite del renglón de arriba se apaga, para que salte a la vista dónde empieza
+   cada placa (raya gruesa) y cada entrega (raya fina). */
+.fe.tr .tr-tabla tbody tr.placa td { border-top: 2px solid color-mix(in srgb, var(--fe-tinta) 55%, var(--fe-linea)) }
 .fe.tr .tr-tabla tbody tr.nueva td { border-top: 1.5px solid color-mix(in srgb, var(--fe-linea) 60%, var(--fe-tinta) 12%) }
+.fe.tr .tr-tabla tbody tr.nueva td.k-pla,
+.fe.tr .tr-tabla tbody tr.rep td.k-pla,
+.fe.tr .tr-tabla tbody tr.rep td.k-fac { opacity: .35 }
+.fe.tr .tr-tabla tbody tr.rep td.k-ent { color: color-mix(in srgb, var(--fe-tinta) 35%, #fff) }
+.fe.tr .tr-tabla tbody tr.rep td.k-ent small { color: var(--fe-tinta); font-weight: 700 }
 .fe.tr .tr-tabla tbody tr:hover td { background: color-mix(in srgb, var(--fe-fondo) 55%, #fff) }
 .fe.tr .tr-tabla tbody tr.sel td { background: var(--tr-sel) }
 .fe.tr .tr-tabla tbody tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--tr-sel-borde) }
@@ -245,3 +252,5 @@
 .fe.tr .tr-guardado.espera, .fe.tr .tr-guardado.guardando { color: var(--fe-ojo) }
 .fe.tr .tr-guardado.error { color: var(--fe-mal) }
 .fe.tr .tr-rojo { color: var(--fe-mal) }
+.fe.tr .tr-tabla td.k-mat { min-width: 250px }
+.fe.tr .tr-tabla td.k-mat .desc { max-width: 300px }

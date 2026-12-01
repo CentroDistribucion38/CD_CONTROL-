@@ -8,6 +8,7 @@ import { useConfirmar } from "@/components/Confirmar";
 import { useAvisos } from "@/components/Aviso";
 import { leerZcr1, leerZexi, leerZltic, type FilaZcr1, type FilaZexi, type FilaZltic, type Lectura } from "@/modulos/transitos/leer";
 import type { CargaTr } from "@/modulos/transitos/datos";
+import { ordenTransito, posNum } from "@/modulos/transitos/orden";
 
 /**
  * TRÁNSITOS · CARGAR LAS TRES TRANSACCIONES.
@@ -185,7 +186,8 @@ export function Cargar({ cargas, actuales, puedeEditar }: {
 function Vista({ previa, cargando, cargar, cancelar }: { previa: Previa; cargando: string | null; cargar: () => void; cancelar: () => void }) {
   const { lectura } = previa;
   const n = lectura.filas.length;
-  const muestra = lectura.filas.slice(0, 60);
+  /* La ZLTIC se ve ya organizada como quedará en Tránsitos: por día, placa, entrega y posición. */
+  const muestra = (previa.tipo === "zltic" ? [...previa.lectura.filas].sort(ordenTransito) : lectura.filas).slice(0, 60);
   let extra: { rot: string; val: string }[] = [];
   if (previa.tipo === "zltic") {
     const f = previa.lectura.filas;
@@ -220,9 +222,9 @@ function Vista({ previa, cargando, cargar, cancelar }: { previa: Previa; cargand
           <table>
             {previa.tipo === "zltic" && (
               <>
-                <thead><tr><th>Material</th><th>Descripción</th><th>Entrega</th><th>Pos</th><th>Fecha S.M.</th><th>Factura</th><th>Origen</th><th className="n">Cantidad</th><th>UMB</th><th>Centro dest.</th><th>Placa</th></tr></thead>
+                <thead><tr><th>Fecha S.M.</th><th>Placa</th><th>Entrega</th><th className="n">Pos</th><th>Factura</th><th>Material</th><th>Descripción</th><th>Origen</th><th className="n">Cantidad</th><th>UMB</th></tr></thead>
                 <tbody>{(muestra as FilaZltic[]).map((f, i) => (
-                  <tr key={i}><td><b>{f.material}</b></td><td>{f.descripcion}</td><td>{f.entrega}</td><td>{f.pos}</td><td>{corto(f.fecha_sm)}</td><td>{f.factura}</td><td>{f.alm_origen}</td><td className="n">{nf0.format(f.cantidad)}</td><td>{f.umb}</td><td>{f.centro_destino}</td><td>{f.placa}</td></tr>
+                  <tr key={i}><td>{corto(f.fecha_sm)}</td><td><b>{f.placa}</b></td><td>{f.entrega}</td><td className="n">{posNum(f.pos)}</td><td>{f.factura}</td><td><b>{f.material}</b></td><td>{f.descripcion}</td><td>{f.alm_origen}</td><td className="n">{nf0.format(f.cantidad)}</td><td>{f.umb}</td></tr>
                 ))}</tbody>
               </>
             )}

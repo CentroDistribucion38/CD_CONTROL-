@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { todas } from "@/modulos/inventario/paginas";
+import { ordenTransito } from "./orden";
 
 /**
  * TRÁNSITOS · LO QUE SE LEE DE LA BASE. El cruce sale de la vista v_tr_transitos (ZLTIC de hoy + centros/ETA +
@@ -35,9 +36,9 @@ export async function leerListas(): Promise<{ falta: boolean; tipos: TipoNov[]; 
 
 export async function leerTransitos(): Promise<{ falta: boolean; error: string | null; filas: Transito[] }> {
   const sb = await createClient();
-  const r = await todas<Transito>((d, h) => sb.from("v_tr_transitos").select("*").order("fecha_sm").order("factura").order("entrega").order("pos").range(d, h));
+  const r = await todas<Transito>((d, h) => sb.from("v_tr_transitos").select("*").order("fecha_sm").order("placa").order("entrega").order("pos").order("id").range(d, h));
   if (r.error) return { falta: falta(r.error), error: falta(r.error) ? null : r.error, filas: [] };
-  return { falta: false, error: null, filas: r.data.map((x) => ({ ...x, cantidad: Number(x.cantidad), estibas: x.estibas == null ? null : Number(x.estibas) })) };
+  return { falta: false, error: null, filas: r.data.map((x) => ({ ...x, cantidad: Number(x.cantidad), estibas: x.estibas == null ? null : Number(x.estibas) })).sort(ordenTransito) };
 }
 
 export async function leerCargas(): Promise<CargaTr[]> {

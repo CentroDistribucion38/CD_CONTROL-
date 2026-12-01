@@ -8,6 +8,7 @@ import { useConfirmar } from "@/components/Confirmar";
 import { useAvisos } from "@/components/Aviso";
 import { Selector, type OpcionSel } from "@/components/Selector";
 import type { CargaTr, CausalNov, TipoNov, Transito } from "@/modulos/transitos/datos";
+import { ordenTransito, posNum } from "@/modulos/transitos/orden";
 
 /**
  * TRÁNSITOS · LA TABLA DE LA ZLTIC Y SUS NOVEDADES, QUE SE USA COMO EXCEL.
@@ -50,11 +51,12 @@ const PASO = 400;
 /* LAS COLUMNAS DE LA HOJA. `copia` es lo que va al portapapeles: el dato limpio, como lo espera Excel. */
 type Col = { id: string; titulo: string; n?: boolean; edita?: Campo; copia: (f: Transito) => string };
 const COLS: Col[] = [
-  { id: "fac", titulo: "Factura · entrega", copia: (f) => f.factura ?? "" },
+  { id: "pla", titulo: "Placa · salida", copia: (f) => f.placa ?? "" },
+  { id: "ent", titulo: "Entrega · pos", copia: (f) => f.entrega },
+  { id: "fac", titulo: "Factura", copia: (f) => f.factura ?? "" },
   { id: "mat", titulo: "Material", copia: (f) => f.material },
   { id: "can", titulo: "Cantidad", n: true, copia: (f) => num(f.cantidad) },
   { id: "est", titulo: "Estibas", n: true, copia: (f) => num(f.estibas) },
-  { id: "sal", titulo: "Salida", copia: (f) => dmy(f.fecha_sm) },
   { id: "ori", titulo: "Origen → destino", copia: (f) => f.alm_origen ?? "" },
   { id: "arr", titulo: "Arribo", copia: (f) => dmy(f.arribo) },
   { id: "eta", titulo: "Estado", copia: (f) => f.estado },
@@ -96,7 +98,7 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
   const supabase = useMemo(() => createClient(), []);
   const [pedir, dialogo] = useConfirmar();
   const [avisar, avisos] = useAvisos();
-  const [filas, setFilas] = useState(filasIniciales);
+  const [filas, setFilas] = useState(() => [...filasIniciales].sort(ordenTransito));
   const [malos, setMalos] = useState<Map<string, Malo>>(new Map());
   const [estado, setEstado] = useState<Estado>("todos");
   const [q, setQ] = useState("");
@@ -547,9 +549,9 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
 
   function exportar() {
     const datos = visibles.map((f) => ({
-      FACTURA: f.factura, ENTREGA: f.entrega, POS: f.pos, MATERIAL: f.material, DESCRIPCION: f.descripcion, CANTIDAD: f.cantidad, UMB: f.umb,
-      ESTIBAS: f.estibas, "FECHA S.M.": f.fecha_sm, ORIGEN: f.alm_origen, "ALM DESTINO": f.alm_destino, "CENTRO DESTINO": f.centro_destino, "CIUDAD ORIGEN": f.cd, "ETA (DÍAS)": f.eta_dias,
-      ARRIBO: f.arribo, "DÍAS EN TRÁNSITO": f.dias_transito, ESTADO: f.estado, PLACA: f.placa, PEDIDO: f.pedido, LOTE: f.lote,
+      PLACA: f.placa, "FECHA S.M.": f.fecha_sm, ENTREGA: f.entrega, POS: posNum(f.pos), FACTURA: f.factura, MATERIAL: f.material, DESCRIPCION: f.descripcion, CANTIDAD: f.cantidad, UMB: f.umb,
+      ESTIBAS: f.estibas, ORIGEN: f.alm_origen, "ALM DESTINO": f.alm_destino, "CENTRO DESTINO": f.centro_destino, "CIUDAD ORIGEN": f.cd, "ETA (DÍAS)": f.eta_dias,
+      ARRIBO: f.arribo, "DÍAS EN TRÁNSITO": f.dias_transito, ESTADO: f.estado, PEDIDO: f.pedido, LOTE: f.lote,
       "F. ENTRADA": f.f_entrada, "H. ENTRADA": f.h_entrada, "F. SALIDA": f.f_salida, GRUPO: f.grupo, FAMILIA: f.familia,
       "TIPO NOVEDAD": f.tipo, CAUSAL: f.causal, OBSERVACIONES: f.observacion, "ACTUALIZÓ": f.actualizado_por_nombre,
     }));
@@ -599,13 +601,14 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
 
   function celda(f: Transito, col: Col) {
     switch (col.id) {
-      case "fac": return (<>{puedeEditar && f.factura
+      case "pla": return <><b>{f.placa || "Sin placa"}</b><small>{corto(f.fecha_sm)}</small></>;
+      case "ent": return <>{f.entrega}<small>Pos. {posNum(f.pos)}</small></>;
+      case "fac": return puedeEditar && f.factura
         ? <button type="button" className="fac-btn" title="Escoger (casilla) todos los ítems de esta factura" onClick={() => factura(f.factura)}>{f.factura}</button>
-        : <b>{f.factura ?? "—"}</b>}<small>{f.entrega} · {f.pos}</small></>);
+        : <b>{f.factura ?? "—"}</b>;
       case "mat": return <><b>{f.material}</b><span className="desc">{f.descripcion}</span></>;
       case "can": return <>{nf0.format(f.cantidad)} <small>{f.umb}</small></>;
       case "est": return f.estibas == null ? "—" : nf2.format(f.estibas);
-      case "sal": return <>{corto(f.fecha_sm)}<small>{f.placa || "sin placa"}</small></>;
       case "ori": return <><b>{f.alm_origen ?? "—"}</b> → {f.alm_destino ?? "—"}<small>{f.cd ?? "Sin centro en el maestro"}</small></>;
       case "arr": return <>{corto(f.arribo)}<small className={f.estado === "ATRASADO" ? "tarde" : ""}>{f.dias_transito == null ? "" : `${f.dias_transito} d en tránsito`}{f.eta_dias != null ? ` · ETA ${f.eta_dias} d` : ""}</small></>;
       case "eta": return <span className={"tr-etq " + (f.estado === "ATRASADO" ? "mal" : f.estado === "A TIEMPO" ? "bien" : "ojo")}>{f.estado}</span>;
@@ -685,10 +688,12 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
               {enPantalla.length === 0 && <tr><td className="nada" colSpan={COLS.length + (puedeEditar ? 1 : 0)}>Nada con esos filtros.</td></tr>}
               {enPantalla.map((f, r) => {
                 const k = clave(f);
-                const rep = r > 0 && enPantalla[r - 1].factura === f.factura;
+                /* Raya gruesa al cambiar de placa, fina al cambiar de entrega; los ítems de una misma entrega van pegados. */
+                const ant = r > 0 ? enPantalla[r - 1] : null;
+                const grupo = !ant ? "" : (ant.placa ?? "") !== (f.placa ?? "") || ant.fecha_sm !== f.fecha_sm ? "placa" : ant.entrega !== f.entrega ? "nueva" : "rep";
                 const malo = malos.get(k);
                 return (
-                  <tr key={f.id} className={(sel.has(k) ? "sel " : "") + (rep ? "rep" : r > 0 ? "nueva" : "")}>
+                  <tr key={f.id} className={(sel.has(k) ? "sel " : "") + grupo}>
                     {puedeEditar && (
                       <td className="c">
                         <input type="checkbox" aria-label={`Escoger ${f.factura ?? f.entrega} posición ${f.pos}`} checked={sel.has(k)}
@@ -704,7 +709,7 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
                       const ed = editando && editando.r === r && editando.c === c;
                       return (
                         <td key={col.id} data-rc={`${r}-${c}`}
-                            className={[col.n && "n", col.id === "fac" && "fac", col.edita && "ed", col.id === "obs" && "obs", dentro && "en", activa && "activa", esMalo && "malo", rell && "rell", ed && "editando"].filter(Boolean).join(" ")}
+                            className={["k-" + col.id, col.n && "n", col.id === "fac" && "fac", col.edita && "ed", col.id === "obs" && "obs", dentro && "en", activa && "activa", esMalo && "malo", rell && "rell", ed && "editando"].filter(Boolean).join(" ")}
                             title={esMalo ? malo!.msg : undefined}
                             onMouseDown={(e) => bajarEnCelda(e, r, c)} onMouseEnter={() => entrarEnCelda(r, c)}
                             onDoubleClick={() => empezar({ r, c })}>
