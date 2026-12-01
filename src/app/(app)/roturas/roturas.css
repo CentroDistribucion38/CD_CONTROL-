@@ -2953,3 +2953,9 @@
 }
 .rt-rep .rp3-maq:focus { outline: none; border-color: var(--rt-tinta); box-shadow: 0 0 0 3px color-mix(in srgb, var(--rt-oro) 40%, transparent) }
 .rt-rep .rp3-maq::placeholder { font-weight: 500; font-size: 15px; letter-spacing: 0; color: var(--rt-gris) }
+
+/* LOS DOS BOTONES DEL ANÁLISIS: el Excel de lo revisado (blanco, con borde) y el informe PDF (oro). */
+.rt .inf-botones { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: flex-start; gap: 10px }
+.rt .inf-bt-2 { background: var(--rt-papel); border-color: var(--rt-tinta); color: var(--rt-tinta) }
+.rt .inf-bt-2:hover:not(:disabled) { background: var(--rt-oro); border-color: var(--rt-oro); color: var(--rt-sobre-oro) }
+@media (max-width: 720px) { .rt .inf-botones { justify-content: stretch } .rt .inf-botones > * { flex: 1 1 100% } .rt .inf-bt { width: 100%; justify-content: center } }

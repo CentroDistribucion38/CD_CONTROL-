@@ -12,6 +12,9 @@ import { leerMaestroHL } from "@/modulos/roturas/maestro-hl";
 import { MEDIDAS, medidasDe, nombreDim, lecturaReporte, type Dim, type Medida } from "@/modulos/roturas/medidas";
 import { DeDondeSale } from "./Cobro";
 import { BotonInformeSitio } from "./BotonInformeSitio";
+import { BotonExcelSitio } from "./BotonExcelSitio";
+import { misPermisos } from "@/lib/permisos";
+import { turnoYDia } from "@/modulos/roturas/cierre";
 import type { DatosSitio } from "./informe";
 import "../../roturas.css";
 import { SinTablas } from "../../comunes";
@@ -44,7 +47,7 @@ function hoyLocal() {
 export default async function AnalisisEnSitioPage(
   { searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }
 ) {
-  const datos = await leerRoturas(2000);
+  const [datos, permisos] = await Promise.all([leerRoturas(2000), misPermisos()]);
   /* Los HL salen del Maestro de Pasivos y los nombres de quién registró, del perfil. Si no se pueden leer, no es un error. */
   const [maestro, nombres] = await Promise.all([leerMaestroHL(await createClient()), nombresTodos().catch(() => ({} as Record<string, string>))]);
   if (datos.falta) return <div className="rt"><SinTablas /></div>;
@@ -274,6 +277,42 @@ export default async function AnalisisEnSitioPage(
       })),
   };
 
+  /* =====================================================================
+     EL EXCEL DEL TABLERO, SOLO CON LO REVISADO
+     ---------------------------------------------------------------------
+     «Exportar exactamente el Excel que exporto en el tablero, de acuerdo a
+     la fecha que le pongo, pero si los casos están revisados.»
+
+     Son las de este filtro (fecha, causa, proceso, área, quién la asume)
+     que el administrador ya marcó como revisadas en Tablero → Revisar
+     casos. La marca solo la lee él (RLS de roturas_revision), así que al
+     resto no le sale el botón: sin la marca, «solo revisados» saldría
+     vacío y parecería que no hay nada.
+     ===================================================================== */
+  let paraExcel: typeof vivas | null = null;
+  let enFiltroExcel = 0;
+  if (permisos.manda) {
+    const rv = await (await createClient()).from("roturas_revision").select("rotura_id").limit(10000);
+    const revisadas = new Set(((rv.data ?? []) as { rotura_id: string }[]).map((x) => x.rotura_id));
+    /* LA FECHA SE LEE COMO EN EL TABLERO —día de turno: el C de las 22:00 es del día
+       siguiente—, para que el día 1 dé aquí los mismos casos que el día 1 allá. */
+    const enDia = (r: typeof todas[number]) => {
+      if (!r.reportada_en) return !desde && !hasta;
+      const d = turnoYDia(r.reportada_en).dia;
+      return (!desde || d >= desde) && (!hasta || d <= hasta);
+    };
+    const delFiltro = todas.filter((r) => enDia(r)
+      && (!fCausa || r.causa === fCausa) && (!fProceso || r.proceso === fProceso)
+      && (!fArea || r.area === fArea) && (!fGrupo || r.grupo === fGrupo));
+    enFiltroExcel = delFiltro.length;
+    paraExcel = rv.error ? null : delFiltro
+      .filter((r) => revisadas.has(r.id))
+      .sort((a, b) => (b.reportada_en ?? "").localeCompare(a.reportada_en ?? ""));
+  }
+  const periodoExcel = !desde && !hasta ? "Todas las fechas"
+    : desde && hasta && desde !== hasta ? `Del ${fLargo(desde)} al ${fLargo(hasta)}`
+    : `Día ${fLargo(desde || hasta)}`;
+
   return (
     <div className="rt">
       <section className="cabeza">
@@ -293,7 +332,13 @@ export default async function AnalisisEnSitioPage(
             rejilla de DOS columnas, y con tres hijos el tercero se va a
             la columna ancha y el KPI sale mocho. */}
         <div className="cabeza-der">
-        <BotonInformeSitio datos={datosInforme} />
+        <div className="inf-botones">
+          {paraExcel && (
+            <BotonExcelSitio roturas={paraExcel} nombres={nombres} periodo={periodoExcel}
+              filtros={filtrosTexto} enFiltro={enFiltroExcel} />
+          )}
+          <BotonInformeSitio datos={datosInforme} />
+        </div>
         {/* ARRIBA VA LA PLATA Y NO LAS UNIDADES. Las unidades siguen
             estando —en el recorrido y en las cifras de abajo— pero la
             pregunta con la que alguien entra a esta pantalla es cuánto
