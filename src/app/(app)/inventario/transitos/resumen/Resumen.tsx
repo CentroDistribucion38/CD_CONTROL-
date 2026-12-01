@@ -67,9 +67,9 @@ function tablaHtml(cab: string[], filas: (string | { v: string; css?: string; b?
     + `<tr>${cab.map((h) => `<th style="${TH}">${esc(h)}</th>`).join("")}</tr>`
     + filas.map((f) => `<tr>${f.map(celda).join("")}</tr>`).join("") + `</table>`;
 }
-function htmlSeccion(s: Seccion) {
+function htmlSeccion(s: Seccion, conTitulo = true) {
   const para = s.tipo.correos?.length ? ` ${s.tipo.correos.map(esc).join("; ")}` : "";
-  const intro = `<p style="font:11pt Calibri,Arial,sans-serif;margin:12px 0 4px"><b>${esc(s.tipo.nombre.toUpperCase())}</b>${para ? ` —${para}` : ""}</p>`;
+  const intro = conTitulo ? `<p style="font:11pt Calibri,Arial,sans-serif;margin:12px 0 4px"><b>${esc(s.tipo.nombre.toUpperCase())}</b>${para ? ` —${para}` : ""}</p>` : "";
   if (s.tipo.detalle === "item") {
     return intro + tablaHtml(["MATERIAL", "DESCRIPCION", "NoENTREGA", "POS", "FACTURA", "ALM", "ORIGEN", "CANTIDAD", "NoPEDIDO", "OBSERVACION", "ESTADO"],
       s.filas.map((f) => [f.material, f.descripcion ?? "", { v: f.entrega, b: true }, String(posNum(f.pos)), f.factura ?? "", f.alm_origen ?? "", f.origen ?? "",
@@ -80,7 +80,7 @@ function htmlSeccion(s: Seccion) {
       e.dias == null ? "" : String(e.dias), { v: e.observacion, b: true }, { v: e.estado, css: ESTILO_ESTADO[e.estado] }]));
 }
 type GrupoPT = { arribo: string | null; cd: string | null; material: string; descripcion: string | null; placa: string | null; estibas: number };
-function htmlPT(pt: GrupoPT[], total: number) {
+function htmlPT(pt: GrupoPT[], total: number, conTitulo = true) {
   const TDL = TD.replace("text-align:center", "text-align:left");
   let antes: string | null | undefined;
   const filas = pt.map((g) => {
@@ -88,26 +88,48 @@ function htmlPT(pt: GrupoPT[], total: number) {
     return `<tr><td style="${TD};font-weight:bold;text-align:right">${esc(fecha)}</td><td style="${TDL}">${esc(g.cd ?? "")}</td><td style="${TD};text-align:right">${esc(g.material)}</td>`
       + `<td style="${TDL};font-weight:bold">${esc(g.descripcion ?? "")}</td><td style="${TD}">${esc(g.placa ?? "")}</td><td style="${TD};text-align:right">${nf2.format(g.estibas)}</td></tr>`;
   }).join("");
-  return `<p style="font:11pt Calibri,Arial,sans-serif;margin:12px 0 4px"><b>Producto en tránsito.</b></p>`
+  return (conTitulo ? `<p style="font:11pt Calibri,Arial,sans-serif;margin:12px 0 4px"><b>Producto en tránsito.</b></p>` : "")
     + `<table style="border-collapse:collapse;margin:6px 0 14px"><tr>${["LLEGADA ESTIMADA", "CD", "MATERIAL", "DESCRIPCION", "PLACA", "Suma de ESTIBAS"].map((h) => `<th style="${TH}">${h}</th>`).join("")}</tr>`
     + filas + `<tr><td style="${TD};background:#D9E1F2;font-weight:bold;text-align:left" colspan="5">Total general</td><td style="${TD};background:#D9E1F2;font-weight:bold;text-align:right">${nf2.format(total)}</td></tr></table>`;
 }
 
-async function copiarHtml(html: string, texto: string) {
-  try {
-    if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
-      await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([texto], { type: "text/plain" }) })]);
-      return true;
-    }
-  } catch { /* se intenta a la antigua */ }
-  const div = document.createElement("div");
-  div.contentEditable = "true"; div.innerHTML = html;
-  Object.assign(div.style, { position: "fixed", left: "-9999px", top: "0" });
-  document.body.appendChild(div);
-  const r = document.createRange(); r.selectNodeContents(div);
-  const s = window.getSelection(); s?.removeAllRanges(); s?.addRange(r);
-  const ok = document.execCommand("copy");
-  s?.removeAllRanges(); div.remove();
+/** Un renglón vacío después de la tabla: al pegar, el cursor queda DEBAJO de ella y no dentro de la última celda. */
+const DESPUES = `<p style="font:11pt Calibri,Arial,sans-serif;margin:0">&nbsp;</p>`;
+
+/**
+ * COPIAR COMO TABLA DE VERDAD. Se hace igual que cuando se selecciona una tabla con el mouse y se da Ctrl+C: la tabla
+ * se pone en la página (invisible), se selecciona y se copia, y en ese momento se dejan en el portapapeles el HTML
+ * (Outlook y Excel lo pegan como tabla, con bordes y colores) y el texto con tabulaciones (por si algo solo pega texto,
+ * igual cae en columnas). Antes se dejaba como texto solo el nombre de la tabla, y eso era lo que pegaba Outlook.
+ */
+function copiarHtml(html: string): boolean {
+  const caja = document.createElement("div");
+  caja.innerHTML = html;
+  Object.assign(caja.style, { position: "fixed", left: "0", top: "0", opacity: "0", pointerEvents: "none", zIndex: "-1", background: "#fff", color: "#000" });
+  document.body.appendChild(caja);
+  const texto = caja.innerText;
+  const sel = window.getSelection();
+  const rango = document.createRange();
+  rango.selectNodeContents(caja);
+  sel?.removeAllRanges(); sel?.addRange(rango);
+  let puesto = false;
+  const alCopiar = (e: ClipboardEvent) => {
+    if (!e.clipboardData) return;
+    e.clipboardData.setData("text/html", html);
+    e.clipboardData.setData("text/plain", texto);
+    e.preventDefault(); puesto = true;
+  };
+  document.addEventListener("copy", alCopiar, true);
+  let ok = false;
+  try { ok = document.execCommand("copy") } catch { ok = false }
+  document.removeEventListener("copy", alCopiar, true);
+  sel?.removeAllRanges(); caja.remove();
+  if (ok && puesto) return true;
+  /* Si el navegador no dejó copiar así, se intenta con el portapapeles nuevo (también con el HTML y el texto en columnas). */
+  if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+    void navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([texto], { type: "text/plain" }) })]);
+    return true;
+  }
   return ok;
 }
 
@@ -145,24 +167,24 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima }: { filas: Transito
   const correos = [...new Set(conDatos.flatMap((s) => s.tipo.correos ?? []))];
 
   function htmlCorreo() {
-    const partes = conDatos.map(htmlSeccion);
+    const partes = conDatos.map((s) => htmlSeccion(s));
     if (pt.length) partes.splice(Math.min(1, partes.length), 0, htmlPT(pt, totalPT));
     return `<div style="font:11pt Calibri,Arial,sans-serif"><p style="font:11pt Calibri,Arial,sans-serif">Buen día,</p>${partes.join("")}</div>`;
   }
-  async function copiarCorreo(abrir: boolean) {
-    const ok = await copiarHtml(htmlCorreo(), asunto);
+  function copiarCorreo(abrir: boolean) {
+    const ok = copiarHtml(htmlCorreo());
     if (!ok) { avisar.mal("No se pudo copiar. Prueba otra vez."); return }
     if (abrir) {
       window.location.href = `mailto:${correos.map(encodeURIComponent).join(";")}?subject=${encodeURIComponent(asunto)}`;
       avisar.bien("Copiado. En el correo que se abrió, pega con Ctrl+V en el cuerpo.");
     } else avisar.bien("Resumen copiado. Pégalo con Ctrl+V en Outlook.");
   }
-  async function copiarSeccion(s: Seccion) {
-    const ok = await copiarHtml(htmlSeccion(s), s.tipo.nombre);
+  function copiarSeccion(s: Seccion) {
+    const ok = copiarHtml(htmlSeccion(s, false) + DESPUES);
     ok ? avisar.bien(`Tabla de ${s.tipo.nombre} copiada`) : avisar.mal("No se pudo copiar.");
   }
-  async function copiarPT() {
-    const ok = await copiarHtml(htmlPT(pt, totalPT), "Producto en tránsito");
+  function copiarPT() {
+    const ok = copiarHtml(htmlPT(pt, totalPT, false) + DESPUES);
     ok ? avisar.bien("Producto en tránsito copiado") : avisar.mal("No se pudo copiar.");
   }
 
