@@ -166,7 +166,8 @@ export function Cargar({ cargas, actuales, puedeEditar }: {
       <section className="cabeza"><div>
         <p className="ojo">INVENTARIO · TRÁNSITOS · CARGAR</p>
         <h1>Cargar transacciones</h1>
-        <p className="sub">Las tres de SAP. Escoges el archivo, ves lo que se leyó y solo al apretar «Cargar» se guarda.</p>
+        <p className="sub">Las tres de SAP. Escoges el archivo, ves lo que se leyó y solo al apretar «Cargar» se guarda.
+          {" "}Para ver lo cargado y corregir lo que vino mal (cantidades en 0, una fecha), ve a <Link href="/inventario/transitos/datos">Datos</Link>.</p>
       </div></section>
 
       <div className="tr-tres">

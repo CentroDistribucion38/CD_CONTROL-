@@ -402,3 +402,24 @@
 .fe.tr .tr-ico-cargando { width: 18px; height: 18px; border: 2px solid var(--fe-linea); border-top-color: var(--fe-tinta); border-radius: 50%; animation: tr-gira .8s linear infinite }
 @keyframes tr-gira { to { transform: rotate(360deg) } }
 @media (prefers-reduced-motion: reduce) { .fe.tr .tr-ico-cargando { animation-duration: 2.4s } }
+
+/* ---------- Datos: las tres transacciones como hojas de Excel ---------- */
+.fe.tr .tr-dt-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 14px; border-bottom: 1px solid var(--fe-linea) }
+.fe.tr .tr-dt-barra .tr-ayuda { flex: 1 1 320px; margin: 0 }
+.fe.tr .tr-dt-acciones { display: flex; gap: 8px; align-items: center; flex: none }
+.fe.tr .tr-dt table { min-width: 0 }
+.fe.tr .tr-dt thead tr:first-child th { top: 0; height: 36px }
+.fe.tr .tr-dt thead tr.tr-dt-filtros th { top: 36px; padding: 4px 6px; background: var(--fe-papel); cursor: default; border-bottom: 1.5px solid var(--fe-linea) }
+.fe.tr .tr-dt thead tr.tr-dt-filtros th input {
+  width: 100%; min-width: 64px; height: 28px; padding: 0 7px; border: 1px solid var(--fe-linea); border-radius: 0;
+  font: 500 12px var(--fe-texto); color: var(--fe-tinta); background: #fff; letter-spacing: 0; text-transform: none; user-select: text;
+}
+.fe.tr .tr-dt thead tr.tr-dt-filtros th input:focus { outline: none; border-color: var(--fe-tinta) }
+.fe.tr .tr-dt thead tr.tr-dt-filtros th.con input { border-color: #111; background: #FFF6D6; font-weight: 700 }
+.fe.tr .tr-dt td { padding: 7px 10px; vertical-align: middle }
+.fe.tr .tr-dt td.desc-c { min-width: 240px; max-width: 360px; overflow: hidden; text-overflow: ellipsis }
+.fe.tr .tr-dt td.editando { padding: 0 }
+.fe.tr .tr-dt .tr-celda-ed { height: 32px }
+.fe.tr .tr-hoja tbody tr td.corr { background: #FFF1C2; box-shadow: inset 3px 0 0 #FFC300 }
+.fe.tr .tr-hoja tbody tr td.corr.activa { box-shadow: inset 0 0 0 2px var(--fe-tinta) }
+.fe.tr .tr-dt-corr-ej { display: inline-block; width: 11px; height: 11px; vertical-align: -1px; background: #FFF1C2; box-shadow: inset 3px 0 0 #FFC300; border: 1px solid #E8D48A }

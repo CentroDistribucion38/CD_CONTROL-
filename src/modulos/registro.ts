@@ -920,6 +920,7 @@ export const MODULOS: Modulo[] = [
       /* TRÁNSITOS, EN EL ORDEN DEL PROCESO: se cargan las tres transacciones → se revisan los tránsitos y se les pone la
          novedad → se cruza la ZEXI contra la ZLTIC → el maestro (listas de novedad, centros con su ETA, materiales). */
       { nombre: "Cargar", ruta: "/inventario/transitos/cargar", rama: "transitos" },
+      { nombre: "Datos", ruta: "/inventario/transitos/datos", rama: "transitos" },
       { nombre: "Tránsitos", ruta: "/inventario/transitos", rama: "transitos" },
       { nombre: "Resumen", ruta: "/inventario/transitos/resumen", rama: "transitos" },
       { nombre: "Cruce ZEXI", ruta: "/inventario/transitos/zexi", rama: "transitos" },
