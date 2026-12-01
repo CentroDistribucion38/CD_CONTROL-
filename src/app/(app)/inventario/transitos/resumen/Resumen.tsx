@@ -284,7 +284,7 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima, correo }: { filas: 
    * la ZEXI, las dos transacciones, lo agregado a mano y los maestros. Lo que no está en esta pantalla se lee al pedirlo.
    */
   const [armandoLibro, setArmandoLibro] = useState(false);
-  async function bajarExcel() {
+  async function bajarExcel(listo = "Excel de tránsitos descargado") {
     setArmandoLibro(true);
     try {
       const sb = createClient();
@@ -318,49 +318,30 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima, correo }: { filas: 
       a.download = `TRANSITOS ${dmy(hoy).replace(/\//g, "-")}.xlsx`;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-      avisar.bien("Excel de tránsitos descargado");
+      avisar.bien(listo);
     } catch (e) {
       avisar.mal(`No se pudo armar el Excel: ${e instanceof Error ? e.message : String(e)}`);
     } finally { setArmandoLibro(false) }
   }
 
   /**
-   * EL CORREO YA ARMADO, SIN PEGAR NADA. Un enlace mailto: solo lleva Para, CC y asunto en texto plano —ningún programa
-   * de correo acepta tablas por ahí—. Por eso se baja un archivo de correo (.eml) con TODO adentro: Para, CC, asunto, el
-   * saludo, los textos con @menciones y las tablas con su diseño. La primera línea «X-Unsent: 1» hace que Outlook (el
-   * nuevo y el clásico) lo abra como CORREO NUEVO, listo para revisar y Enviar —no como un correo ya recibido—.
-   * Además queda copiado, por si el archivo no abre en Outlook: Ctrl+V en un correo nuevo.
+   * UN CLIC Y EL CORREO QUEDA LISTO PARA PEGAR. Un enlace mailto: solo lleva Para, CC y asunto en texto plano —ningún
+   * programa de correo acepta tablas ni adjuntos por ahí, y ninguna página puede pegar dentro de Outlook—, así que el
+   * mismo clic hace las tres cosas que sí se pueden:
+   *   1. deja copiado EL CORREO ENTERO (saludo, textos con @menciones y todas las tablas con su diseño);
+   *   2. abre el correo nuevo con Para, CC y asunto;
+   *   3. baja el Excel de tránsitos del día.
+   * En el correo queda: Ctrl+V en el cuerpo y adjuntar el Excel que se acaba de bajar.
    */
   function abrirOutlook() {
     const c = correoEntero();
-    if (!c) {
-      const q = [cc.length ? `cc=${cc.map(encodeURIComponent).join(";")}` : "", `subject=${encodeURIComponent(asunto)}`].filter(Boolean).join("&");
-      window.location.href = `mailto:${para.map(encodeURIComponent).join(";")}?${q}`;
-      return;
-    }
-    const cuerpo = `<div style="font-family:Calibri,'Segoe UI',Arial,sans-serif;color:#111">${c.html}</div>`;
-    copiarHtml(cuerpo + DESPUES);
-    const b64 = (t: string) => { const by = new TextEncoder().encode(t); let bin = ""; for (let i = 0; i < by.length; i += 0x8000) bin += String.fromCharCode(...by.subarray(i, i + 0x8000)); return btoa(bin) };
-    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="font-family:Calibri,'Segoe UI',Arial,sans-serif;font-size:11pt;color:#111">${cuerpo}<p>&nbsp;</p></body></html>`;
-    const eml = [
-      "X-Unsent: 1",
-      `To: ${para.join(", ")}`,
-      ...(cc.length ? [`Cc: ${cc.join(", ")}`] : []),
-      `Subject: =?UTF-8?B?${b64(asunto)}?=`,
-      "MIME-Version: 1.0",
-      'Content-Type: text/html; charset="utf-8"',
-      "Content-Transfer-Encoding: base64",
-      "",
-      (b64(html).match(/.{1,76}/g) ?? []).join("\r\n"),
-      "",
-    ].join("\r\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([eml], { type: "message/rfc822" }));
-    a.download = `${asunto.replace(/\//g, "-")}.eml`;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
-    marcar("todo");
-    avisar.bien(`Correo listo con las ${c.tablas} tablas: abre el archivo «${a.download}» que se acaba de bajar y Outlook lo abre como correo nuevo, con Para, CC y todo adentro. Solo revisa y Enviar.`);
+    const copio = c ? copiarHtml(`<div style="font-family:Calibri,'Segoe UI',Arial,sans-serif;color:#111">${c.html}</div>` + DESPUES) : false;
+    const q = [cc.length ? `cc=${cc.map(encodeURIComponent).join(";")}` : "", `subject=${encodeURIComponent(asunto)}`].filter(Boolean).join("&");
+    window.location.href = `mailto:${para.map(encodeURIComponent).join(";")}?${q}`;
+    if (copio && c) marcar("todo");
+    void bajarExcel(copio && c
+      ? `Listo: correo abierto, las ${c.tablas} tablas copiadas y el Excel descargado. En el correo: clic en el cuerpo, Ctrl+V y adjunta el Excel.`
+      : "Correo abierto y Excel descargado. No se pudieron copiar las tablas: usa el ícono de copiar todo y pega con Ctrl+V.");
   }
 
   const maxTipo = Math.max(1, ...secciones.map((s) => s.entregas.length));
@@ -387,10 +368,10 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima, correo }: { filas: 
         </div>
         <div className="tr-rs-acciones">
           <BotonCopiar todas hecho={copiado === "todo"} onClick={copiarTodo} disabled={!conDatos.length && !pt.length} titulo="Copiar todas las tablas (al pegar, cada una queda aparte)" />
-          <button type="button" className="tr-ico" onClick={bajarExcel} disabled={armandoLibro} title="Descargar el Excel de tránsitos (resumen, PT, cruce, ZEXI, ZLTIC, ZCR1 y maestros)" aria-label="Descargar el Excel de tránsitos">
+          <button type="button" className="tr-ico" onClick={() => void bajarExcel()} disabled={armandoLibro} title="Descargar el Excel de tránsitos (resumen, PT, cruce, ZEXI, ZLTIC, ZCR1 y maestros)" aria-label="Descargar el Excel de tránsitos">
             {armandoLibro ? <span className="tr-ico-cargando" aria-hidden /> : <svg viewBox="0 0 24 24" aria-hidden><rect x="4" y="3" width="16" height="18" /><path d="M8 8l4 6M12 8l-4 6" /><path d="M14 9h3M14 13h3M8 17h9" /></svg>}
           </button>
-          <button type="button" className="tr-ico" onClick={abrirOutlook} title={`Bajar el correo armado para Outlook (Para, CC, asunto y todas las tablas) · Para: ${para.join("; ")}${cc.length ? ` · CC: ${cc.join("; ")}` : ""}`} aria-label="Bajar el correo armado para Outlook">
+          <button type="button" className="tr-ico" onClick={abrirOutlook} title={`Abrir el correo (Para, CC y asunto), copiar todas las tablas y bajar el Excel: en el correo, Ctrl+V y adjuntar · Para: ${para.join("; ")}${cc.length ? ` · CC: ${cc.join("; ")}` : ""}`} aria-label="Abrir el correo con las tablas copiadas y el Excel descargado">
             <svg viewBox="0 0 24 24" aria-hidden><rect x="3" y="5" width="18" height="14" /><path d="M3 6l9 7 9-7" /></svg>
           </button>
         </div>
