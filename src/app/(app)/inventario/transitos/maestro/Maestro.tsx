@@ -345,15 +345,17 @@ function Correo({ correo, puedeEditar }: { correo: CorreoTr; puedeEditar: boolea
   const router = useRouter();
   const [avisar, avisos] = useAvisos();
   const [c, setC] = useState<CorreoTr>(correo);
-  const [nuevo, setNuevo] = useState<{ para: string; cc: string }>({ para: "", cc: "" });
+  type Campo = "para" | "cc" | "correos_pt";
+  const [nuevo, setNuevo] = useState<Record<Campo, string>>({ para: "", cc: "", correos_pt: "" });
   const [ocupado, setOcupado] = useState(false);
   const cambio = JSON.stringify(c) !== JSON.stringify(correo);
   const valido = (t: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(t);
-  function agregar(campo: "para" | "cc") {
+  function agregar(campo: Campo) {
     const lista = nuevo[campo].split(/[;,\s]+/).map((x) => x.trim()).filter(Boolean);
     const malos = lista.filter((x) => !valido(x));
     if (malos.length) { avisar.mal(`No está bien escrito: ${malos.join(", ")}`); return }
-    const ya = new Set([...c.para, ...c.cc].map((x) => x.toLowerCase()));
+    /* Para y CC no se repiten entre sí; «Avisar a» del producto en tránsito es otra lista (puede repetir a alguien del Para). */
+    const ya = new Set((campo === "correos_pt" ? c.correos_pt : [...c.para, ...c.cc]).map((x) => x.toLowerCase()));
     setC((x) => ({ ...x, [campo]: [...x[campo], ...lista.filter((m) => !ya.has(m.toLowerCase()))] }));
     setNuevo((x) => ({ ...x, [campo]: "" }));
   }
@@ -364,9 +366,10 @@ function Correo({ correo, puedeEditar }: { correo: CorreoTr; puedeEditar: boolea
     if (error) { avisar.mal(/tr_correo/.test(error.message) ? "Falta correr en Supabase el SQL 2026-12-transitos-correo.sql." : error.message); return }
     avisar.bien("Correo guardado"); router.refresh();
   }
-  const lista = (campo: "para" | "cc", titulo: string) => (
+  const lista = (campo: Campo, titulo: string, ayuda?: string) => (
     <section className="tr-caja tr-correo-caja">
       <h3>{titulo} <em>{c[campo].length}</em></h3>
+      {ayuda && <p className="tr-ayuda">{ayuda}</p>}
       <div className="tr-correos">
         {c[campo].length === 0 && <em>Nadie</em>}
         {c[campo].map((m) => (
@@ -397,6 +400,7 @@ function Correo({ correo, puedeEditar }: { correo: CorreoTr; puedeEditar: boolea
         <label className="tr-correo-campo"><span>Texto del producto en tránsito</span>
           <input className="tr-campo" value={c.texto_pt} disabled={!puedeEditar} onChange={(e) => setC((x) => ({ ...x, texto_pt: e.target.value }))} /></label>
       </section>
+      {lista("correos_pt", "Avisar a · producto en tránsito", "A quién se le asigna la tabla de producto en tránsito: salen con su @ antes del texto (como en cada novedad) y se suman al Para.")}
       {puedeEditar && cambio && (
         <div className="tr-guardar-barra">
           <span>Cambios sin guardar en el correo</span>

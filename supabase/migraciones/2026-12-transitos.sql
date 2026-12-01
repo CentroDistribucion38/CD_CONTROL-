@@ -1187,3 +1187,5 @@ begin
 end $$;
 revoke all on function public.tr_guardar(jsonb) from public, anon;
 grant execute on function public.tr_guardar(jsonb) to authenticated;
+alter table public.tr_correo add column if not exists correos_pt text[] not null default '{}';
+notify pgrst, 'reload schema';

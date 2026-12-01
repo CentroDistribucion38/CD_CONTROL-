@@ -160,8 +160,8 @@ function tablaPT(pt: GrupoPT[], total: number) {
   return tablaHtml([["LLEGADA ESTIMADA"], ["CD", "left"], ["MATERIAL", "right"], ["DESCRIPCIÓN", "left"], ["PLACA"], ["ESTIBAS", "right"]],
     filas, { texto: "TOTAL GENERAL", valor: nf2.format(total), span: 5 });
 }
-function htmlPT(pt: GrupoPT[], total: number, conTitulo = true, texto?: string) {
-  return (conTitulo ? tituloHtml("PRODUCTO EN TRÁNSITO", `${nf2.format(total)} estibas`) + textoHtml(texto) : "") + tablaPT(pt, total);
+function htmlPT(pt: GrupoPT[], total: number, conTitulo = true, texto?: string, correos?: string[]) {
+  return (conTitulo ? tituloHtml("PRODUCTO EN TRÁNSITO", `${nf2.format(total)} estibas`) + textoHtml(textoSeccion({ texto: texto ?? "", correos: correos ?? [] })) : "") + tablaPT(pt, total);
 }
 
 /** Un renglón vacío después de la tabla: al pegar, el cursor queda DEBAJO de ella y no dentro de la última celda. */
@@ -238,7 +238,8 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima, correo }: { filas: 
   /* LOS DESTINATARIOS: el Para de siempre («Maestro → Correo») MÁS las personas de «Avisar a» de cada tabla que sale
      en el correo —a quien se le asigna una tabla se le manda—, sin repetir a nadie (ni entre Para y CC). */
   const mismo = (x: string) => x.trim().toLowerCase();
-  const para = [...new Map([...correo.para, ...conDatos.flatMap((s) => s.tipo.correos ?? [])].map((x) => [mismo(x), x.trim()])).values()];
+  const para = [...new Map([...correo.para, ...conDatos.flatMap((s) => s.tipo.correos ?? []), ...(pt.length ? correo.correos_pt ?? [] : [])]
+    .map((x) => [mismo(x), x.trim()])).values()];
   const enPara = new Set(para.map(mismo));
   const cc = correo.cc.filter((x) => !enPara.has(mismo(x)));
 
@@ -268,7 +269,7 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima, correo }: { filas: 
    *  maestro (el producto en tránsito después de la primera), como el correo de siempre. */
   function correoEntero(): { html: string; tablas: number } | null {
     const partes = conDatos.map((s) => htmlSeccion(s, true));
-    if (pt.length) partes.splice(Math.min(1, partes.length), 0, htmlPT(pt, totalPT, true, correo.texto_pt));
+    if (pt.length) partes.splice(Math.min(1, partes.length), 0, htmlPT(pt, totalPT, true, correo.texto_pt, correo.correos_pt));
     if (!partes.length) return null;
     const saludo = correo.saludo?.trim() ? `<p style="margin:0 0 6px;${FUENTE};font-size:11pt">${esc(correo.saludo.trim())}</p>` : "";
     return { html: saludo + partes.join(DESPUES), tablas: partes.length };
@@ -278,7 +279,7 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima, correo }: { filas: 
     if (c) copiar(c.html, "todo", `Correo copiado: ${c.tablas} tablas, cada una con su texto`);
   }
   const copiarSeccion = (s: Seccion) => copiar(htmlSeccion(s, true), s.tipo.id, `Tabla de ${s.tipo.nombre} copiada`);
-  const copiarPT = () => copiar(htmlPT(pt, totalPT, true, correo.texto_pt), "pt", "Tabla de producto en tránsito copiada");
+  const copiarPT = () => copiar(htmlPT(pt, totalPT, true, correo.texto_pt, correo.correos_pt), "pt", "Tabla de producto en tránsito copiada");
   /**
    * EL EXCEL DE TRÁNSITOS (el TRANSITOS.xlsm de siempre, ya cruzado): RESUMEN y PT como el correo, el cruce completo,
    * la ZEXI, las dos transacciones, lo agregado a mano y los maestros. Lo que no está en esta pantalla se lee al pedirlo.
@@ -416,7 +417,7 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima, correo }: { filas: 
           <div className="tr-rs-titulo" dangerouslySetInnerHTML={{ __html: tituloHtml("PRODUCTO EN TRÁNSITO", `${nf2.format(totalPT)} estibas`) }} />
           {pt.length > 0 && <BotonCopiar hecho={copiado === "pt"} onClick={copiarPT} titulo="Copiar la tabla de producto en tránsito" />}
         </div>
-        {correo.texto_pt?.trim() ? <p className="tr-rs-texto">{correo.texto_pt}</p> : null}
+        {textoSeccion({ texto: correo.texto_pt, correos: correo.correos_pt }) ? <p className="tr-rs-texto">{textoSeccion({ texto: correo.texto_pt, correos: correo.correos_pt })}</p> : null}
         {pt.length === 0
           ? <p className="fe-vacio" style={{ margin: "0 18px 16px" }}>No hay producto terminado en tránsito.</p>
           : <div className="tr-rs-vista" dangerouslySetInnerHTML={{ __html: tablaPT(pt, totalPT) }} />}

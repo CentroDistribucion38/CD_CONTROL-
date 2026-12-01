@@ -17,13 +17,17 @@ export type Transito = {
   actualizado_por_nombre: string | null; actualizado_en: string | null;
 };
 export type TipoNov = { id: string; nombre: string; orden: number; activo: boolean; correos?: string[]; detalle?: "entrega" | "item"; texto?: string };
-export type CorreoTr = { para: string[]; cc: string[]; saludo: string; texto_pt: string };
-export const CORREO_VACIO: CorreoTr = { para: [], cc: [], saludo: "Buen día,", texto_pt: "Producto en tránsito." };
+/** `correos_pt`: a quién se le asigna la tabla de producto en tránsito (sus @ en el correo y van al Para). */
+export type CorreoTr = { para: string[]; cc: string[]; saludo: string; texto_pt: string; correos_pt: string[] };
+export const CORREO_VACIO: CorreoTr = { para: [], cc: [], saludo: "Buen día,", texto_pt: "Producto en tránsito.", correos_pt: [] };
 /** Para y CC, saludo y texto del producto en tránsito del correo de «Tránsitos abiertos» (si no se ha corrido el SQL, vacío). */
 export async function leerCorreo(): Promise<CorreoTr> {
   const sb = await createClient();
-  const { data } = await sb.from("tr_correo").select("para, cc, saludo, texto_pt").eq("id", 1).maybeSingle();
-  return data ? { ...CORREO_VACIO, ...(data as Partial<CorreoTr>) } : CORREO_VACIO;
+  /* select * y no la lista de columnas: si todavía no se corrió el SQL de `correos_pt`, lo demás se sigue leyendo. */
+  const { data } = await sb.from("tr_correo").select("*").eq("id", 1).maybeSingle();
+  const d = (data ?? {}) as Partial<CorreoTr> & { id?: number };
+  delete d.id;
+  return data ? { ...CORREO_VACIO, ...d, correos_pt: d.correos_pt ?? [] } : CORREO_VACIO;
 }
 export type CausalNov = { id: string; tipo_id: string; nombre: string; orden: number; activo: boolean };
 export type CargaTr = { id: string; tipo: "zltic" | "zcr1" | "zexi"; archivo: string | null; filas: number; nuevas: number; creado_en: string; quien: string };
