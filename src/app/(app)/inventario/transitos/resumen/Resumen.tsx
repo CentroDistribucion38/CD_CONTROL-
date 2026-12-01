@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useAvisos } from "@/components/Aviso";
-import type { CargaTr, TipoNov, Transito } from "@/modulos/transitos/datos";
+import type { CargaTr, CorreoTr, TipoNov, Transito } from "@/modulos/transitos/datos";
 import { ordenTransito, posNum } from "@/modulos/transitos/orden";
 
 /**
@@ -117,8 +117,10 @@ function tablaSeccion(s: Seccion) {
     s.entregas.map((e) => [C(dmy(e.fecha_sm), "center", true), C(e.factura), C(e.entrega, "center", true), C(e.placa || "(en blanco)"), C(e.cd, "center", true),
       C(e.dias ?? "", "center", true), NOV(e.observacion), EST(e.estado)]));
 }
+/** El texto de la sección en el correo (con sus @menciones), como un párrafo normal justo encima de la tabla. */
+const textoHtml = (t?: string) => t?.trim() ? `<p style="margin:2px 0 8px;${FUENTE};font-size:11pt">${esc(t.trim())}</p>` : "";
 function htmlSeccion(s: Seccion, conTitulo = true) {
-  return (conTitulo ? tituloHtml(s.tipo.nombre.toUpperCase(), subSeccion(s)) : "") + tablaSeccion(s);
+  return (conTitulo ? tituloHtml(s.tipo.nombre.toUpperCase(), subSeccion(s)) + textoHtml(s.tipo.texto) : "") + tablaSeccion(s);
 }
 type GrupoPT = { arribo: string | null; cd: string | null; material: string; descripcion: string | null; placa: string | null; estibas: number };
 function tablaPT(pt: GrupoPT[], total: number) {
@@ -136,8 +138,8 @@ function tablaPT(pt: GrupoPT[], total: number) {
   return tablaHtml([["LLEGADA ESTIMADA"], ["CD", "left"], ["MATERIAL", "right"], ["DESCRIPCIÓN", "left"], ["PLACA"], ["ESTIBAS", "right"]],
     filas, { texto: "TOTAL GENERAL", valor: nf2.format(total), span: 5 });
 }
-function htmlPT(pt: GrupoPT[], total: number, conTitulo = true) {
-  return (conTitulo ? tituloHtml("PRODUCTO EN TRÁNSITO", `${nf2.format(total)} estibas`) : "") + tablaPT(pt, total);
+function htmlPT(pt: GrupoPT[], total: number, conTitulo = true, texto?: string) {
+  return (conTitulo ? tituloHtml("PRODUCTO EN TRÁNSITO", `${nf2.format(total)} estibas`) + textoHtml(texto) : "") + tablaPT(pt, total);
 }
 
 /** Un renglón vacío después de la tabla: al pegar, el cursor queda DEBAJO de ella y no dentro de la última celda. */
@@ -180,7 +182,7 @@ function copiarHtml(html: string): boolean {
   return ok;
 }
 
-export function Resumen({ filas: crudas, tipos, hoy, ultima }: { filas: Transito[]; tipos: TipoNov[]; hoy: string; ultima: CargaTr | null }) {
+export function Resumen({ filas: crudas, tipos, hoy, ultima, correo }: { filas: Transito[]; tipos: TipoNov[]; hoy: string; ultima: CargaTr | null; correo: CorreoTr }) {
   const [avisar, avisos] = useAvisos();
   const filas = useMemo(() => [...crudas].sort(ordenTransito), [crudas]);
 
@@ -211,7 +213,9 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima }: { filas: Transito
   const totalPT = pt.reduce((a, g) => a + g.estibas, 0);
 
   const asunto = `TRANSITOS ABIERTOS ${dmy(hoy)}`;
-  const correos = [...new Set(conDatos.flatMap((s) => s.tipo.correos ?? []))];
+  /* Los destinatarios: los de «Maestro → Correo» (Para y CC de siempre); si no hay, los de cada tipo con tabla. */
+  const para = correo.para.length ? correo.para : [...new Set(conDatos.flatMap((s) => s.tipo.correos ?? []))];
+  const cc = correo.para.length ? correo.cc : [];
 
 
   /**
@@ -235,16 +239,20 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima }: { filas: Transito
       avisar.bien(`${que}. Pega con Ctrl+V en el correo.`); marcar(clave);
     } else avisar.mal("No se pudo copiar. Prueba otra vez.");
   }
+  /** EL CORREO ENTERO: el saludo y, por cada sección, su título, su texto con @menciones y su tabla, en el orden del
+   *  maestro (el producto en tránsito después de la primera), como el correo de siempre. */
   function copiarTodo() {
     const partes = conDatos.map((s) => htmlSeccion(s, true));
-    if (pt.length) partes.splice(Math.min(1, partes.length), 0, htmlPT(pt, totalPT, true));
+    if (pt.length) partes.splice(Math.min(1, partes.length), 0, htmlPT(pt, totalPT, true, correo.texto_pt));
     if (!partes.length) return;
-    copiar(partes.join(DESPUES), "todo", `${partes.length} tablas copiadas, cada una aparte`);
+    const saludo = correo.saludo?.trim() ? `<p style="margin:0 0 6px;${FUENTE};font-size:11pt">${esc(correo.saludo.trim())}</p>` : "";
+    copiar(saludo + partes.join(DESPUES), "todo", `Correo copiado: ${partes.length} tablas, cada una con su texto`);
   }
   const copiarSeccion = (s: Seccion) => copiar(htmlSeccion(s, true), s.tipo.id, `Tabla de ${s.tipo.nombre} copiada`);
-  const copiarPT = () => copiar(htmlPT(pt, totalPT, true), "pt", "Tabla de producto en tránsito copiada");
+  const copiarPT = () => copiar(htmlPT(pt, totalPT, true, correo.texto_pt), "pt", "Tabla de producto en tránsito copiada");
   function abrirOutlook() {
-    window.location.href = `mailto:${correos.map(encodeURIComponent).join(";")}?subject=${encodeURIComponent(asunto)}`;
+    const q = [cc.length ? `cc=${cc.map(encodeURIComponent).join(";")}` : "", `subject=${encodeURIComponent(asunto)}`].filter(Boolean).join("&");
+    window.location.href = `mailto:${para.map(encodeURIComponent).join(";")}?${q}`;
   }
 
   const maxTipo = Math.max(1, ...secciones.map((s) => s.entregas.length));
@@ -271,7 +279,7 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima }: { filas: Transito
         </div>
         <div className="tr-rs-acciones">
           <BotonCopiar todas hecho={copiado === "todo"} onClick={copiarTodo} disabled={!conDatos.length && !pt.length} titulo="Copiar todas las tablas (al pegar, cada una queda aparte)" />
-          <button type="button" className="tr-ico" onClick={abrirOutlook} title={`Abrir Outlook · para: ${correos.join("; ")}`} aria-label="Abrir Outlook con los destinatarios">
+          <button type="button" className="tr-ico" onClick={abrirOutlook} title={`Abrir Outlook · Para: ${para.join("; ")}${cc.length ? ` · CC: ${cc.join("; ")}` : ""}`} aria-label="Abrir Outlook con los destinatarios">
             <svg viewBox="0 0 24 24" aria-hidden><rect x="3" y="5" width="18" height="14" /><path d="M3 6l9 7 9-7" /></svg>
           </button>
         </div>
@@ -305,7 +313,7 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima }: { filas: Transito
             <div className="tr-rs-titulo" dangerouslySetInnerHTML={{ __html: tituloHtml(s.tipo.nombre.toUpperCase(), subSeccion(s)) }} />
             <BotonCopiar hecho={copiado === s.tipo.id} onClick={() => copiarSeccion(s)} titulo={`Copiar la tabla de ${s.tipo.nombre}`} />
           </div>
-          {s.tipo.correos?.length ? <p className="tr-rs-para">Para: {s.tipo.correos.join(" · ")}</p> : null}
+          {s.tipo.texto?.trim() ? <p className="tr-rs-texto">{s.tipo.texto}</p> : null}
           <div className="tr-rs-vista" dangerouslySetInnerHTML={{ __html: tablaSeccion(s) }} />
         </section>
       ))}
@@ -316,7 +324,7 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima }: { filas: Transito
           <div className="tr-rs-titulo" dangerouslySetInnerHTML={{ __html: tituloHtml("PRODUCTO EN TRÁNSITO", `${nf2.format(totalPT)} estibas`) }} />
           {pt.length > 0 && <BotonCopiar hecho={copiado === "pt"} onClick={copiarPT} titulo="Copiar la tabla de producto en tránsito" />}
         </div>
-        <p className="tr-rs-para">Producto terminado (grupo PT del maestro) por llegada estimada.</p>
+        {correo.texto_pt?.trim() ? <p className="tr-rs-texto">{correo.texto_pt}</p> : null}
         {pt.length === 0
           ? <p className="fe-vacio" style={{ margin: "0 18px 16px" }}>No hay producto terminado en tránsito.</p>
           : <div className="tr-rs-vista" dangerouslySetInnerHTML={{ __html: tablaPT(pt, totalPT) }} />}

@@ -16,7 +16,15 @@ export type Transito = {
   tipo_id: string | null; tipo: string | null; causal_id: string | null; causal: string | null; observacion: string | null;
   actualizado_por_nombre: string | null; actualizado_en: string | null;
 };
-export type TipoNov = { id: string; nombre: string; orden: number; activo: boolean; correos?: string[]; detalle?: "entrega" | "item" };
+export type TipoNov = { id: string; nombre: string; orden: number; activo: boolean; correos?: string[]; detalle?: "entrega" | "item"; texto?: string };
+export type CorreoTr = { para: string[]; cc: string[]; saludo: string; texto_pt: string };
+export const CORREO_VACIO: CorreoTr = { para: [], cc: [], saludo: "Buen día,", texto_pt: "Producto en tránsito." };
+/** Para y CC, saludo y texto del producto en tránsito del correo de «Tránsitos abiertos» (si no se ha corrido el SQL, vacío). */
+export async function leerCorreo(): Promise<CorreoTr> {
+  const sb = await createClient();
+  const { data } = await sb.from("tr_correo").select("para, cc, saludo, texto_pt").eq("id", 1).maybeSingle();
+  return data ? { ...CORREO_VACIO, ...(data as Partial<CorreoTr>) } : CORREO_VACIO;
+}
 export type CausalNov = { id: string; tipo_id: string; nombre: string; orden: number; activo: boolean };
 export type CargaTr = { id: string; tipo: "zltic" | "zcr1" | "zexi"; archivo: string | null; filas: number; nuevas: number; creado_en: string; quien: string };
 export type CentroTr = { centro: string; cd: string; eta_dias: number };

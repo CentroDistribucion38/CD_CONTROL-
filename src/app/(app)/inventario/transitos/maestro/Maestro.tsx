@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useConfirmar } from "@/components/Confirmar";
 import { useAvisos } from "@/components/Aviso";
 import { usePedirTexto } from "@/components/PedirTexto";
-import type { CausalNov, CentroTr, MaterialTr, TipoNov } from "@/modulos/transitos/datos";
+import type { CausalNov, CentroTr, CorreoTr, MaterialTr, TipoNov } from "@/modulos/transitos/datos";
 
 /**
  * TRÁNSITOS · MAESTRO. Lo que el cruce necesita y cambia poco:
@@ -16,12 +16,12 @@ import type { CausalNov, CentroTr, MaterialTr, TipoNov } from "@/modulos/transit
  * Nada se borra que esté en uso: un tipo o una causal se APAGA y deja de salir en la lista, pero lo ya puesto se conserva.
  */
 
-type Hoja = "novedades" | "centros" | "materiales";
+type Hoja = "novedades" | "correo" | "centros" | "materiales";
 const nf0 = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 });
 const sinTilde = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-export function Maestro({ tipos, causales, centros, materiales, usados, puedeEditar }: {
-  tipos: TipoNov[]; causales: CausalNov[]; centros: CentroTr[]; materiales: MaterialTr[];
+export function Maestro({ tipos, causales, centros, materiales, usados, puedeEditar, correo }: {
+  tipos: TipoNov[]; causales: CausalNov[]; centros: CentroTr[]; materiales: MaterialTr[]; correo: CorreoTr;
   usados: Record<string, number>; puedeEditar: boolean;
 }) {
   const [hoja, setHoja] = useState<Hoja>("novedades");
@@ -34,7 +34,7 @@ export function Maestro({ tipos, causales, centros, materiales, usados, puedeEdi
       </div></section>
       <div className="fe-barra">
         <div className="fe-pes" role="tablist" style={{ flexWrap: "wrap" }}>
-          {([["novedades", "Novedades", tipos.length], ["centros", "Centros y ETA", centros.length], ["materiales", "Materiales", materiales.length]] as [Hoja, string, number][]).map(([h, n, c]) => (
+          {([["novedades", "Novedades", tipos.length], ["correo", "Correo", correo.para.length + correo.cc.length], ["centros", "Centros y ETA", centros.length], ["materiales", "Materiales", materiales.length]] as [Hoja, string, number][]).map(([h, n, c]) => (
             <button key={h} type="button" role="tab" aria-selected={hoja === h} className={hoja === h ? "on" : ""} onClick={() => setHoja(h)}>{n} <em>{nf0.format(c)}</em></button>
           ))}
         </div>
@@ -42,6 +42,7 @@ export function Maestro({ tipos, causales, centros, materiales, usados, puedeEdi
       {hoja === "novedades" && <Novedades tipos={tipos} causales={causales} usados={usados} puedeEditar={puedeEditar} />}
       {hoja === "centros" && <Centros centros={centros} puedeEditar={puedeEditar} />}
       {hoja === "materiales" && <Materiales materiales={materiales} puedeEditar={puedeEditar} />}
+      {hoja === "correo" && <Correo correo={correo} puedeEditar={puedeEditar} />}
     </>
   );
 }
@@ -109,6 +110,8 @@ function Novedades({ tipos, causales, usados, puedeEditar }: { tipos: TipoNov[];
                 ))}
               </ul>
               <div className="tr-tipo-mas">
+                <TextoTipo tipo={t} puedeEditar={puedeEditar} ocupado={ocupado}
+                           guardar={(texto) => hacer(supabase.from("tr_tipos").update({ texto }).eq("id", t.id), `Texto de ${t.nombre} guardado`)} />
                 <div className="fila"><span>Tabla en el Resumen</span>
                   <div className="tr-seg">
                     {(["entrega", "item"] as const).map((d) => (
@@ -313,6 +316,91 @@ function Materiales({ materiales, puedeEditar }: { materiales: MaterialTr[]; pue
         <div className="tr-guardar-barra">
           <span>{nf0.format(cambiadas.length)} cambio{cambiadas.length === 1 ? "" : "s"} sin guardar</span>
           <button type="button" className="btn plano" disabled={ocupado} onClick={() => setFilas(materiales)}>Descartar</button>
+          <button type="button" className="btn" disabled={ocupado} onClick={guardar}>{ocupado ? "Guardando…" : "Guardar"}</button>
+        </div>
+      )}
+    </>
+  );
+}
+
+/* ============================== EL TEXTO DE CADA TIPO EN EL CORREO ============================== */
+function TextoTipo({ tipo, puedeEditar, ocupado, guardar }: { tipo: TipoNov; puedeEditar: boolean; ocupado: boolean; guardar: (t: string) => Promise<boolean> }) {
+  const [v, setV] = useState(tipo.texto ?? "");
+  const cambio = v.trim() !== (tipo.texto ?? "").trim();
+  return (
+    <div className="fila arriba"><span>Texto en el correo</span>
+      {puedeEditar ? (
+        <div className="tr-texto-tipo">
+          <textarea className="tr-campo" rows={2} value={v} onChange={(e) => setV(e.target.value)} placeholder="Ej. @Nombre Apellido favor confirmar…" aria-label={`Texto del correo para ${tipo.nombre}`} />
+          {cambio && <button type="button" className="tr-mini" disabled={ocupado} onClick={() => guardar(v.trim())}>Guardar texto</button>}
+        </div>
+      ) : <em>{tipo.texto || "Sin texto"}</em>}
+    </div>
+  );
+}
+
+/* ============================== EL CORREO (Para, CC, saludo, texto del PT) ============================== */
+function Correo({ correo, puedeEditar }: { correo: CorreoTr; puedeEditar: boolean }) {
+  const supabase = useMemo(() => createClient(), []);
+  const router = useRouter();
+  const [avisar, avisos] = useAvisos();
+  const [c, setC] = useState<CorreoTr>(correo);
+  const [nuevo, setNuevo] = useState<{ para: string; cc: string }>({ para: "", cc: "" });
+  const [ocupado, setOcupado] = useState(false);
+  const cambio = JSON.stringify(c) !== JSON.stringify(correo);
+  const valido = (t: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(t);
+  function agregar(campo: "para" | "cc") {
+    const lista = nuevo[campo].split(/[;,\s]+/).map((x) => x.trim()).filter(Boolean);
+    const malos = lista.filter((x) => !valido(x));
+    if (malos.length) { avisar.mal(`No está bien escrito: ${malos.join(", ")}`); return }
+    const ya = new Set([...c.para, ...c.cc].map((x) => x.toLowerCase()));
+    setC((x) => ({ ...x, [campo]: [...x[campo], ...lista.filter((m) => !ya.has(m.toLowerCase()))] }));
+    setNuevo((x) => ({ ...x, [campo]: "" }));
+  }
+  async function guardar() {
+    setOcupado(true);
+    const { error } = await supabase.from("tr_correo").upsert({ id: 1, ...c });
+    setOcupado(false);
+    if (error) { avisar.mal(/tr_correo/.test(error.message) ? "Falta correr en Supabase el SQL 2026-12-transitos-correo.sql." : error.message); return }
+    avisar.bien("Correo guardado"); router.refresh();
+  }
+  const lista = (campo: "para" | "cc", titulo: string) => (
+    <section className="tr-caja tr-correo-caja">
+      <h3>{titulo} <em>{c[campo].length}</em></h3>
+      <div className="tr-correos">
+        {c[campo].length === 0 && <em>Nadie</em>}
+        {c[campo].map((m) => (
+          <span key={m} className="tr-correo">{m}
+            {puedeEditar && <button type="button" aria-label={`Quitar ${m}`} onClick={() => setC((x) => ({ ...x, [campo]: x[campo].filter((y) => y !== m) }))}>×</button>}
+          </span>
+        ))}
+      </div>
+      {puedeEditar && (
+        <form className="nueva" onSubmit={(e) => { e.preventDefault(); agregar(campo) }}>
+          <input className="tr-campo" value={nuevo[campo]} onChange={(e) => setNuevo((x) => ({ ...x, [campo]: e.target.value }))} placeholder="correo@ab-inbev.com (puedes pegar varios separados por ;)" aria-label={`Agregar a ${titulo}`} />
+          <button type="submit" className="tr-mini" disabled={!nuevo[campo].trim()}>Agregar</button>
+        </form>
+      )}
+    </section>
+  );
+  return (
+    <>
+      {avisos}
+      <p className="tr-ayuda">A quién va el correo de «Tránsitos abiertos» (el ícono del sobre en el Resumen lo abre con esta gente) y el saludo. El texto de cada sección se pone en Novedades, en la tarjeta de cada tipo.</p>
+      <div className="tr-correo-dos">
+        {lista("para", "Para")}
+        {lista("cc", "CC")}
+      </div>
+      <section className="tr-caja tr-correo-caja">
+        <label className="tr-correo-campo"><span>Saludo</span>
+          <input className="tr-campo" value={c.saludo} disabled={!puedeEditar} onChange={(e) => setC((x) => ({ ...x, saludo: e.target.value }))} /></label>
+        <label className="tr-correo-campo"><span>Texto del producto en tránsito</span>
+          <input className="tr-campo" value={c.texto_pt} disabled={!puedeEditar} onChange={(e) => setC((x) => ({ ...x, texto_pt: e.target.value }))} /></label>
+      </section>
+      {puedeEditar && cambio && (
+        <div className="tr-guardar-barra">
+          <span>Cambios sin guardar en el correo</span>
+          <button type="button" className="btn plano" disabled={ocupado} onClick={() => setC(correo)}>Descartar</button>
           <button type="button" className="btn" disabled={ocupado} onClick={guardar}>{ocupado ? "Guardando…" : "Guardar"}</button>
         </div>
       )}

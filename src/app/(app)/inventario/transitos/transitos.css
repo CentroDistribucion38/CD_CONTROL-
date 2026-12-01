@@ -387,3 +387,15 @@
 .fe.tr .tr-ord:hover { border-color: var(--fe-linea); color: var(--fe-tinta) }
 .fe.tr .tr-ord.on { background: #FFC300; color: #111; border-color: #111 }
 .fe.tr .tr-ord sub { font-size: 8px; margin-left: 1px }
+.fe.tr .tr-rs-texto { margin: 0 18px 8px; font: 400 13.5px Calibri, "Segoe UI", Arial, sans-serif; color: #111 }
+.fe.tr .tr-texto-tipo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; align-items: flex-start }
+.fe.tr .tr-texto-tipo textarea { min-height: 54px; padding: 8px 10px; resize: vertical; font: 500 12.5px var(--fe-texto); line-height: 1.4 }
+.fe.tr .tr-tipo-mas .fila > em { font-style: normal; font-size: 12px; color: var(--fe-gris); flex: 1 }
+.fe.tr .tr-correo-dos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px }
+@media (max-width: 900px) { .fe.tr .tr-correo-dos { grid-template-columns: 1fr } }
+.fe.tr .tr-correo-caja { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px }
+.fe.tr .tr-correo-caja h3 { margin: 0; font: 800 15px var(--fe-titulo) }
+.fe.tr .tr-correo-caja h3 em { font-style: normal; font: 600 12px var(--fe-texto); color: var(--fe-gris); margin-left: 6px }
+.fe.tr .tr-correo-caja .nueva { display: flex; gap: 6px }
+.fe.tr .tr-correo-campo { display: flex; flex-direction: column; gap: 5px }
+.fe.tr .tr-correo-campo span { font: 700 10px var(--fe-texto); letter-spacing: .1em; text-transform: uppercase; color: var(--fe-gris) }
