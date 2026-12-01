@@ -36,11 +36,32 @@ const obsDe = (f: Pick<Transito, "tipo" | "causal" | "observacion">) =>
   [`${f.tipo ?? ""} ${f.causal ?? ""}`.trim().toUpperCase(), f.observacion?.trim()].filter(Boolean).join(" · ");
 
 type Col = { t: string; w: number; f?: string; al?: "left" | "center" | "right" };
+/** Un número guardado como texto («2922», «4306896302») sale con el triangulito verde de Excel: se pasa a número.
+ *  Lo que empieza en cero («0260») se deja como texto para no perder el cero. */
+const aNumero = (v: unknown) => typeof v === "string" && /^[1-9]\d{0,14}$/.test(v) ? Number(v) : v;
+/** Una fórmula por fila: `{f}` con el número de la fila, y el resultado ya calculado para que se vea antes de recalcular. */
+type Formula = { col: number; f: (r: number) => string; resultado?: (fila: unknown[]) => unknown };
+const letra = (n: number) => { let s = ""; for (n++; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s };
 /** Una hoja de datos como TABLA de Excel: cabecera ámbar, filtro, fila de títulos fija, formatos por columna. */
-function hojaTabla(libro: ExcelJS.Workbook, nombre: string, cols: Col[], filas: unknown[][], opciones: { estadoCol?: number; tabla?: string; pestaña?: string } = {}) {
-  const ws = libro.addWorksheet(nombre, { views: [{ state: "frozen", ySplit: 1 }], properties: { tabColor: { argb: opciones.pestaña ?? AMB } },
+function hojaTabla(libro: ExcelJS.Workbook, nombre: string, cols: Col[], filasEn: unknown[][],
+  opciones: { estadoCol?: number; tabla?: string; pestaña?: string; formulas?: Formula[] } = {}) {
+  /* SIN CUADRÍCULA: las líneas las ponen los bordes de la tabla, no la rejilla gris de Excel. */
+  const ws = libro.addWorksheet(nombre, { views: [{ state: "frozen", ySplit: 1, showGridLines: false }], properties: { tabColor: { argb: opciones.pestaña ?? AMB } },
     pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "1:1" } });
-  ws.columns = cols.map((c) => ({ width: c.w }));
+  /* TODO EN UNA LÍNEA: el título no se parte en dos renglones; la columna se abre lo que pida el título
+     (más el botón del filtro). */
+  ws.columns = cols.map((c) => ({ width: Math.max(c.w, Math.ceil(c.t.length * 1.15) + 4) }));
+  const filas = filasEn.map((f) => f.map(aNumero));
+  /* LAS FÓRMULAS: la celda lleva la fórmula de Excel (con su resultado ya puesto), así que al cambiar una
+     fecha o pasar el día, Excel recalcula solo. Referencias A1 normales (B2, R2…), que Excel abre sin repararlas. */
+  for (const fm of opciones.formulas ?? []) {
+    filas.forEach((f, i) => {
+      const v = fm.resultado ? fm.resultado(f) : f[fm.col];
+      /* Una fecha como resultado va como número de serie de Excel (días desde 1899-12-30), que es lo que guarda Excel. */
+      const result = v instanceof Date ? (v.getTime() - Date.UTC(1899, 11, 30)) / 86_400_000 : v === null || v === "" ? undefined : v;
+      f[fm.col] = { formula: fm.f(i + 2), result };
+    });
+  }
   if (filas.length) {
     ws.addTable({
       name: opciones.tabla ?? nombre.replace(/[^A-Za-z0-9]/g, ""), ref: "A1", headerRow: true,
@@ -51,22 +72,31 @@ function hojaTabla(libro: ExcelJS.Workbook, nombre: string, cols: Col[], filas: 
     ws.addRow(cols.map((c) => c.t));
   }
   const cab = ws.getRow(1);
-  cab.height = 22;
-  cab.eachCell((c) => { c.fill = relleno(AMB); c.font = { name: FUENTE, size: 10, bold: true, color: { argb: NEG } }; c.alignment = { vertical: "middle", horizontal: "center", wrapText: true }; c.border = borde(NEG) });
+  cab.height = 20;
+  cab.eachCell((c) => { c.fill = relleno(AMB); c.font = { name: FUENTE, size: 10, bold: true, color: { argb: NEG } }; c.alignment = { vertical: "middle", horizontal: "center", wrapText: false }; c.border = borde(NEG) });
   for (let r = 2; r <= filas.length + 1; r++) {
     const fila = ws.getRow(r);
+    fila.height = 15;
     cols.forEach((c, i) => {
       const cel = fila.getCell(i + 1);
-      cel.font = { name: FUENTE, size: 10, color: { argb: NEG } };
+      const esEstado = opciones.estadoCol === i;
+      cel.font = { name: FUENTE, size: 10, bold: esEstado, color: { argb: NEG } };
       cel.border = borde(LINEA);
-      cel.alignment = { vertical: "middle", horizontal: c.al ?? (c.f ? "right" : "left") };
+      cel.alignment = { vertical: "middle", horizontal: esEstado ? "center" : c.al ?? (c.f ? "right" : "left"), wrapText: false };
       if (c.f) cel.numFmt = c.f;
     });
-    if (opciones.estadoCol != null) {
-      const cel = fila.getCell(opciones.estadoCol + 1);
-      const e = ESTADO[String(cel.value ?? "")];
-      if (e) { cel.fill = relleno(e[0]); cel.font = { name: FUENTE, size: 10, bold: true, color: { argb: e[1] } }; cel.alignment = { horizontal: "center", vertical: "middle" } }
-    }
+  }
+  /* EL COLOR DEL ESTADO ES FORMATO CONDICIONAL, no pintado a mano: si la fórmula cambia de A TIEMPO a ATRASADO
+     (o alguien escribe otro estado), el color cambia con ella. */
+  if (opciones.estadoCol != null && filas.length) {
+    const L = letra(opciones.estadoCol), ref = `${L}2:${L}${filas.length + 1}`;
+    ws.addConditionalFormatting({
+      ref,
+      rules: Object.entries(ESTADO).map(([txt, [fondo, tinta]], k) => ({
+        type: "expression" as const, priority: k + 1, formulae: [`$${L}2="${txt}"`],
+        style: { fill: { type: "pattern" as const, pattern: "solid" as const, bgColor: { argb: fondo } }, font: { bold: true, color: { argb: tinta } } },
+      })),
+    });
   }
   return ws;
 }
@@ -246,7 +276,13 @@ export async function armarLibroTransitos(d: DatosLibro): Promise<ArrayBuffer> {
     f.cantidad, f.umb ?? "", f.estibas, f.alm_origen ?? "", f.cd ?? "", f.origen ?? "", f.alm_destino ?? "", f.centro_destino ?? "", f.lote ?? "", Number(f.pedido) || f.pedido || "",
     f.eta_dias, fecha(f.arribo), f.dias_transito, fecha(f.f_entrada), f.h_entrada?.slice(0, 5) ?? "", fecha(f.f_salida), f.estado,
     f.tipo ?? "", f.causal ?? "", f.observacion ?? "", f.grupo ?? "", f.familia ?? "", f.actualizado_por_nombre ?? "",
-  ]), { estadoCol: 23, tabla: "Transitos" });
+  ]), { estadoCol: 23, tabla: "Transitos", formulas: [
+    /* Las mismas reglas del cruce de la app (v_tr_transitos): arribo = S.M. + ETA; días = hoy − S.M.;
+       A TIEMPO mientras el arribo no haya pasado, ATRASADO después, SIN ETA si falta el CD o la S.M. */
+    { col: 18, f: (r) => `IF(OR(B${r}="",R${r}=""),"",B${r}+R${r})` },
+    { col: 19, f: (r) => `IF(B${r}="","",TODAY()-B${r})` },
+    { col: 23, f: (r) => `IF(OR(B${r}="",R${r}=""),"SIN ETA",IF(B${r}+R${r}>=TODAY(),"A TIEMPO","ATRASADO"))` },
+  ] });
 
   /* 4. ZEXI — el stock del almacén de tránsito contra la ZLTIC */
   hojaTabla(libro, "ZEXI", [
@@ -257,13 +293,16 @@ export async function armarLibroTransitos(d: DatosLibro): Promise<ArrayBuffer> {
   ], [...d.cruce].sort((a, b) => Math.abs(b.diferencia) - Math.abs(a.diferencia) || a.material.localeCompare(b.material)).map((c) => [
     Number(c.material) || c.material, c.descripcion ?? "", c.centro ?? "", c.almacen ?? "", c.libre, c.control_cal, c.bloqueado, c.zexi, c.umb ?? "",
     c.transitos, c.manual_zexi || null, c.manual_zltic || null, c.renglones, c.diferencia, c.estado, c.grupo ?? "", c.familia ?? "",
-  ]), { estadoCol: 14, tabla: "Zexi" });
+  ]), { estadoCol: 14, tabla: "Zexi", formulas: [
+    /* DIFERENCIA = (ZEXI + a mano ZEXI) − (ZLTIC + a mano ZLTIC), como en el cruce de la app. */
+    { col: 13, f: (r) => `(H${r}+N(K${r}))-(J${r}+N(L${r}))` },
+  ] });
 
   /* 5. DATOS ZLTIC — la transacción tal como se cargó */
   hojaTabla(libro, "DATOS ZLTIC", [
     { t: "MATERIAL", w: 11, al: "center" }, { t: "DESCRIPCION", w: 36 }, { t: "NoENTREGA", w: 13, al: "center" }, { t: "POS", w: 6, al: "center" }, { t: "FECHA S/M", w: 11, f: "dd/mm/yyyy" },
     { t: "FACTURA", w: 13, al: "center" }, { t: "DESTINO", w: 9, al: "center" }, { t: "ALM", w: 7, al: "center" }, { t: "Origen", w: 9, al: "center" }, { t: "LOTE", w: 11 },
-    { t: "CANTIDAD", w: 11, f: "#,##0" }, { t: "UMB", w: 6, al: "center" }, { t: "NoPEDIDO", w: 12, al: "center" }, { t: "ALM.", w: 7, al: "center" }, { t: "Destino", w: 9, al: "center" }, { t: "PLACA", w: 12 },
+    { t: "CANTIDAD", w: 11, f: "#,##0" }, { t: "UMB", w: 6, al: "center" }, { t: "NoPEDIDO", w: 12, al: "center" }, { t: "ALM.", w: 7, al: "center" }, { t: "CE. DESTINO", w: 9, al: "center" }, { t: "PLACA", w: 12 },
   ], ts.map((f) => [Number(f.material) || f.material, f.descripcion ?? "", Number(f.entrega) || f.entrega, posNum(f.pos), fecha(f.fecha_sm), Number(f.factura) || f.factura || "",
     f.destino ?? "", f.alm_origen ?? "", f.origen ?? "", f.lote ?? "", f.cantidad, f.umb ?? "", Number(f.pedido) || f.pedido || "", f.alm_destino ?? "", f.centro_destino ?? "", f.placa ?? ""]),
   { tabla: "DatosZltic", pestaña: "FF8A8E8A" });
@@ -294,5 +333,10 @@ export async function armarLibroTransitos(d: DatosLibro): Promise<ArrayBuffer> {
   hojaTabla(libro, "MAESTRO", [{ t: "MATERIAL", w: 11, al: "center" }, { t: "DESCRIPCIÓN", w: 38 }, { t: "UNID. POR ESTIBA", w: 14, f: "#,##0" }, { t: "FAMILIA", w: 12 }, { t: "GRUPO", w: 8, al: "center" }],
     d.materiales.map((m) => [Number(m.material) || m.material, m.descripcion ?? "", m.unidades_estiba, m.familia ?? "", m.grupo ?? ""]), { tabla: "Maestro", pestaña: "FF8A8E8A" });
 
+  /* AL ABRIR, LA HOJA TRANSITOS (no el RESUMEN) y recalculado: las fórmulas usan HOY(). */
+  const iTr = libro.worksheets.findIndex((w) => w.name === "TRANSITOS");
+  libro.views = [{ x: 0, y: 0, width: 28800, height: 15000, firstSheet: 0, activeTab: Math.max(0, iTr), visibility: "visible" }];
+  if (iTr >= 0) { const v = libro.worksheets[iTr].views[0]; if (v) (v as { tabSelected?: boolean }).tabSelected = true }
+  libro.calcProperties = { fullCalcOnLoad: true };
   return libro.xlsx.writeBuffer() as Promise<ArrayBuffer>;
 }
