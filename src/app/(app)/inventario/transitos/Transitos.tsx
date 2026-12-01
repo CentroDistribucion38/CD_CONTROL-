@@ -178,6 +178,13 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
      APLICAR CAMBIOS (escribir, pegar, rellenar, borrar, la barra): todo pasa por aquí, así se puede deshacer.
      ===================================================================== */
   const porClave = useMemo(() => new Map(filas.map((f) => [clave(f), f])), [filas]);
+  /** Ítems que se llenaron solos y siguen al ítem del que salieron (copia → original). */
+  const siguen = useRef<Map<string, string>>(new Map());
+  const porEntrega = useMemo(() => {
+    const m = new Map<string, Transito[]>();
+    for (const f of filas) { if (!m.has(f.entrega)) m.set(f.entrega, []); m.get(f.entrega)!.push(f) }
+    return m;
+  }, [filas]);
   const deshacerPila = useRef<Lote[]>([]);
   const rehacerPila = useRef<Lote[]>([]);
 
@@ -221,6 +228,27 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
     if (!puedeEditar) return 0;
     const junto = new Map<string, Partial<Triple>>();
     for (const c of cambios) junto.set(c.k, { ...(junto.get(c.k) ?? {}), ...c.parcial });
+    /* LA NOVEDAD ES DE LA ENTREGA: «puse la primera, debe ponerse en el resto». Lo que se le pone a un ítem se copia
+       a los ítems VACÍOS de la misma entrega, y esas copias SIGUEN al primero (tipo, luego causal, luego observación)
+       hasta que a una se le cambie algo a mano: ahí queda por su cuenta. Un ítem que ya tenía novedad propia no se
+       toca; para cambiar la entrega entera se escoge el rango y se pega o se rellena. */
+    const tocadas = new Map<string, string>();
+    const directas = new Set(junto.keys());
+    const tri = (g: Transito): Triple => ({ tipo: textoDe(g, "tipo"), causal: textoDe(g, "causal"), obs: textoDe(g, "obs") });
+    const vacio = (t: Triple) => !t.tipo && !t.causal && !t.obs;
+    for (const k of directas) siguen.current.delete(k);
+    for (const [k, parcial] of [...junto]) {
+      const f = porClave.get(k); if (!f) continue;
+      const queda: Triple = { ...tri(f), ...parcial };
+      for (const g of porEntrega.get(f.entrega) ?? []) {
+        const kg = clave(g);
+        if (directas.has(kg)) continue;
+        const sigue = siguen.current.get(kg) === k;
+        if (!sigue && (vacio(queda) || !vacio(tri(g)))) continue;
+        junto.set(kg, queda); tocadas.set(kg, f.entrega);
+        if (vacio(queda)) siguen.current.delete(kg); else siguen.current.set(kg, k);
+      }
+    }
     const antes: Foto[] = [], despues: Foto[] = [];
     const ahora = new Date().toISOString();
     for (const [k, parcial] of junto) {
@@ -234,6 +262,11 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
       else despues.push({ k, nov: { ...r.nov, actualizado_por_nombre: r.nov.tipo_id ? yo : null, actualizado_en: r.nov.tipo_id ? ahora : null } });
     }
     if (!despues.length) return 0;
+    const extra = despues.filter((d) => tocadas.has(d.k));
+    if (extra.length) {
+      const ents = [...new Set(extra.map((d) => tocadas.get(d.k)))];
+      avisar.info(`También en ${nf0.format(extra.length)} ${extra.length === 1 ? "ítem" : "ítems"} más de ${ents.length === 1 ? `la entrega ${ents[0]}` : `${ents.length} entregas`} · Ctrl+Z lo deshace`);
+    }
     deshacerPila.current.push({ antes, despues });
     if (deshacerPila.current.length > 100) deshacerPila.current.shift();
     rehacerPila.current = [];
