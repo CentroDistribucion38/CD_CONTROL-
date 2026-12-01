@@ -58,7 +58,7 @@ function porEntrega(filas: Transito[]): FilaEntrega[] {
    NOVEDAD en letra negra gruesa sobre blanco; el estado en rojo o verde SUAVE (fondo claro, letra fuerte). Estilos en línea porque
    Outlook no lee hojas de estilo: así se pega igual a como se ve. */
 const AMB = "#FFC300", NEG = "#111111";
-const FUENTE = "font-family:Calibri,'Segoe UI',Arial,sans-serif;font-size:10.5pt";
+const FUENTE = "font-family:Calibri,'Segoe UI',Arial,sans-serif;font-size:10.5pt;line-height:1.35";
 const ESTILO_ESTADO: Record<string, string> = {
   ATRASADO: "background:#FBDDE0;color:#B0001E", "A TIEMPO": "background:#DDF2E5;color:#0B6B3A", "SIN ETA": "background:#FFF1C7;color:#7A5B00",
 };
@@ -68,8 +68,8 @@ const NOV = (v: string): Celda => ({ v, al: "left", b: true });
 const EST = (e: string): Celda => ({ v: e, al: "center", b: true, css: ESTILO_ESTADO[e] ?? "" });
 
 function tituloHtml(t: string, sub: string) {
-  return `<p style="margin:18px 0 6px;${FUENTE}"><span style="background:${AMB};color:${NEG};font-weight:bold;font-size:12pt;padding:3px 10px">${esc(t)}</span>`
-    + `&nbsp;&nbsp;<span style="color:#333;font-weight:bold">${esc(sub)}</span></p>`;
+  return `<p style="margin:18px 0 6px;${FUENTE}"><span style="display:inline-block;background:${AMB};color:${NEG};font-weight:bold;font-size:12pt;line-height:1.35;padding:3px 10px;vertical-align:middle">${esc(t)}</span>`
+    + `&nbsp;&nbsp;<span style="display:inline-block;color:#333;font-weight:bold;vertical-align:middle">${esc(sub)}</span></p>`;
 }
 function tablaHtml(cab: [string, Celda["al"]?][], filas: Celda[][], pie?: { texto: string; valor: string; span: number }) {
   const th = ([h, al]: [string, Celda["al"]?]) =>
@@ -205,15 +205,18 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima }: { filas: Transito
       copiarHtml(html + DESPUES) ? avisar.info(`${que} copiada como tabla (este navegador no deja copiar imágenes).`) : avisar.mal("No se pudo copiar.");
       return;
     }
+    /* LA FOTO LA TOMA EL MISMO NAVEGADOR (html-to-image dibuja la tabla tal cual la pinta Chrome). Antes era html2canvas,
+       que calcula la altura del texto por su cuenta y con Calibri en Windows dejaba las letras corridas hacia abajo y
+       cortadas. */
     const foto = (async () => {
-      const html2canvas = (await import("html2canvas")).default;
+      const { toBlob } = await import("html-to-image");
       const caja = document.createElement("div");
       caja.innerHTML = `<div style="font-family:Calibri,'Segoe UI',Arial,sans-serif;color:#111;background:#fff">${html}</div>`;
       Object.assign(caja.style, { position: "fixed", left: "-20000px", top: "0", padding: "4px 16px 16px", background: "#fff", width: "max-content" });
       document.body.appendChild(caja);
       try {
-        const lienzo = await html2canvas(caja, { scale: 2, backgroundColor: "#FFFFFF", logging: false });
-        const blob = await new Promise<Blob | null>((ok) => lienzo.toBlob(ok, "image/png"));
+        await new Promise((r) => requestAnimationFrame(() => r(null)));
+        const blob = await toBlob(caja, { pixelRatio: 2, backgroundColor: "#FFFFFF", cacheBust: true, style: { position: "static", left: "auto", top: "auto" } });
         if (!blob) throw new Error("No salió la imagen.");
         return blob;
       } finally { caja.remove() }
