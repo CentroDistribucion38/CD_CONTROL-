@@ -792,7 +792,9 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
                 const k = clave(f);
                 /* Raya gruesa al cambiar de placa, fina al cambiar de entrega; los ítems de una misma entrega van pegados. */
                 const ant = r > 0 ? enPantalla[r - 1] : null;
-                const grupo = !ant || orden.length ? "" : (ant.placa ?? "") !== (f.placa ?? "") || ant.fecha_sm !== f.fecha_sm ? "placa" : ant.entrega !== f.entrega ? "nueva" : "rep";
+                /* Las rayas de placa y entrega se ven SIEMPRE, se filtre u ordene como sea: al ordenar, los ítems de una misma
+                   entrega quedan juntos (el orden de siempre desempata), así que la agrupación se sigue leyendo. */
+                const grupo = !ant ? "" : (ant.placa ?? "") !== (f.placa ?? "") || ant.fecha_sm !== f.fecha_sm ? "placa" : ant.entrega !== f.entrega ? "nueva" : "rep";
                 const malo = malos.get(k);
                 return (
                   <tr key={f.id} className={(sel.has(k) ? "sel " : "") + grupo}>
