@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useAvisos } from "@/components/Aviso";
 import type { CargaTr, TipoNov, Transito } from "@/modulos/transitos/datos";
@@ -193,18 +193,23 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima }: { filas: Transito
   }
 
   /**
-   * TODO COMO UNA FOTO, CON UN CLIC. Las tablas se dibujan en la página (fuera de la vista), se fotografían en alta
-   * (×2) y la imagen queda en el portapapeles: en el correo se pega con Ctrl+V como una imagen limpia, igual se vea
-   * en Outlook, en el celular o reenviada. El portapapeles se pide EN EL MISMO clic (con la foto «por llegar»):
-   * si se esperara a terminar la foto, el navegador ya no deja copiar.
+   * COPIAR COMO IMAGEN — una tabla (el ícono de cada una) o todas juntas en una sola imagen (el ícono de arriba). Se
+   * dibuja la tabla con su título fuera de la vista, se fotografía en alta (×2) y la imagen queda en el portapapeles:
+   * se pega con Ctrl+V en Outlook, WhatsApp o Teams y se ve igual que aquí. El portapapeles se pide EN EL MISMO clic
+   * (con la foto «por llegar»): si se esperara a terminar la foto, el navegador ya no deja copiar. Si el navegador no
+   * deja copiar imágenes, se copia como tabla.
    */
-  function copiarImagen() {
-    if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) { avisar.mal("Este navegador no deja copiar imágenes. Usa «Copiar todo como tablas»."); return }
+  const [copiado, setCopiado] = useState<string | null>(null);
+  function copiarImagen(html: string, clave: string, que: string) {
+    if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) {
+      copiarHtml(html + DESPUES) ? avisar.info(`${que} copiada como tabla (este navegador no deja copiar imágenes).`) : avisar.mal("No se pudo copiar.");
+      return;
+    }
     const foto = (async () => {
       const html2canvas = (await import("html2canvas")).default;
       const caja = document.createElement("div");
-      caja.innerHTML = htmlTodo(false);
-      Object.assign(caja.style, { position: "fixed", left: "-20000px", top: "0", padding: "14px 18px", background: "#fff", width: "max-content" });
+      caja.innerHTML = `<div style="font-family:Calibri,'Segoe UI',Arial,sans-serif;color:#111;background:#fff">${html}</div>`;
+      Object.assign(caja.style, { position: "fixed", left: "-20000px", top: "0", padding: "4px 16px 16px", background: "#fff", width: "max-content" });
       document.body.appendChild(caja);
       try {
         const lienzo = await html2canvas(caja, { scale: 2, backgroundColor: "#FFFFFF", logging: false });
@@ -214,22 +219,17 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima }: { filas: Transito
       } finally { caja.remove() }
     })();
     navigator.clipboard.write([new ClipboardItem({ "image/png": foto })])
-      .then(() => avisar.bien("Imagen copiada. En el correo pégala con Ctrl+V."))
+      .then(() => {
+        avisar.bien(`${que} copiada como imagen. Pégala con Ctrl+V.`);
+        setCopiado(clave); setTimeout(() => setCopiado((c) => (c === clave ? null : c)), 1800);
+      })
       .catch((e) => avisar.mal(`No se pudo copiar la imagen: ${e instanceof Error ? e.message : String(e)}`));
   }
-  function copiarTablas() {
-    copiarHtml(htmlTodo(false) + DESPUES) ? avisar.bien("Todas las tablas copiadas. Pégalas con Ctrl+V en el correo.") : avisar.mal("No se pudo copiar. Prueba otra vez.");
-  }
+  const copiarTodo = () => copiarImagen(htmlTodo(false), "todo", "Todas las tablas");
+  const copiarSeccion = (s: Seccion) => copiarImagen(htmlSeccion(s, true), s.tipo.id, `Tabla de ${s.tipo.nombre}`);
+  const copiarPT = () => copiarImagen(htmlPT(pt, totalPT, true), "pt", "Tabla de producto en tránsito");
   function abrirOutlook() {
     window.location.href = `mailto:${correos.map(encodeURIComponent).join(";")}?subject=${encodeURIComponent(asunto)}`;
-  }
-  function copiarSeccion(s: Seccion) {
-    const ok = copiarHtml(htmlSeccion(s, false) + DESPUES);
-    ok ? avisar.bien(`Tabla de ${s.tipo.nombre} copiada`) : avisar.mal("No se pudo copiar.");
-  }
-  function copiarPT() {
-    const ok = copiarHtml(htmlPT(pt, totalPT, false) + DESPUES);
-    ok ? avisar.bien("Producto en tránsito copiado") : avisar.mal("No se pudo copiar.");
   }
 
   const maxTipo = Math.max(1, ...secciones.map((s) => s.entregas.length));
@@ -255,9 +255,10 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima }: { filas: Transito
             {ultima && <> ZLTIC del {cuando(ultima.creado_en).replace(/\.$/, "")}.</>}</p>
         </div>
         <div className="tr-rs-acciones">
-          <button type="button" className="btn" onClick={copiarImagen} disabled={!conDatos.length && !pt.length}>Copiar todo como imagen</button>
-          <button type="button" className="btn plano" onClick={copiarTablas} disabled={!conDatos.length && !pt.length}>Copiar todo como tablas</button>
-          <button type="button" className="btn plano" onClick={abrirOutlook} title={`Para: ${correos.join("; ")}`}>Abrir Outlook ({correos.length})</button>
+          <BotonCopiar todas hecho={copiado === "todo"} onClick={copiarTodo} disabled={!conDatos.length && !pt.length} titulo="Copiar todas las tablas como una imagen" />
+          <button type="button" className="tr-ico" onClick={abrirOutlook} title={`Abrir Outlook · para: ${correos.join("; ")}`} aria-label="Abrir Outlook con los destinatarios">
+            <svg viewBox="0 0 24 24" aria-hidden><rect x="3" y="5" width="18" height="14" /><path d="M3 6l9 7 9-7" /></svg>
+          </button>
         </div>
       </section>
 
@@ -287,7 +288,7 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima }: { filas: Transito
         <section key={s.tipo.id} id={`tipo-${s.tipo.id}`} className="tr-caja tr-rs-sec">
           <div className="tr-rs-cab">
             <div className="tr-rs-titulo" dangerouslySetInnerHTML={{ __html: tituloHtml(s.tipo.nombre.toUpperCase(), subSeccion(s)) }} />
-            <button type="button" className="btn plano" onClick={() => copiarSeccion(s)}>Copiar tabla</button>
+            <BotonCopiar hecho={copiado === s.tipo.id} onClick={() => copiarSeccion(s)} titulo={`Copiar la tabla de ${s.tipo.nombre} como imagen`} />
           </div>
           {s.tipo.correos?.length ? <p className="tr-rs-para">Para: {s.tipo.correos.join(" · ")}</p> : null}
           <div className="tr-rs-vista" dangerouslySetInnerHTML={{ __html: tablaSeccion(s) }} />
@@ -298,7 +299,7 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima }: { filas: Transito
       <section className="tr-caja tr-rs-sec" id="pt">
         <div className="tr-rs-cab">
           <div className="tr-rs-titulo" dangerouslySetInnerHTML={{ __html: tituloHtml("PRODUCTO EN TRÁNSITO", `${nf2.format(totalPT)} estibas`) }} />
-          {pt.length > 0 && <button type="button" className="btn plano" onClick={copiarPT}>Copiar tabla</button>}
+          {pt.length > 0 && <BotonCopiar hecho={copiado === "pt"} onClick={copiarPT} titulo="Copiar la tabla de producto en tránsito como imagen" />}
         </div>
         <p className="tr-rs-para">Producto terminado (grupo PT del maestro) por llegada estimada.</p>
         {pt.length === 0
@@ -327,4 +328,18 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima }: { filas: Transito
 
 function Estado({ e }: { e: Transito["estado"] }) {
   return <span className={"tr-etq " + (e === "ATRASADO" ? "mal" : e === "A TIEMPO" ? "bien" : "ojo")}>{e}</span>;
+}
+
+/** El ícono de copiar: una hoja (una tabla) o varias apiladas (todas). Al copiar, un momento en verde con el chulito. */
+function BotonCopiar({ todas, hecho, onClick, disabled, titulo }: { todas?: boolean; hecho: boolean; onClick: () => void; disabled?: boolean; titulo: string }) {
+  return (
+    <button type="button" className={"tr-ico" + (todas ? " fuerte" : "") + (hecho ? " hecho" : "")} onClick={onClick} disabled={disabled} title={titulo} aria-label={titulo}>
+      {hecho
+        ? <svg viewBox="0 0 24 24" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+        : todas
+          ? <svg viewBox="0 0 24 24" aria-hidden><rect x="10" y="10" width="11" height="11" /><path d="M7 17V7h10" /><path d="M4 14V4h10" /></svg>
+          : <svg viewBox="0 0 24 24" aria-hidden><rect x="8" y="8" width="13" height="13" /><path d="M16 8V3H3v13h5" /></svg>}
+      {todas && <span>Todas</span>}
+    </button>
+  );
 }
