@@ -431,13 +431,6 @@
 .tr-toolbox.tr-agregar { max-width: 780px; width: min(780px, calc(100vw - 24px)); outline: none }
 .tr-agregar .tr-ag-ayuda, .tr-agregar .tr-ag-nota { margin: 8px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--c-5b6b7f) }
 .tr-agregar .tr-ag-ayuda b, .tr-agregar .tr-ag-nota b { color: var(--c-04203f) }
-.tr-agregar .tr-ag-pegar {
-  margin-top: 14px; min-height: 150px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
-  border: 1.5px dashed #C9CFD8; background: #FAFBFC; cursor: text; text-align: center; padding: 18px;
-}
-.tr-agregar .tr-ag-pegar b { font: 800 22px "Archivo", system-ui, sans-serif; color: var(--c-04203f) }
-.tr-agregar .tr-ag-pegar span { font-size: 13px; color: var(--c-5b6b7f) }
-.tr-agregar .tr-ag-pegar .tr-mini { margin-top: 6px }
 .tr-agregar .tr-ag-tabla { margin-top: 14px; border: 1px solid #D5DCE5 }
 .tr-agregar .tr-ag-tabla table { width: 100%; border-collapse: collapse; font-size: 12.5px }
 .tr-agregar .tr-ag-tabla thead th { position: sticky; top: 0; background: #FFC300; color: #111; text-align: left; padding: 7px 8px; font: 800 10.5px "IBM Plex Sans", system-ui, sans-serif; letter-spacing: .08em; border-bottom: 1.5px solid #111 }
@@ -454,6 +447,7 @@
 .tr-agregar .tr-ag-x { width: 34px; height: 34px; border: 0; background: transparent; color: #8A94A3; font-size: 17px; cursor: pointer }
 .tr-agregar .tr-ag-x:hover { color: #C8102E }
 .tr-agregar .tr-ag-pie { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px; background: #FAFBFC; border-top: 1px solid #D5DCE5; font-size: 12.5px; color: var(--c-5b6b7f) }
-.tr-agregar .tr-ag-pie span { margin-left: auto }
+.tr-agregar .tr-ag-pie .cuenta { margin-left: auto }
 .tr-agregar .tr-ag-pie b { color: var(--c-04203f); font-variant-numeric: tabular-nums }
 .tr-agregar .tr-ag-pie em { font-style: normal; color: #C8102E; font-weight: 700 }
+.tr-agregar .tr-ag-tabla td input::placeholder { color: #A3ACB8 }
