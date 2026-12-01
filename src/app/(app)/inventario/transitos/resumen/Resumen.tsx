@@ -53,44 +53,63 @@ function porEntrega(filas: Transito[]): FilaEntrega[] {
   return r.sort((a, b) => ordenTransito({ ...a, pos: "0" }, { ...b, pos: "0" }));
 }
 
-/* ---------- El HTML para Outlook: estilos en línea, como las tablas de Excel pegadas en el correo ---------- */
-const TH = "border:1px solid #000;background:#D9E1F2;padding:3px 8px;font:bold 11pt Calibri,Arial,sans-serif;text-align:center;white-space:nowrap";
-const TD = "border:1px solid #000;padding:3px 8px;font:11pt Calibri,Arial,sans-serif;text-align:center;white-space:nowrap";
+/* ---------- Las tablas (pantalla, correo e imagen son la MISMA tabla) ----------
+   Con los colores de la app: título en recuadro ámbar, cabecera ámbar vivo con letra negra y borde negro; la NOVEDAD en
+   gris carbón con letra blanca; el estado en rojo o verde SUAVE (fondo claro, letra fuerte). Estilos en línea porque
+   Outlook no lee hojas de estilo: así se pega igual a como se ve. */
+const AMB = "#FFC300", NEG = "#111111", CARBON = "#3B3B3B";
+const FUENTE = "font-family:Calibri,'Segoe UI',Arial,sans-serif;font-size:10.5pt";
 const ESTILO_ESTADO: Record<string, string> = {
-  ATRASADO: "background:#FFC7CE;color:#9C0006", "A TIEMPO": "background:#C6EFCE;color:#006100", "SIN ETA": "background:#FFEB9C;color:#9C5700",
+  ATRASADO: "background:#FBDDE0;color:#B0001E", "A TIEMPO": "background:#DDF2E5;color:#0B6B3A", "SIN ETA": "background:#FFF1C7;color:#7A5B00",
 };
-function tablaHtml(cab: string[], filas: (string | { v: string; css?: string; b?: boolean })[][]) {
-  const celda = (c: string | { v: string; css?: string; b?: boolean }) => typeof c === "string"
-    ? `<td style="${TD}">${esc(c)}</td>`
-    : `<td style="${TD};${c.css ?? ""}${c.b ? ";font-weight:bold" : ""}">${esc(c.v)}</td>`;
-  return `<table style="border-collapse:collapse;margin:6px 0 14px">`
-    + `<tr>${cab.map((h) => `<th style="${TH}">${esc(h)}</th>`).join("")}</tr>`
-    + filas.map((f) => `<tr>${f.map(celda).join("")}</tr>`).join("") + `</table>`;
+type Celda = { v: string; al?: "left" | "center" | "right"; b?: boolean; css?: string };
+const C = (v: unknown, al: Celda["al"] = "center", b = false, css = ""): Celda => ({ v: String(v ?? ""), al, b, css });
+const NOV = (v: string): Celda => ({ v, al: "left", b: true, css: `background:${CARBON};color:#fff` });
+const EST = (e: string): Celda => ({ v: e, al: "center", b: true, css: ESTILO_ESTADO[e] ?? "" });
+
+function tituloHtml(t: string, sub: string) {
+  return `<p style="margin:18px 0 6px;${FUENTE}"><span style="background:${AMB};color:${NEG};font-weight:bold;font-size:12pt;padding:3px 10px">${esc(t)}</span>`
+    + `&nbsp;&nbsp;<span style="color:#333;font-weight:bold">${esc(sub)}</span></p>`;
+}
+function tablaHtml(cab: [string, Celda["al"]?][], filas: Celda[][], pie?: { texto: string; valor: string; span: number }) {
+  const th = ([h, al]: [string, Celda["al"]?]) =>
+    `<th style="background:${AMB};color:${NEG};padding:6px 11px;${FUENTE};font-size:9.5pt;font-weight:bold;text-align:${al ?? "center"};border:1px solid ${NEG};white-space:nowrap">${esc(h)}</th>`;
+  const td = (c: Celda) =>
+    `<td style="padding:5px 11px;${FUENTE};text-align:${c.al ?? "center"};border:1px solid #CFCFCF;white-space:nowrap;color:${NEG}${c.b ? ";font-weight:bold" : ""};${c.css ?? ""}">${esc(c.v)}</td>`;
+  const total = pie
+    ? `<tr><td colspan="${pie.span}" style="padding:6px 11px;${FUENTE};font-weight:bold;background:${CARBON};color:${AMB};border:1px solid ${CARBON}">${esc(pie.texto)}</td>`
+      + `<td style="padding:6px 11px;${FUENTE};font-weight:bold;text-align:right;background:${CARBON};color:${AMB};border:1px solid ${CARBON}">${esc(pie.valor)}</td></tr>`
+    : "";
+  return `<table style="border-collapse:collapse;border:1.5px solid ${NEG};margin:0 0 4px">`
+    + `<tr>${cab.map(th).join("")}</tr>` + filas.map((f) => `<tr>${f.map(td).join("")}</tr>`).join("") + total + `</table>`;
+}
+const subSeccion = (s: Seccion) => s.tipo.detalle === "item"
+  ? `${s.filas.length} ${s.filas.length === 1 ? "ítem" : "ítems"} · ${s.entregas.length} ${s.entregas.length === 1 ? "entrega" : "entregas"}`
+  : `${s.entregas.length} ${s.entregas.length === 1 ? "entrega" : "entregas"}${s.atrasadas ? ` · ${s.atrasadas} ${s.atrasadas === 1 ? "atrasada" : "atrasadas"}` : ""}`;
+function tablaSeccion(s: Seccion) {
+  if (s.tipo.detalle === "item") {
+    return tablaHtml([["MATERIAL"], ["DESCRIPCIÓN", "left"], ["NoENTREGA"], ["POS"], ["FACTURA"], ["ALM"], ["ORIGEN"], ["CANTIDAD", "right"], ["NoPEDIDO"], ["NOVEDAD", "left"], ["ESTADO"]],
+      s.filas.map((f) => [C(f.material, "center", true), C(f.descripcion, "left"), C(f.entrega, "center", true), C(posNum(f.pos)), C(f.factura), C(f.alm_origen), C(f.origen),
+        C(nf0.format(f.cantidad), "right", true), C(f.pedido), NOV(textoObs(f)), EST(f.estado)]));
+  }
+  return tablaHtml([["S.M."], ["FACTURA"], ["NoENTREGA"], ["PLACA"], ["CD"], ["DÍAS"], ["NOVEDAD", "left"], ["ESTADO"]],
+    s.entregas.map((e) => [C(dmy(e.fecha_sm), "center", true), C(e.factura), C(e.entrega, "center", true), C(e.placa || "(en blanco)"), C(e.cd, "center", true),
+      C(e.dias ?? "", "center", true), NOV(e.observacion), EST(e.estado)]));
 }
 function htmlSeccion(s: Seccion, conTitulo = true) {
-  const para = s.tipo.correos?.length ? ` ${s.tipo.correos.map(esc).join("; ")}` : "";
-  const intro = conTitulo ? `<p style="font:11pt Calibri,Arial,sans-serif;margin:12px 0 4px"><b>${esc(s.tipo.nombre.toUpperCase())}</b>${para ? ` —${para}` : ""}</p>` : "";
-  if (s.tipo.detalle === "item") {
-    return intro + tablaHtml(["MATERIAL", "DESCRIPCION", "NoENTREGA", "POS", "FACTURA", "ALM", "ORIGEN", "CANTIDAD", "NoPEDIDO", "OBSERVACION", "ESTADO"],
-      s.filas.map((f) => [f.material, f.descripcion ?? "", { v: f.entrega, b: true }, String(posNum(f.pos)), f.factura ?? "", f.alm_origen ?? "", f.origen ?? "",
-        nf0.format(f.cantidad), f.pedido ?? "", { v: textoObs(f), b: true }, { v: f.estado, css: ESTILO_ESTADO[f.estado] }]));
-  }
-  return intro + tablaHtml(["S.M.", "FACTURA", "NoENTREGA", "PLACA", "CD", "DIASENTRANSITO", "OBSERVACION", "ESTADO"],
-    s.entregas.map((e) => [{ v: dmy(e.fecha_sm), b: true }, e.factura ?? "", { v: e.entrega, b: true }, e.placa || "(en blanco)", { v: e.cd ?? "", b: true },
-      e.dias == null ? "" : String(e.dias), { v: e.observacion, b: true }, { v: e.estado, css: ESTILO_ESTADO[e.estado] }]));
+  return (conTitulo ? tituloHtml(s.tipo.nombre.toUpperCase(), subSeccion(s)) : "") + tablaSeccion(s);
 }
 type GrupoPT = { arribo: string | null; cd: string | null; material: string; descripcion: string | null; placa: string | null; estibas: number };
+function tablaPT(pt: GrupoPT[], total: number) {
+  let antes: string | null | undefined = "∅";
+  return tablaHtml([["LLEGADA ESTIMADA"], ["CD", "left"], ["MATERIAL", "right"], ["DESCRIPCIÓN", "left"], ["PLACA"], ["ESTIBAS", "right"]],
+    pt.map((g) => {
+      const fecha = g.arribo !== antes ? dmy(g.arribo) : ""; antes = g.arribo;
+      return [C(fecha, "center", true), C(g.cd, "left"), C(g.material, "right"), C(g.descripcion, "left", true), C(g.placa), C(nf2.format(g.estibas), "right", true)];
+    }), { texto: "TOTAL GENERAL", valor: nf2.format(total), span: 5 });
+}
 function htmlPT(pt: GrupoPT[], total: number, conTitulo = true) {
-  const TDL = TD.replace("text-align:center", "text-align:left");
-  let antes: string | null | undefined;
-  const filas = pt.map((g) => {
-    const fecha = g.arribo !== antes ? dmy(g.arribo) : ""; antes = g.arribo;
-    return `<tr><td style="${TD};font-weight:bold;text-align:right">${esc(fecha)}</td><td style="${TDL}">${esc(g.cd ?? "")}</td><td style="${TD};text-align:right">${esc(g.material)}</td>`
-      + `<td style="${TDL};font-weight:bold">${esc(g.descripcion ?? "")}</td><td style="${TD}">${esc(g.placa ?? "")}</td><td style="${TD};text-align:right">${nf2.format(g.estibas)}</td></tr>`;
-  }).join("");
-  return (conTitulo ? `<p style="font:11pt Calibri,Arial,sans-serif;margin:12px 0 4px"><b>Producto en tránsito.</b></p>` : "")
-    + `<table style="border-collapse:collapse;margin:6px 0 14px"><tr>${["LLEGADA ESTIMADA", "CD", "MATERIAL", "DESCRIPCION", "PLACA", "Suma de ESTIBAS"].map((h) => `<th style="${TH}">${h}</th>`).join("")}</tr>`
-    + filas + `<tr><td style="${TD};background:#D9E1F2;font-weight:bold;text-align:left" colspan="5">Total general</td><td style="${TD};background:#D9E1F2;font-weight:bold;text-align:right">${nf2.format(total)}</td></tr></table>`;
+  return (conTitulo ? tituloHtml("PRODUCTO EN TRÁNSITO", `${nf2.format(total)} estibas`) : "") + tablaPT(pt, total);
 }
 
 /** Un renglón vacío después de la tabla: al pegar, el cursor queda DEBAJO de ella y no dentro de la última celda. */
@@ -262,64 +281,29 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima }: { filas: Transito
         ))}
       </section>
 
-      {/* ---------- Una tabla por tipo de novedad ---------- */}
+      {/* ---------- Una tabla por tipo de novedad: lo que se ve es exactamente lo que se copia ---------- */}
       {conDatos.length === 0 && <p className="fe-vacio">Todavía no hay novedades puestas. Ponlas en <Link href="/inventario/transitos">Tránsitos</Link>.</p>}
       {conDatos.map((s) => (
         <section key={s.tipo.id} id={`tipo-${s.tipo.id}`} className="tr-caja tr-rs-sec">
           <div className="tr-rs-cab">
-            <div>
-              <h2>{s.tipo.nombre}</h2>
-              <p>{nf0.format(s.entregas.length)} {s.entregas.length === 1 ? "entrega" : "entregas"} · {nf0.format(s.filas.length)} ítems
-                {s.atrasadas ? <> · <b className="mal">{nf0.format(s.atrasadas)} {s.atrasadas === 1 ? "atrasada" : "atrasadas"}</b></> : null}
-                {s.tipo.correos?.length ? <> · para {s.tipo.correos.join(", ")}</> : null}</p>
-            </div>
+            <div className="tr-rs-titulo" dangerouslySetInnerHTML={{ __html: tituloHtml(s.tipo.nombre.toUpperCase(), subSeccion(s)) }} />
             <button type="button" className="btn plano" onClick={() => copiarSeccion(s)}>Copiar tabla</button>
           </div>
-          <div className="fe-tabla">
-            {s.tipo.detalle === "item" ? (
-              <table style={{ minWidth: 980 }}>
-                <thead><tr><th>Material</th><th>Descripción</th><th>Entrega</th><th className="n">Pos</th><th>Factura</th><th>Alm</th><th>Origen</th><th className="n">Cantidad</th><th>Pedido</th><th>Observación</th><th>Estado</th></tr></thead>
-                <tbody>{s.filas.map((f) => (
-                  <tr key={f.id}><td><b>{f.material}</b></td><td>{f.descripcion}</td><td><b>{f.entrega}</b></td><td className="n">{posNum(f.pos)}</td><td>{f.factura}</td><td>{f.alm_origen}</td><td>{f.origen}</td>
-                    <td className="n">{nf0.format(f.cantidad)}</td><td>{f.pedido}</td><td><b>{textoObs(f)}</b></td><td><Estado e={f.estado} /></td></tr>
-                ))}</tbody>
-              </table>
-            ) : (
-              <table style={{ minWidth: 900 }}>
-                <thead><tr><th>S.M.</th><th>Factura</th><th>Entrega</th><th>Placa</th><th>CD</th><th className="n">Días en tránsito</th><th>Observación</th><th>Estado</th></tr></thead>
-                <tbody>{s.entregas.map((e) => (
-                  <tr key={e.entrega}><td><b>{dmy(e.fecha_sm)}</b></td><td>{e.factura}</td><td><b>{e.entrega}</b><small>{e.items} {e.items === 1 ? "ítem" : "ítems"}</small></td>
-                    <td>{e.placa || <span className="sin">(en blanco)</span>}</td><td><b>{e.cd}</b></td><td className="n">{e.dias ?? ""}</td><td><b>{e.observacion}</b></td><td><Estado e={e.estado} /></td></tr>
-                ))}</tbody>
-              </table>
-            )}
-          </div>
+          {s.tipo.correos?.length ? <p className="tr-rs-para">Para: {s.tipo.correos.join(" · ")}</p> : null}
+          <div className="tr-rs-vista" dangerouslySetInnerHTML={{ __html: tablaSeccion(s) }} />
         </section>
       ))}
 
       {/* ---------- Producto en tránsito (PT) ---------- */}
       <section className="tr-caja tr-rs-sec" id="pt">
         <div className="tr-rs-cab">
-          <div>
-            <h2>Producto en tránsito</h2>
-            <p>Producto terminado (grupo PT del maestro) por llegada estimada · {nf2.format(totalPT)} estibas</p>
-          </div>
+          <div className="tr-rs-titulo" dangerouslySetInnerHTML={{ __html: tituloHtml("PRODUCTO EN TRÁNSITO", `${nf2.format(totalPT)} estibas`) }} />
           {pt.length > 0 && <button type="button" className="btn plano" onClick={copiarPT}>Copiar tabla</button>}
         </div>
-        <div className="fe-tabla">
-          <table style={{ minWidth: 760 }}>
-            <thead><tr><th>Llegada estimada</th><th>CD</th><th>Material</th><th>Descripción</th><th>Placa</th><th className="n">Estibas</th></tr></thead>
-            <tbody>
-              {pt.length === 0 && <tr><td className="nada" colSpan={6}>No hay producto terminado en tránsito.</td></tr>}
-              {pt.map((g, i) => (
-                <tr key={i} className={i > 0 && pt[i - 1].arribo === g.arribo ? "" : "tr-rs-nuevo"}>
-                  <td><b>{i > 0 && pt[i - 1].arribo === g.arribo ? "" : dmy(g.arribo)}</b></td><td>{g.cd}</td><td>{g.material}</td><td><b>{g.descripcion}</b></td><td>{g.placa}</td><td className="n">{nf2.format(g.estibas)}</td>
-                </tr>
-              ))}
-              {pt.length > 0 && <tr className="tr-rs-total"><td colSpan={5}><b>Total general</b></td><td className="n"><b>{nf2.format(totalPT)}</b></td></tr>}
-            </tbody>
-          </table>
-        </div>
+        <p className="tr-rs-para">Producto terminado (grupo PT del maestro) por llegada estimada.</p>
+        {pt.length === 0
+          ? <p className="fe-vacio" style={{ margin: "0 18px 16px" }}>No hay producto terminado en tránsito.</p>
+          : <div className="tr-rs-vista" dangerouslySetInnerHTML={{ __html: tablaPT(pt, totalPT) }} />}
       </section>
 
       {/* ---------- Lo que falta antes de enviar (al final y cerrado) ---------- */}
