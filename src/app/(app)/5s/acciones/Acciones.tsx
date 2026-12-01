@@ -31,6 +31,7 @@ import {
   type Accion5S, type Envio5S, type EstadoAccion, type Formato5S, type Inspeccion5S, type ItemInspeccion, type TipoAccion, type UsuarioApp,
 } from "@/modulos/cinco-s/cinco-s";
 import { CabezaVentana } from "../CabezaVentana";
+import { BotonAvisos } from "./AvisosAcciones";
 
 type Hallazgo = ItemInspeccion & { inspeccion_id: string };
 type Vista = "informes" | "mias" | "seguimiento";
@@ -331,6 +332,8 @@ export function Acciones({ envios, acciones, inspecciones, hallazgos, fotos, fot
           <p className="s5-ojo">EVALUACIONES · 5S Y PTL</p>
           <h1>Acciones</h1>
         </div>
+        <div className="s5a-cab-der">
+        <BotonAvisos />
         <div className="s5-seg" role="tablist" aria-label="Qué ver">
           {([
             ["informes", "Informes", nuevos ? `${nuevos} nuevo${nuevos === 1 ? "" : "s"}` : informes.length || null],
@@ -341,6 +344,7 @@ export function Acciones({ envios, acciones, inspecciones, hallazgos, fotos, fot
               {t}{n != null && <em className={v === "informes" && nuevos ? "nuevo" : ""}>{n}</em>}
             </button>
           ))}
+        </div>
         </div>
       </header>
 

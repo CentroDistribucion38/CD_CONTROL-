@@ -10,6 +10,25 @@
 .s5a-izq { margin-right: auto }
 .s5a-ayuda { font-size: 12px; color: var(--s5-gris) }
 
+/* ---------- cabecera: avisos al celular + pestañas ---------- */
+.s5a-cab-der { display: flex; align-items: stretch; gap: 8px; flex-wrap: wrap }
+.s5a-avisos { position: relative; gap: 8px }
+.s5a-avisos svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8 }
+.s5a-avisos i { width: 8px; height: 8px; background: var(--s5-rojo) }
+.s5a-avisos.si i { background: #1E8E4B }
+.s5a-av-b { display: flex; flex-direction: column; gap: 14px }
+.s5a-av-lista { list-style: none; margin: 0; padding: 0; border: 1px solid var(--s5-linea) }
+.s5a-av-lista li { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-left: 4px solid var(--s5-amarillo) }
+.s5a-av-lista li + li { border-top: 1px solid #EEF0F3 }
+.s5a-av-lista b { font: 800 14px var(--s5-titulo) }
+.s5a-av-lista span { font-size: 12.5px; color: var(--s5-gris) }
+.s5a-av-aqui { display: flex; flex-direction: column; gap: 10px }
+.s5a-av-aqui .fila { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.s5a-av-aqui .estado { margin-right: auto; display: inline-flex; align-items: center; gap: 8px; font: 800 14px var(--s5-titulo) }
+.s5a-av-aqui .estado::before { content: ""; width: 10px; height: 10px; background: var(--s5-rojo) }
+.s5a-av-aqui .estado.si::before { background: #1E8E4B }
+.s5a-av-aqui .nota { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--s5-gris) }
+
 /* ---------- escoger informe ---------- */
 .s5a-escoge { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
 .s5a-escoge > span { font: 700 11px var(--s5-texto); letter-spacing: .14em; text-transform: uppercase; color: var(--s5-gris) }
@@ -218,6 +237,9 @@
   .s5a-kpis > div:nth-child(4) { border-left: 1px solid var(--s5-linea) }
   .s5a-kpis > div:nth-child(n + 3) { border-top: 1px solid var(--s5-linea) }
   .s5a-kpis b { font-size: 28px }
+  .s5a-cab-der { width: 100% }
+  .s5a-avisos { width: 100%; justify-content: center }
+  .s5a-avisos.si { width: auto; margin-left: auto; min-height: 36px }
   .s5a .s5-cab .s5-seg { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) }
   .s5a .s5-cab .s5-seg button { padding: 0 6px }
 }
