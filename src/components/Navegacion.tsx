@@ -559,6 +559,7 @@ const ICONO_RUTA: Record<string, () => React.ReactElement> = {
   "/inventario/vertimiento/tablero": IconoTablero,
   "/inventario/transitos/cargar": IconoImportar,
   "/inventario/transitos": IconoCamion,
+  "/inventario/transitos/resumen": IconoTablero,
   "/inventario/transitos/zexi": IconoComparar,
   "/inventario/transitos/maestro": IconoLista,
   "/inventario/envase/cargar": IconoEntrada,

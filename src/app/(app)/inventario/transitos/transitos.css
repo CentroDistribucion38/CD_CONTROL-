@@ -296,3 +296,54 @@
 .tr-toolbox .tr-tb-hechos li { padding: 2px 0; font-variant-numeric: tabular-nums }
 .tr-toolbox .tr-tb-hechos span { color: var(--c-5b6b7f) }
 .fe.tr .tr-manual { color: var(--fe-ojo); font-weight: 700 }
+
+/* ---------- Resumen (el tablero del correo) ---------- */
+.fe.tr .tr-rs-acciones { display: flex; flex-direction: column; gap: 8px; justify-content: center; min-width: 200px }
+.fe.tr .tr-rs-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px; background: var(--fe-linea); border: 1px solid var(--fe-linea) }
+@media (max-width: 1100px) { .fe.tr .tr-rs-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)) } }
+@media (max-width: 560px) { .fe.tr .tr-rs-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+.fe.tr .tr-rs-kpi { background: var(--fe-papel); padding: 14px 16px; min-width: 0; box-shadow: inset 0 3px 0 var(--fe-linea) }
+.fe.tr .tr-rs-kpi span { display: block; font: 700 10px var(--fe-texto); letter-spacing: .12em; text-transform: uppercase; color: var(--fe-gris) }
+.fe.tr .tr-rs-kpi b { display: block; margin-top: 4px; font: 900 30px/1.05 var(--fe-titulo); letter-spacing: -.03em; font-variant-numeric: tabular-nums }
+.fe.tr .tr-rs-kpi em { display: block; margin-top: 4px; font-style: normal; font-size: 12px; color: var(--fe-gris) }
+.fe.tr .tr-rs-kpi.mal { box-shadow: inset 0 3px 0 var(--fe-mal) }
+.fe.tr .tr-rs-kpi.mal b { color: var(--fe-mal) }
+.fe.tr .tr-rs-kpi.ojo { box-shadow: inset 0 3px 0 var(--fe-aviso) }
+.fe.tr .tr-rs-kpi.ojo b { color: var(--fe-ojo) }
+
+.fe.tr .tr-rs-barras { padding: 14px 18px 16px; display: flex; flex-direction: column; gap: 8px }
+.fe.tr .tr-rs-barras h2 { margin: 0 0 4px; font: 800 15px var(--fe-titulo) }
+.fe.tr .tr-rs-barra { display: grid; grid-template-columns: minmax(140px, 220px) minmax(0, 1fr) minmax(170px, auto); gap: 12px; align-items: center; font-size: 13px; color: var(--fe-tinta); text-decoration: none }
+.fe.tr .tr-rs-barra .nom { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.fe.tr .tr-rs-barra .pista { height: 14px; background: var(--fe-fondo) }
+.fe.tr .tr-rs-barra .pista i { display: block; height: 100%; background: var(--fe-tinta); min-width: 2px }
+.fe.tr .tr-rs-barra .val { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--fe-gris) }
+.fe.tr .tr-rs-barra .val b { color: var(--fe-tinta); margin-right: 4px }
+.fe.tr .tr-rs-barra .val em { font-style: normal; color: var(--fe-mal); font-weight: 600 }
+.fe.tr .tr-rs-barra.cero { opacity: .45; pointer-events: none }
+.fe.tr a.tr-rs-barra:hover .nom { text-decoration: underline }
+@media (max-width: 560px) { .fe.tr .tr-rs-barra { grid-template-columns: minmax(0, 1fr) auto; } .fe.tr .tr-rs-barra .pista { grid-column: 1 / -1; grid-row: 2 } }
+
+.fe.tr .tr-rs-sec { scroll-margin-top: 80px }
+.fe.tr .tr-rs-cab { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 14px 18px; border-bottom: 1px solid var(--fe-linea); box-shadow: inset 4px 0 0 var(--fe-acento) }
+.fe.tr .tr-rs-cab h2 { margin: 0; font: 900 19px var(--fe-titulo); letter-spacing: -.01em }
+.fe.tr .tr-rs-cab p { margin: 3px 0 0; font-size: 12.5px; color: var(--fe-gris); overflow-wrap: anywhere }
+.fe.tr .tr-rs-cab p b.mal { color: var(--fe-mal) }
+.fe.tr .tr-rs-sec .fe-tabla td { white-space: nowrap }
+.fe.tr .tr-rs-sec .fe-tabla td small { display: block; font-size: 11px; color: var(--fe-gris) }
+.fe.tr .tr-rs-sec tr.tr-rs-nuevo td { border-top: 1.5px solid color-mix(in srgb, var(--fe-tinta) 25%, var(--fe-linea)) }
+.fe.tr .tr-rs-sec tr.tr-rs-total td { background: var(--fe-fondo) }
+.fe.tr .tr-rs-sec .sin { color: var(--fe-gris) }
+.fe.tr .tr-tipo-mas { border-top: 1px solid var(--fe-linea); padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; background: color-mix(in srgb, var(--fe-fondo) 45%, #fff) }
+.fe.tr .tr-tipo-mas .fila { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+.fe.tr .tr-tipo-mas .fila.arriba { align-items: flex-start }
+.fe.tr .tr-tipo-mas .fila > span { width: 120px; flex: none; font: 700 10px var(--fe-texto); letter-spacing: .1em; text-transform: uppercase; color: var(--fe-gris); padding-top: 4px }
+.fe.tr .tr-tipo-mas .nueva { padding: 0; border: 0 }
+.fe.tr .tr-seg { display: flex; gap: 2px }
+.fe.tr .tr-seg button { min-height: 30px; padding: 0 10px; border: 1px solid var(--fe-linea); background: var(--fe-papel); font: 700 11.5px var(--fe-texto); color: var(--fe-gris); cursor: pointer; border-radius: 0 }
+.fe.tr .tr-seg button.on { background: var(--fe-tinta); border-color: var(--fe-tinta); color: #fff }
+.fe.tr .tr-correos { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; min-width: 0 }
+.fe.tr .tr-correos em { font-style: normal; font-size: 12px; color: var(--fe-gris) }
+.fe.tr .tr-correo { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; background: var(--fe-papel); border: 1px solid var(--fe-linea); font-size: 11.5px; overflow-wrap: anywhere; max-width: 100% }
+.fe.tr .tr-correo button { border: 0; background: none; cursor: pointer; font-size: 14px; line-height: 1; color: var(--fe-gris); padding: 0 3px }
+.fe.tr .tr-correo button:hover { color: var(--fe-mal) }

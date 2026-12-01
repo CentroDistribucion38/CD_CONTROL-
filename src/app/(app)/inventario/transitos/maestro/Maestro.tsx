@@ -54,6 +54,7 @@ function Novedades({ tipos, causales, usados, puedeEditar }: { tipos: TipoNov[];
   const [pedirTexto, ventana] = usePedirTexto();
   const [nuevoTipo, setNuevoTipo] = useState("");
   const [nuevas, setNuevas] = useState<Record<string, string>>({});
+  const [correoNuevo, setCorreoNuevo] = useState<Record<string, string>>({});
   const [ocupado, setOcupado] = useState(false);
 
   async function hacer(p: PromiseLike<{ error: { message: string } | null }>, bien: string) {
@@ -107,6 +108,41 @@ function Novedades({ tipos, causales, usados, puedeEditar }: { tipos: TipoNov[];
                   </li>
                 ))}
               </ul>
+              <div className="tr-tipo-mas">
+                <div className="fila"><span>Tabla en el Resumen</span>
+                  <div className="tr-seg">
+                    {(["entrega", "item"] as const).map((d) => (
+                      <button key={d} type="button" className={(t.detalle ?? "entrega") === d ? "on" : ""} disabled={!puedeEditar || ocupado}
+                              onClick={() => (t.detalle ?? "entrega") !== d && hacer(supabase.from("tr_tipos").update({ detalle: d }).eq("id", t.id), `${t.nombre}: tabla por ${d === "item" ? "ítem" : "entrega"}`)}>
+                        Por {d === "item" ? "ítem" : "entrega"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="fila arriba"><span>Avisar a</span>
+                  <div className="tr-correos">
+                    {(t.correos ?? []).length === 0 && <em>Nadie</em>}
+                    {(t.correos ?? []).map((c) => (
+                      <span key={c} className="tr-correo">{c}
+                        {puedeEditar && <button type="button" aria-label={`Quitar ${c}`} disabled={ocupado}
+                                                onClick={() => hacer(supabase.from("tr_tipos").update({ correos: (t.correos ?? []).filter((x) => x !== c) }).eq("id", t.id), `Quitado ${c}`)}>×</button>}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                {puedeEditar && (
+                  <form className="nueva" onSubmit={(e) => {
+                    e.preventDefault();
+                    const c = (correoNuevo[t.id] ?? "").trim();
+                    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c)) { avisar.mal("Ese correo no está bien escrito."); return }
+                    if ((t.correos ?? []).some((x) => x.toLowerCase() === c.toLowerCase())) { avisar.info("Ese correo ya está."); return }
+                    void hacer(supabase.from("tr_tipos").update({ correos: [...(t.correos ?? []), c] }).eq("id", t.id), `${c} agregado a ${t.nombre}`).then((ok) => { if (ok) setCorreoNuevo((x) => ({ ...x, [t.id]: "" })) });
+                  }}>
+                    <input className="tr-campo" type="email" value={correoNuevo[t.id] ?? ""} onChange={(e) => setCorreoNuevo((x) => ({ ...x, [t.id]: e.target.value }))} placeholder="correo@ab-inbev.com" aria-label={`Nuevo correo para ${t.nombre}`} />
+                    <button type="submit" className="tr-mini" disabled={ocupado || !(correoNuevo[t.id] ?? "").trim()}>Agregar correo</button>
+                  </form>
+                )}
+              </div>
               {puedeEditar && (
                 <form className="nueva" onSubmit={(e) => { e.preventDefault(); crearCausal(t) }}>
                   <input className="tr-campo" value={nuevas[t.id] ?? ""} onChange={(e) => setNuevas((x) => ({ ...x, [t.id]: e.target.value }))} placeholder="Nueva causal…" aria-label={`Nueva causal de ${t.nombre}`} />

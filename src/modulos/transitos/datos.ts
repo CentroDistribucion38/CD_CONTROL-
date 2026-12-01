@@ -16,7 +16,7 @@ export type Transito = {
   tipo_id: string | null; tipo: string | null; causal_id: string | null; causal: string | null; observacion: string | null;
   actualizado_por_nombre: string | null; actualizado_en: string | null;
 };
-export type TipoNov = { id: string; nombre: string; orden: number; activo: boolean };
+export type TipoNov = { id: string; nombre: string; orden: number; activo: boolean; correos?: string[]; detalle?: "entrega" | "item" };
 export type CausalNov = { id: string; tipo_id: string; nombre: string; orden: number; activo: boolean };
 export type CargaTr = { id: string; tipo: "zltic" | "zcr1" | "zexi"; archivo: string | null; filas: number; nuevas: number; creado_en: string; quien: string };
 export type CentroTr = { centro: string; cd: string; eta_dias: number };
@@ -28,7 +28,7 @@ export const hoyBogota = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Ame
 export async function leerListas(): Promise<{ falta: boolean; tipos: TipoNov[]; causales: CausalNov[] }> {
   const sb = await createClient();
   const [t, c] = await Promise.all([
-    sb.from("tr_tipos").select("id, nombre, orden, activo").order("orden").order("nombre"),
+    sb.from("tr_tipos").select("*").order("orden").order("nombre"),
     sb.from("tr_causales").select("id, tipo_id, nombre, orden, activo").order("orden").order("nombre"),
   ]);
   return { falta: falta(t.error?.message) || falta(c.error?.message), tipos: (t.data ?? []) as TipoNov[], causales: (c.data ?? []) as CausalNov[] };

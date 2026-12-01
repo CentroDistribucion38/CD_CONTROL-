@@ -921,6 +921,7 @@ export const MODULOS: Modulo[] = [
          novedad → se cruza la ZEXI contra la ZLTIC → el maestro (listas de novedad, centros con su ETA, materiales). */
       { nombre: "Cargar", ruta: "/inventario/transitos/cargar", rama: "transitos" },
       { nombre: "Tránsitos", ruta: "/inventario/transitos", rama: "transitos" },
+      { nombre: "Resumen", ruta: "/inventario/transitos/resumen", rama: "transitos" },
       { nombre: "Cruce ZEXI", ruta: "/inventario/transitos/zexi", rama: "transitos" },
       { nombre: "Maestro", ruta: "/inventario/transitos/maestro", rama: "transitos" },
     ],
