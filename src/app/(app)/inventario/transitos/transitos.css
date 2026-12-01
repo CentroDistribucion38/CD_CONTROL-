@@ -258,3 +258,41 @@
 .fe.tr .tr-partes li { display: inline-flex; align-items: center; gap: 10px; padding: 4px 4px 4px 12px; background: var(--fe-papel); border: 1px solid var(--fe-linea); font-size: 12.5px; min-width: 0 }
 .fe.tr .tr-partes li b { font-family: var(--fe-titulo); overflow-wrap: anywhere }
 .fe.tr .tr-partes li span { color: var(--fe-gris); white-space: nowrap; font-variant-numeric: tabular-nums }
+
+/* ---------- El toolbox de «Agregar manual» (Cruce ZEXI) ---------- */
+.tr-toolbox { max-width: 560px }
+.tr-toolbox .tr-tb-ojo { margin: 0 0 4px; font: 700 10.5px "IBM Plex Sans", system-ui, sans-serif; letter-spacing: .15em; color: var(--c-5b6b7f) }
+.tr-toolbox form { display: flex; flex-direction: column; gap: 12px; margin-top: 14px }
+.tr-toolbox .tr-tb-campo { display: flex; flex-direction: column; gap: 5px; min-width: 0 }
+.tr-toolbox .tr-tb-campo > span { font: 700 10.5px "IBM Plex Sans", system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--c-5b6b7f) }
+.tr-toolbox .tr-campo {
+  width: 100%; min-height: 44px; padding: 0 12px; font: 500 14px "IBM Plex Sans", system-ui, sans-serif; color: var(--c-04203f);
+  background: var(--c-eef1f5); border: 1.5px solid var(--c-d5dce5); border-radius: 0;
+}
+.tr-toolbox .tr-campo:focus { outline: none; background: #fff; border-color: var(--c-marca) }
+.tr-toolbox .tr-campo.num { text-align: right; font-variant-numeric: tabular-nums }
+.tr-toolbox .tr-tb-dos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 12px }
+@media (max-width: 480px) { .tr-toolbox .tr-tb-dos { grid-template-columns: 1fr } }
+.tr-toolbox .tr-tb-lado { display: flex; gap: 4px }
+.tr-toolbox .tr-tb-lado button {
+  flex: 1; min-height: 44px; padding: 0 10px; cursor: pointer; border-radius: 0;
+  border: 1px solid var(--c-d5dce5); background: var(--c-eef1f5); color: var(--c-5b6b7f);
+  font: 700 12.5px "Archivo", system-ui, sans-serif;
+}
+.tr-toolbox .tr-tb-lado button.on { background: var(--c-marca); border-color: var(--c-marca); color: var(--c-marca-txt) }
+.tr-toolbox .tr-tb-hoy {
+  margin: -4px 0 0; padding: 9px 11px; background: var(--c-eef1f5); font-size: 12.5px; color: var(--c-2c4361);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+}
+.tr-toolbox .tr-tb-hoy b { color: var(--c-04203f); font-variant-numeric: tabular-nums }
+.tr-toolbox .tr-tb-hoy b.mal { color: #C8102E }
+.tr-toolbox .tr-tb-hoy b.bien { color: #0F7A4A }
+.tr-toolbox .tr-tb-hoy .tr-mini { margin-left: auto }
+.tr-toolbox .tr-mini {
+  min-height: 32px; padding: 0 10px; border: 1px solid var(--c-d5dce5); border-radius: 0; background: #fff; cursor: pointer;
+  font: 700 12px "IBM Plex Sans", system-ui, sans-serif; color: var(--c-04203f);
+}
+.tr-toolbox .tr-tb-hechos { list-style: none; margin: 0; padding: 8px 11px; border-left: 3px solid #0F7A4A; background: #EAF6EF; font-size: 12.5px; max-height: 120px; overflow: auto }
+.tr-toolbox .tr-tb-hechos li { padding: 2px 0; font-variant-numeric: tabular-nums }
+.tr-toolbox .tr-tb-hechos span { color: var(--c-5b6b7f) }
+.fe.tr .tr-manual { color: var(--fe-ojo); font-weight: 700 }

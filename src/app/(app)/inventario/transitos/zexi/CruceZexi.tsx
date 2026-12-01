@@ -2,9 +2,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import * as XLSX from "xlsx";
+import { createClient } from "@/lib/supabase/client";
 import { useAvisos } from "@/components/Aviso";
-import type { CargaTr, CruceZexi as Fila } from "@/modulos/transitos/datos";
+import { useConfirmar } from "@/components/Confirmar";
+import { Selector, type OpcionSel } from "@/components/Selector";
+import type { CargaTr, CruceZexi as Fila, ManualTr, MaterialTr } from "@/modulos/transitos/datos";
 
 /**
  * TRÁNSITOS · CRUCE ZEXI CONTRA ZLTIC.
@@ -12,20 +16,39 @@ import type { CargaTr, CruceZexi as Fila } from "@/modulos/transitos/datos";
  * Por material: lo que SAP tiene en el almacén de tránsito (ZEXI) frente a lo que suman los renglones de la ZLTIC.
  * Si cuadra, el tránsito está completo; si no, la diferencia dice cuánto sobra (ZEXI tiene más) o falta (la ZLTIC trae
  * más de lo que hay en stock). Lo que está en una sola de las dos es lo primero que hay que revisar.
+ *
+ * «AGREGAR MANUAL EN UN TOOLBOX»: un SKU con su cantidad que suma al tránsito (ZLTIC) o al stock (ZEXI), para lo que
+ * se sabe y SAP todavía no muestra. Entra al cruce de una vez y queda en la lista del final, con quién y cuándo.
  */
 
 type Estado = "revisar" | Fila["estado"] | "todos";
-const nf0 = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 });
-const nfS = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0, signDisplay: "exceptZero" });
+type Lado = "zltic" | "zexi";
+const nf0 = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 3 });
+const nfS = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 3, signDisplay: "exceptZero" });
 const cuando = (ts: string) => new Date(ts).toLocaleString("es-CO", { day: "2-digit", month: "short", hour: "numeric", minute: "2-digit" });
 const sinTilde = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const NOMBRE: Record<Estado, string> = { revisar: "Por revisar", DIFERENCIA: "Diferencia", "SOLO ZEXI": "Solo ZEXI", "SOLO ZLTIC": "Solo ZLTIC", CUADRA: "Cuadra", todos: "Todos" };
+const LADO: Record<Lado, string> = { zltic: "Tránsito (ZLTIC)", zexi: "Stock (ZEXI)" };
+/** «1.234,5» / «1234.5» / «-200» → número. Como en Colombia: punto de miles y coma decimal. */
+function leerNum(t: string): number | null {
+  const s = t.trim().replace(/\s/g, "");
+  if (!s) return null;
+  const n = Number(/,/.test(s) ? s.replace(/\./g, "").replace(",", ".") : /^\-?\d{1,3}(\.\d{3})+$/.test(s) ? s.replace(/\./g, "") : s);
+  return Number.isFinite(n) ? n : null;
+}
 
-export function CruceZexi({ filas, error, hoy, zexi, zltic }: { filas: Fila[]; error: string | null; hoy: string; zexi: CargaTr | null; zltic: CargaTr | null }) {
+export function CruceZexi({ filas, error, hoy, zexi, zltic, materiales, manuales, puedeEditar }: {
+  filas: Fila[]; error: string | null; hoy: string; zexi: CargaTr | null; zltic: CargaTr | null;
+  materiales: MaterialTr[]; manuales: ManualTr[]; puedeEditar: boolean;
+}) {
   const [avisar, avisos] = useAvisos();
+  const [pedir, dialogo] = useConfirmar();
+  const router = useRouter();
+  const supabase = useMemo(() => createClient(), []);
   useEffect(() => { if (error) avisar.mal(error) }, [error, avisar]);
   const [estado, setEstado] = useState<Estado>("revisar");
   const [q, setQ] = useState("");
+  const [toolbox, setToolbox] = useState<{ material: string } | null>(null);
 
   const cuenta = useMemo(() => {
     const c: Record<Estado, number> = { revisar: 0, DIFERENCIA: 0, "SOLO ZEXI": 0, "SOLO ZLTIC": 0, CUADRA: 0, todos: filas.length };
@@ -46,13 +69,29 @@ export function CruceZexi({ filas, error, hoy, zexi, zltic }: { filas: Fila[]; e
     const libro = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(visibles.map((f) => ({
       MATERIAL: f.material, DESCRIPCION: f.descripcion, GRUPO: f.grupo, FAMILIA: f.familia, CENTRO: f.centro, ALMACEN: f.almacen,
-      LIBRE: f.libre, "CONTROL CAL.": f.control_cal, BLOQUEADO: f.bloqueado, "ZEXI TOTAL": f.zexi,
-      "ZLTIC (TRÁNSITOS)": f.transitos, RENGLONES: f.renglones, FACTURAS: f.facturas, DIFERENCIA: f.diferencia, ESTADO: f.estado, UMB: f.umb,
+      LIBRE: f.libre, "CONTROL CAL.": f.control_cal, BLOQUEADO: f.bloqueado, "ZEXI TOTAL": f.zexi, "MANUAL ZEXI": f.manual_zexi,
+      "ZLTIC (TRÁNSITOS)": f.transitos, "MANUAL ZLTIC": f.manual_zltic, RENGLONES: f.renglones, FACTURAS: f.facturas, DIFERENCIA: f.diferencia, ESTADO: f.estado, UMB: f.umb,
     }))), "CRUCE ZEXI");
+    if (manuales.length) XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(manuales.map((m) => ({
+      MATERIAL: m.material, DESCRIPCION: m.descripcion, LADO: LADO[m.lado], CANTIDAD: m.cantidad, OBSERVACION: m.observacion, QUIEN: m.creado_por_nombre, CUANDO: m.creado_en,
+    }))), "AGREGADO A MANO");
     XLSX.writeFile(libro, `cruce-zexi-${hoy}.xlsx`);
   }
 
-  if (!filas.length) {
+  async function quitarManual(m: ManualTr) {
+    const ok = await pedir({
+      titulo: `Quitar ${nf0.format(m.cantidad)} de ${m.material}`,
+      dice: <>Deja de sumar a {LADO[m.lado]} en el cruce{m.observacion ? <> («{m.observacion}»)</> : null}.</>,
+      confirmar: "Quitar", peligro: true,
+    });
+    if (!ok) return;
+    const { error } = await supabase.from("tr_manual").delete().eq("id", m.id);
+    if (error) { avisar.mal(error.message); return }
+    avisar.bien(`Quitado ${m.material}`);
+    router.refresh();
+  }
+
+  if (!filas.length && !puedeEditar) {
     return (
       <>
         {avisos}
@@ -67,7 +106,7 @@ export function CruceZexi({ filas, error, hoy, zexi, zltic }: { filas: Fila[]; e
 
   return (
     <>
-      {avisos}
+      {avisos}{dialogo}
       <section className="cabeza">
         <div>
           <p className="ojo">INVENTARIO · TRÁNSITOS · CRUCE ZEXI</p>
@@ -97,21 +136,22 @@ export function CruceZexi({ filas, error, hoy, zexi, zltic }: { filas: Fila[]; e
           <span className="sr">Buscar</span>
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Material, descripción, grupo, familia…" />
         </label>
+        {puedeEditar && <button type="button" className="btn" onClick={() => setToolbox({ material: "" })}>＋ Agregar manual</button>}
         <button type="button" className="btn plano" onClick={exportar}>Exportar Excel</button>
       </div>
 
       <div className="tr-caja">
         <div className="tr-tabla">
-          <table style={{ minWidth: 980 }}>
+          <table style={{ minWidth: 1020 }}>
             <thead>
               <tr>
                 <th>Material</th><th>Grupo · familia</th>
                 <th className="n">Libre</th><th className="n">Control cal.</th><th className="n">Bloqueado</th><th className="n">ZEXI</th>
-                <th className="n">ZLTIC</th><th className="n">Diferencia</th><th>Estado</th>
+                <th className="n">ZLTIC</th><th className="n">Diferencia</th><th>Estado</th>{puedeEditar && <th />}
               </tr>
             </thead>
             <tbody>
-              {visibles.length === 0 && <tr><td className="nada" colSpan={9}>{estado === "revisar" ? "Todo cuadra." : "Nada con esos filtros."}</td></tr>}
+              {visibles.length === 0 && <tr><td className="nada" colSpan={10}>{estado === "revisar" ? "Todo cuadra." : "Nada con esos filtros."}</td></tr>}
               {visibles.map((f) => (
                 <tr key={f.material}>
                   <td><b>{f.material}</b><span className="desc">{f.descripcion}</span></td>
@@ -119,20 +159,140 @@ export function CruceZexi({ filas, error, hoy, zexi, zltic }: { filas: Fila[]; e
                   <td className="n">{nf0.format(f.libre)}</td>
                   <td className="n">{nf0.format(f.control_cal)}</td>
                   <td className="n">{nf0.format(f.bloqueado)}</td>
-                  <td className="n"><b>{nf0.format(f.zexi)}</b> <small>{f.umb}</small></td>
-                  <td className="n"><b>{nf0.format(f.transitos)}</b><small>{nf0.format(f.renglones)} {f.renglones === 1 ? "renglón" : "renglones"} · {nf0.format(f.facturas)} fact.</small></td>
+                  <td className="n"><b>{nf0.format(f.zexi)}</b> <small>{f.manual_zexi ? <span className="tr-manual">{nfS.format(f.manual_zexi)} a mano</span> : f.umb}</small></td>
+                  <td className="n"><b>{nf0.format(f.transitos)}</b>
+                    <small>{f.manual_zltic ? <span className="tr-manual">{nfS.format(f.manual_zltic)} a mano · </span> : null}{nf0.format(f.renglones)} {f.renglones === 1 ? "renglón" : "renglones"} · {nf0.format(f.facturas)} fact.</small></td>
                   <td className={"n tr-dif " + (f.diferencia > 0 ? "pos" : f.diferencia < 0 ? "neg" : "cero")}>{f.diferencia === 0 ? "0" : nfS.format(f.diferencia)}</td>
                   <td><span className={"tr-etq " + (f.estado === "CUADRA" ? "bien" : f.estado === "DIFERENCIA" ? "mal" : "ojo")}>{f.estado}</span></td>
+                  {puedeEditar && <td className="n"><button type="button" className="tr-mini" onClick={() => setToolbox({ material: f.material })} title="Agregar a mano para este material">＋ Manual</button></td>}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
         <div className="tr-pie-tabla">
-          <span><b>{nf0.format(visibles.length)}</b> materiales · ZEXI <b>{nf0.format(tot.zexi)}</b> · ZLTIC <b>{nf0.format(tot.tr)}</b> · diferencia <b>{nfS.format(tot.dif) || "0"}</b></span>
+          <span><b>{nf0.format(visibles.length)}</b> materiales · ZEXI <b>{nf0.format(tot.zexi)}</b> · ZLTIC <b>{nf0.format(tot.tr)}</b> · diferencia <b>{tot.dif === 0 ? "0" : nfS.format(tot.dif)}</b></span>
           <p className="tr-ayuda">Diferencia = ZEXI − ZLTIC. Positiva: SAP tiene stock en tránsito que la ZLTIC no explica. Negativa: la ZLTIC trae más de lo que hay.</p>
         </div>
       </div>
+
+      {manuales.length > 0 && (
+        <details className="tr-plegable">
+          <summary>Agregado a mano <em>{nf0.format(manuales.length)}</em></summary>
+          <div className="dentro fe-tabla">
+            <table style={{ minWidth: 760 }}>
+              <thead><tr><th>Material</th><th>Suma a</th><th className="n">Cantidad</th><th>Observación</th><th>Quién · cuándo</th>{puedeEditar && <th />}</tr></thead>
+              <tbody>
+                {manuales.map((m) => (
+                  <tr key={m.id}>
+                    <td><b>{m.material}</b><span className="desc">{m.descripcion}</span></td>
+                    <td>{LADO[m.lado]}</td>
+                    <td className="n"><b>{nfS.format(m.cantidad)}</b></td>
+                    <td>{m.observacion ?? "—"}</td>
+                    <td>{m.creado_por_nombre ?? "—"}<small>{cuando(m.creado_en)}</small></td>
+                    {puedeEditar && <td className="n"><button type="button" className="tr-mini" onClick={() => quitarManual(m)}>Quitar</button></td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+
+      {toolbox && <Toolbox inicial={toolbox.material} filas={filas} materiales={materiales} cerrar={() => setToolbox(null)}
+                           avisar={avisar} listo={() => router.refresh()} />}
     </>
+  );
+}
+
+/* ============================== EL TOOLBOX ============================== */
+function Toolbox({ inicial, filas, materiales, cerrar, avisar, listo }: {
+  inicial: string; filas: Fila[]; materiales: MaterialTr[]; cerrar: () => void;
+  avisar: { bien: (t: string) => void; mal: (t: string) => void }; listo: () => void;
+}) {
+  const supabase = useMemo(() => createClient(), []);
+  const [material, setMaterial] = useState(inicial);
+  const [cantidad, setCantidad] = useState("");
+  const [lado, setLado] = useState<Lado>("zltic");
+  const [obs, setObs] = useState("");
+  const [guardando, setGuardando] = useState(false);
+  const [hechos, setHechos] = useState<{ material: string; cantidad: number; lado: Lado }[]>([]);
+
+  /* El SKU sale de una lista: lo que está en el cruce y todo el maestro de materiales (no se escribe a mano). */
+  const opciones: OpcionSel[] = useMemo(() => {
+    const m = new Map<string, OpcionSel>();
+    for (const f of filas) m.set(f.material, { valor: f.material, codigo: f.material, etiqueta: f.descripcion ?? f.material, nota: f.estado === "CUADRA" ? undefined : f.estado });
+    for (const x of materiales) if (!m.has(x.material)) m.set(x.material, { valor: x.material, codigo: x.material, etiqueta: x.descripcion ?? x.material });
+    return [...m.values()].sort((a, b) => a.valor.localeCompare(b.valor));
+  }, [filas, materiales]);
+  const fila = filas.find((f) => f.material === material);
+  const desc = fila?.descripcion ?? materiales.find((x) => x.material === material)?.descripcion ?? null;
+  const n = leerNum(cantidad);
+
+  /* Si el material tiene diferencia, se ofrece la cantidad que lo cuadra y del lado que toca. */
+  const cuadrar = fila && fila.diferencia !== 0 ? { lado: (fila.diferencia > 0 ? "zltic" : "zexi") as Lado, cantidad: Math.abs(fila.diferencia) } : null;
+
+  useEffect(() => {
+    const t = (e: KeyboardEvent) => { if (e.key === "Escape") cerrar() };
+    window.addEventListener("keydown", t);
+    return () => window.removeEventListener("keydown", t);
+  }, [cerrar]);
+
+  async function agregar() {
+    if (!material) { avisar.mal("Escoge el material."); return }
+    if (n == null || n === 0) { avisar.mal("Escribe la cantidad (puede ser negativa para restar)."); return }
+    setGuardando(true);
+    const { error } = await supabase.from("tr_manual").insert({ material, descripcion: desc, cantidad: n, lado, observacion: obs.trim() || null });
+    setGuardando(false);
+    if (error) { avisar.mal(/tr_manual/.test(error.message) ? "Falta correr en Supabase el SQL 2026-12-transitos-manual.sql." : error.message); return }
+    avisar.bien(`${material}: ${nfS.format(n)} a ${LADO[lado]}`);
+    setHechos((h) => [{ material, cantidad: n, lado }, ...h]);
+    setMaterial(""); setCantidad(""); setObs("");
+    listo();
+  }
+
+  return (
+    <div className="cf-velo" role="dialog" aria-modal="true" aria-labelledby="tr-tb-titulo" onClick={(e) => { if (e.target === e.currentTarget) cerrar() }}>
+      <div className="cf-caja tr-toolbox">
+        <p className="tr-tb-ojo">CRUCE ZEXI · AGREGAR MANUAL</p>
+        <h2 id="tr-tb-titulo">Agregar SKU y cantidad</h2>
+        <form onSubmit={(e) => { e.preventDefault(); if (!guardando) agregar() }}>
+          <label className="tr-tb-campo"><span>Material (SKU)</span>
+            <Selector valor={material} onCambiar={setMaterial} opciones={opciones} vacio="Busca por código o descripción…" buscar ariaLabel="Material" />
+          </label>
+          {fila && (
+            <p className="tr-tb-hoy">
+              Hoy: ZEXI <b>{nf0.format(fila.zexi)}</b> · ZLTIC <b>{nf0.format(fila.transitos)}</b> · diferencia <b className={fila.diferencia ? "mal" : "bien"}>{fila.diferencia ? nfS.format(fila.diferencia) : "0"}</b>
+              {cuadrar && <button type="button" className="tr-mini" onClick={() => { setLado(cuadrar.lado); setCantidad(String(cuadrar.cantidad).replace(".", ",")) }}>
+                Cuadrar: {nf0.format(cuadrar.cantidad)} a {cuadrar.lado === "zltic" ? "ZLTIC" : "ZEXI"}</button>}
+            </p>
+          )}
+          <div className="tr-tb-dos">
+            <label className="tr-tb-campo"><span>Cantidad</span>
+              <input className="tr-campo num" style={{ maxWidth: "none" }} inputMode="decimal" value={cantidad} onChange={(e) => setCantidad(e.target.value)} placeholder="Ej. 2.700 o -150" aria-invalid={cantidad !== "" && n == null} />
+            </label>
+            <div className="tr-tb-campo"><span>Suma a</span>
+              <div className="tr-tb-lado" role="radiogroup" aria-label="Suma a">
+                {(["zltic", "zexi"] as Lado[]).map((l) => (
+                  <button key={l} type="button" role="radio" aria-checked={lado === l} className={lado === l ? "on" : ""} onClick={() => setLado(l)}>{LADO[l]}</button>
+                ))}
+              </div>
+            </div>
+          </div>
+          <label className="tr-tb-campo"><span>Observación (opcional)</span>
+            <input className="tr-campo" value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Ej. llegó físico, SAP no lo muestra" />
+          </label>
+          {hechos.length > 0 && (
+            <ul className="tr-tb-hechos" aria-label="Agregados ahora">
+              {hechos.map((h, i) => <li key={i}><b>{h.material}</b> {nfS.format(h.cantidad)} <span>→ {LADO[h.lado]}</span></li>)}
+            </ul>
+          )}
+          <div className="cf-botones">
+            <button type="button" className="cf-btn plano" onClick={cerrar}>{hechos.length ? "Listo" : "Cancelar"}</button>
+            <button type="submit" className="cf-btn" disabled={guardando || !material || n == null || n === 0}>{guardando ? "Guardando…" : "Agregar"}</button>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 }

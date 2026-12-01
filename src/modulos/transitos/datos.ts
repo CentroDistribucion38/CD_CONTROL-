@@ -76,13 +76,24 @@ export type CruceZexi = {
   material: string; descripcion: string | null; centro: string | null; almacen: string | null; umb: string | null;
   libre: number; control_cal: number; bloqueado: number; zexi: number; transitos: number; renglones: number; facturas: number;
   diferencia: number; estado: "CUADRA" | "DIFERENCIA" | "SOLO ZEXI" | "SOLO ZLTIC"; grupo: string | null; familia: string | null;
+  manual_zexi: number; manual_zltic: number; manuales: number;
 };
+export type ManualTr = {
+  id: string; material: string; descripcion: string | null; cantidad: number; lado: "zltic" | "zexi"; observacion: string | null;
+  creado_por_nombre: string | null; creado_en: string;
+};
+/** Lo agregado a mano en el cruce ZEXI (más reciente primero). */
+export async function leerManualTr(): Promise<ManualTr[]> {
+  const sb = await createClient();
+  const { data } = await sb.from("tr_manual").select("id, material, descripcion, cantidad, lado, observacion, creado_por_nombre, creado_en").order("creado_en", { ascending: false }).limit(1000);
+  return ((data ?? []) as ManualTr[]).map((x) => ({ ...x, cantidad: Number(x.cantidad) }));
+}
 export async function leerCruceZexi(): Promise<{ falta: boolean; error: string | null; filas: CruceZexi[] }> {
   const sb = await createClient();
   const r = await todas<CruceZexi>((d, h) => sb.from("v_tr_zexi").select("*").order("material").range(d, h));
   if (r.error) return { falta: falta(r.error), error: falta(r.error) ? null : r.error, filas: [] };
   const N = (v: unknown) => Number(v ?? 0);
-  return { falta: false, error: null, filas: r.data.map((x) => ({ ...x, libre: N(x.libre), control_cal: N(x.control_cal), bloqueado: N(x.bloqueado), zexi: N(x.zexi), transitos: N(x.transitos), diferencia: N(x.diferencia) })) };
+  return { falta: false, error: null, filas: r.data.map((x) => ({ ...x, libre: N(x.libre), control_cal: N(x.control_cal), bloqueado: N(x.bloqueado), zexi: N(x.zexi), transitos: N(x.transitos), diferencia: N(x.diferencia), manual_zexi: N(x.manual_zexi), manual_zltic: N(x.manual_zltic), manuales: N(x.manuales) })) };
 }
 
 /** Cuánto hay guardado hoy de cada transacción (para las tarjetas de «Cargar»). */
