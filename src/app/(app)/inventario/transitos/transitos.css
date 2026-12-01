@@ -423,3 +423,37 @@
 .fe.tr .tr-hoja tbody tr td.corr { background: #FFF1C2; box-shadow: inset 3px 0 0 #FFC300 }
 .fe.tr .tr-hoja tbody tr td.corr.activa { box-shadow: inset 0 0 0 2px var(--fe-tinta) }
 .fe.tr .tr-dt-corr-ej { display: inline-block; width: 11px; height: 11px; vertical-align: -1px; background: #FFF1C2; box-shadow: inset 3px 0 0 #FFC300; border: 1px solid #E8D48A }
+.fe.tr .tr-hoja tbody tr.agregada td:first-child { box-shadow: inset 3px 0 0 #0F7A4A }
+.fe.tr .tr-hoja tbody tr.agregada td { background: #F1F9F4 }
+.fe.tr .tr-dt-agr-ej { display: inline-block; width: 11px; height: 11px; vertical-align: -1px; background: #F1F9F4; box-shadow: inset 3px 0 0 #0F7A4A; border: 1px solid #BFE3CD }
+
+/* ---------- Toolbox: agregar filas a la ZLTIC pegando de Excel ---------- */
+.tr-toolbox.tr-agregar { max-width: 780px; width: min(780px, calc(100vw - 24px)); outline: none }
+.tr-agregar .tr-ag-ayuda, .tr-agregar .tr-ag-nota { margin: 8px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--c-5b6b7f) }
+.tr-agregar .tr-ag-ayuda b, .tr-agregar .tr-ag-nota b { color: var(--c-04203f) }
+.tr-agregar .tr-ag-pegar {
+  margin-top: 14px; min-height: 150px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  border: 1.5px dashed #C9CFD8; background: #FAFBFC; cursor: text; text-align: center; padding: 18px;
+}
+.tr-agregar .tr-ag-pegar b { font: 800 22px "Archivo", system-ui, sans-serif; color: var(--c-04203f) }
+.tr-agregar .tr-ag-pegar span { font-size: 13px; color: var(--c-5b6b7f) }
+.tr-agregar .tr-ag-pegar .tr-mini { margin-top: 6px }
+.tr-agregar .tr-ag-tabla { margin-top: 14px; border: 1px solid #D5DCE5 }
+.tr-agregar .tr-ag-tabla table { width: 100%; border-collapse: collapse; font-size: 12.5px }
+.tr-agregar .tr-ag-tabla thead th { position: sticky; top: 0; background: #FFC300; color: #111; text-align: left; padding: 7px 8px; font: 800 10.5px "IBM Plex Sans", system-ui, sans-serif; letter-spacing: .08em; border-bottom: 1.5px solid #111 }
+.tr-agregar .tr-ag-tabla tbody { display: table-row-group }
+.tr-agregar .tr-ag-tabla td { padding: 0; border-bottom: 1px solid #E6EAF0 }
+.tr-agregar .tr-ag-tabla td input { width: 100%; height: 34px; padding: 0 8px; border: 0; background: transparent; font: 500 12.5px "IBM Plex Sans", system-ui, sans-serif; color: var(--c-04203f); border-radius: 0 }
+.tr-agregar .tr-ag-tabla td input:focus { outline: none; background: #FFF6D6; box-shadow: inset 0 0 0 1.5px #111 }
+.tr-agregar .tr-ag-tabla .n, .tr-agregar .tr-ag-tabla .n input { text-align: right; font-variant-numeric: tabular-nums }
+.tr-agregar .tr-ag-tabla th:nth-child(1) { width: 110px } .tr-agregar .tr-ag-tabla th:nth-child(3) { width: 110px }
+.tr-agregar .tr-ag-tabla th:nth-child(4) { width: 100px } .tr-agregar .tr-ag-tabla th:nth-child(5) { width: 34px }
+.tr-agregar .tr-ag-tabla tr.mal td { background: #FDECEE }
+.tr-agregar .tr-ag-tabla tbody { max-height: 300px }
+.tr-agregar .tr-ag-tabla { max-height: 340px; overflow: auto }
+.tr-agregar .tr-ag-x { width: 34px; height: 34px; border: 0; background: transparent; color: #8A94A3; font-size: 17px; cursor: pointer }
+.tr-agregar .tr-ag-x:hover { color: #C8102E }
+.tr-agregar .tr-ag-pie { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px; background: #FAFBFC; border-top: 1px solid #D5DCE5; font-size: 12.5px; color: var(--c-5b6b7f) }
+.tr-agregar .tr-ag-pie span { margin-left: auto }
+.tr-agregar .tr-ag-pie b { color: var(--c-04203f); font-variant-numeric: tabular-nums }
+.tr-agregar .tr-ag-pie em { font-style: normal; color: #C8102E; font-weight: 700 }

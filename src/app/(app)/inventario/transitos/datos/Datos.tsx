@@ -5,6 +5,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { useConfirmar } from "@/components/Confirmar";
 import { useAvisos } from "@/components/Aviso";
+import { Agregar } from "./Agregar";
 
 /**
  * INVENTARIO · TRÁNSITOS · DATOS — LAS TRES TRANSACCIONES COMO HOJAS DE EXCEL.
@@ -183,6 +184,7 @@ export function Datos({ hojaInicial, cuentas, puedeEditar }: {
   const [editando, setEditando] = useState<{ r: number; c: number; valor: string } | null>(null);
   const [malos, setMalos] = useState<Map<string, string>>(new Map());
   const [guardado, setGuardado] = useState<"listo" | "espera" | "guardando" | "error">("listo");
+  const [agregando, setAgregando] = useState(false);
   const hoja = useRef<HTMLDivElement>(null);
   const arrastre = useRef(false);
   const anclaFila = useRef<number | null>(null);
@@ -526,6 +528,14 @@ export function Datos({ hojaInicial, cuentas, puedeEditar }: {
     });
   }
 
+  /* El destino que más se repite en la ZLTIC: con él se llenan las filas que se agregan sin destino. */
+  const destinoComun = useMemo(() => {
+    if (hojaId !== "zltic") return "";
+    const n = new Map<string, number>();
+    for (const f of filas) { const d = String(f.destino ?? ""); if (d) n.set(d, (n.get(d) ?? 0) + 1) }
+    return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+  }, [filas, hojaId]);
+
   const ordenarPor = (k: string) => setOrden((o) => !o || o.col !== k ? { col: k, dir: 1 } : o.dir === 1 ? { col: k, dir: -1 } : null);
 
   return (
@@ -554,6 +564,12 @@ export function Datos({ hojaInicial, cuentas, puedeEditar }: {
           <p className="tr-ayuda">{H.ayuda}</p>
           <div className="tr-dt-acciones">
             {hayFiltro && <button type="button" className="tr-mini" onClick={() => setFiltros({})}>Quitar filtros</button>}
+            {hojaId === "zltic" && puedeEditar && (
+              <button type="button" className="tr-ico" onClick={() => { void vaciar(); setAgregando(true) }} disabled={cargando || !!errorCarga}
+                      title="Agregar filas pegando de Excel (material, descripción, cantidad y destino)" aria-label="Agregar filas a la ZLTIC pegando de Excel">
+                <svg viewBox="0 0 24 24" aria-hidden><rect x="3" y="4" width="18" height="16" /><path d="M3 9h18M9 9v11M15 13v6M12 16h6" /></svg>
+              </button>
+            )}
             <button type="button" className="btn plano" onClick={exportar} disabled={!vista.length}>Exportar Excel</button>
           </div>
         </div>
@@ -594,7 +610,8 @@ export function Datos({ hojaInicial, cuentas, puedeEditar }: {
               <tbody>
                 {enPantalla.length === 0 && <tr><td className="nada" colSpan={nC + (puedeEditar ? 1 : 0)}>{filas.length ? "Nada con esos filtros." : `La ${H.nombre} está vacía: súbela en Cargar.`}</td></tr>}
                 {enPantalla.map((f, r) => (
-                  <tr key={f.id} className={sel.has(f.id) ? "sel" : ""}>
+                  <tr key={f.id} className={[sel.has(f.id) && "sel", corregidas.has(`${f.id}|(fila)`) && "agregada"].filter(Boolean).join(" ")}
+                      title={corregidas.has(`${f.id}|(fila)`) ? "Fila agregada a mano" : undefined}>
                     {puedeEditar && (
                       <td className="c"><input type="checkbox" aria-label={`Escoger la fila ${r + 1}`} checked={sel.has(f.id)}
                                                onClick={(e) => { e.stopPropagation(); marcar(r, e.shiftKey) }} onChange={() => {}} /></td>
@@ -637,13 +654,21 @@ export function Datos({ hojaInicial, cuentas, puedeEditar }: {
           <span>
             <b>{nf0.format(vista.length)}</b>{hayFiltro && <> de {nf0.format(filas.length)}</>} filas
             {suma != null && colSuma && <> · {colSuma.t.toLowerCase()} <b>{nf.format(suma)}</b></>}
-            {corregidas.size > 0 && <> · <span className="tr-dt-corr-ej" /> {nf0.format(corregidas.size)} {corregidas.size === 1 ? "celda corregida" : "celdas corregidas"}</>}
+            {(() => {
+              const agregadas = [...corregidas.keys()].filter((k) => k.endsWith("|(fila)")).length, celdas = corregidas.size - agregadas;
+              return <>
+                {celdas > 0 && <> · <span className="tr-dt-corr-ej" /> {nf0.format(celdas)} {celdas === 1 ? "celda corregida" : "celdas corregidas"}</>}
+                {agregadas > 0 && <> · <span className="tr-dt-agr-ej" /> {nf0.format(agregadas)} {agregadas === 1 ? "fila agregada" : "filas agregadas"}</>}
+              </>;
+            })()}
             {puedeEditar && <> · <span className={"tr-guardado " + guardado}>
               {guardado === "listo" ? "Todo guardado" : guardado === "espera" ? "Por guardar…" : guardado === "guardando" ? "Guardando…" : "No se guardó"}
             </span>{guardado === "error" && <button type="button" className="tr-mini" onClick={() => void vaciar()} style={{ marginLeft: 6 }}>Reintentar</button>}</>}
           </span>
         </div>
       </div>
+
+      {agregando && <Agregar destinoComun={destinoComun} cerrar={() => setAgregando(false)} avisar={avisar} listo={() => void cargar("zltic")} />}
 
       {puedeEditar && sel.size > 0 && (
         <div className="tr-guardar-barra">
