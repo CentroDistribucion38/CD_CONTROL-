@@ -45,9 +45,28 @@
 .or-firmas div { display: flex; flex-direction: column; align-items: center }
 .or-firmas span { width: 100%; min-height: 14px; border-bottom: 1px solid var(--or-l); text-align: center; font-size: 9px; padding-bottom: 2px }
 .or-firmas b { font-size: 7.5px; margin-top: 3px }
-.or-bloq { width: 78%; margin: .9in auto 0; border-collapse: collapse; font-size: 12px }
-.or-bloq th { font: 700 14px Arial; border: 1px solid var(--or-l); padding: 4px 6px }
-.or-bloq td { border: 1px solid var(--or-l); height: 26px; padding: 2px 6px; text-align: center }
+/* Hoja 2 · bloqueo de producto */
+.or-h2 { gap: 10px; font-size: 10px }
+.or-sec { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 3px solid #F5B800; padding-bottom: 4px; margin-top: 6px }
+.or-sec h2 { margin: 0; font: 700 15px Arial; letter-spacing: .02em }
+.or-sec span { font-size: 9.5px; color: #555 }
+.or-res { display: grid; grid-template-columns: repeat(5, 1fr); border: 1.2px solid #111 }
+.or-res div { padding: 7px 9px; border-left: 1px solid #111 }
+.or-res div:first-child { border-left: 0 }
+.or-res b { display: block; font-size: 7.5px; letter-spacing: .08em; color: #555 }
+.or-res span { font: 700 20px Arial }
+.or-res .t { background: #fff6d6 }
+.or-bt { width: 100%; border-collapse: collapse; font-size: 10px }
+.or-bt th { background: #d9d9d9; border: 1px solid #111; padding: 5px 6px; font-size: 9px; text-align: center }
+.or-bt td { border: 1px solid #111; padding: 5px 6px; text-align: center; height: 22px }
+.or-bt td.l { text-align: left }
+.or-bt td.n { font-weight: 700 }
+.or-bt td.r { color: #C8102E; font-weight: 700 }
+.or-ev { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px }
+.or-ev figure { margin: 0; border: 1px solid #111; height: 1.6in; display: flex; flex-direction: column }
+.or-ev img { flex: 1; min-height: 0; width: 100%; object-fit: cover; background: #f4f4f4 }
+.or-ev figcaption { font: 700 8px Arial; padding: 3px 5px; border-top: 1px solid #111 }
+.or-obs2 { border: 1.2px solid #111; min-height: .7in; padding: 5px 7px; font-size: 10px }
 
 @media print {
   @page { size: letter; margin: 0 }

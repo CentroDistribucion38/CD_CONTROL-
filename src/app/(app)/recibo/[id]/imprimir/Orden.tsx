@@ -5,7 +5,8 @@
  *   hoja 1 · encabezado con el logo de Bavaria, las tablas por familia con TODOS los materiales del área de trabajo
  *            (lo recibido lleno, lo demás en blanco, como el papel), el sider con sus 36 estibas, observaciones y la firma
  *            del funcionario (sin la del conductor);
- *   hoja 2 · lo que hay que bloquear: SKU, FV, cantidad y novedad.
+ *   hoja 2 · SOLO SI HUBO NOVEDAD: resumen, lo que hay que bloquear por SKU y la evidencia (fotos);
+ *   después · el soporte fotográfico completo de la verificación (6 fotos por hoja).
  * Carta, sin márgenes del navegador; se imprime o se guarda como PDF desde el botón.
  */
 import { useMemo } from "react";
@@ -88,8 +89,26 @@ export function Orden({ viaje, estibas, materiales, origen, destino, verificador
     const [cod, b] = k.split("|");
     const m = materiales.find((x) => x.codigo === cod);
     const tipos = [["Rotura", s.rotura], ["Faltante", s.falta], ["Revisión", s.revision], ["Sucio", s.sucio]].filter(([, v]) => v).map(([t, v]) => `${t} ${nf.format(v as number)}`).join(" · ");
-    return { sku: b === "b" ? m?.boom ?? cod : cod, fv: s.vence ? dma(s.vence).join("/") : "", cant: s.rotura + s.falta + s.revision + s.sucio, nov: tipos };
+    const desc = (b === "b" ? "BOM " : "") + (m?.descripcion ?? estibas.find((e) => e.codigo === cod)?.descripcion ?? "");
+    return { sku: b === "b" ? m?.boom ?? cod : cod, desc, fv: s.vence ? dma(s.vence).join("/") : "", s, cant: s.rotura + s.falta + s.revision + s.sucio, nov: tipos };
   });
+  const tot = bloquear.reduce((a, x) => ({ rotura: a.rotura + x.s.rotura, falta: a.falta + x.s.falta, revision: a.revision + x.s.revision, sucio: a.sucio + x.s.sucio, cant: a.cant + x.cant }),
+    { rotura: 0, falta: 0, revision: 0, sucio: 0, cant: 0 });
+  /* La evidencia de la novedad: las fotos marcadas «Novedad»; si no hay, las de la carga; si tampoco, las primeras. */
+  const evidencia = (() => {
+    const nov = fotos.filter((f) => f.etiqueta === "Novedad");
+    if (nov.length) return nov.slice(0, 6);
+    const carga = fotos.filter((f) => f.etiqueta === "Carga");
+    return (carga.length ? carga : fotos).slice(0, 3);
+  })();
+  const hora = (iso: string | null) => (iso ? new Intl.DateTimeFormat("es-CO", { timeZone: "America/Bogota", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso)) : "");
+  const Datos = () => (
+    <div className="or-datos">
+      {[["CD ORIGEN", origen], ["FECHA", fecha(viaje.cerrado_en ?? viaje.llego_en)], ["PLACA", viaje.placa], ["No. DOCUMENTO", viaje.documento], ["CD DESTINO", destino]].map(([t, v]) => (
+        <div key={t}><b>{t}</b><span>{v}</span></div>
+      ))}
+    </div>
+  );
 
   const Cabeza = () => (
     <div className="or-cabeza">
@@ -109,11 +128,7 @@ export function Orden({ viaje, estibas, materiales, origen, destino, verificador
 
       <section className="or-hoja">
         <Cabeza />
-        <div className="or-datos">
-          {[["CD ORIGEN", origen], ["FECHA", fecha(viaje.cerrado_en ?? viaje.llego_en)], ["PLACA", viaje.placa], ["No. DOCUMENTO", viaje.documento], ["CD DESTINO", destino]].map(([t, v]) => (
-            <div key={t}><b>{t}</b><span>{v}</span></div>
-          ))}
-        </div>
+        <Datos />
         <div className="or-cols">
           <div>
             {tabla("ENVASE VACÍO", de("envase"))}
@@ -137,16 +152,44 @@ export function Orden({ viaje, estibas, materiales, origen, destino, verificador
         </div>
       </section>
 
-      <section className="or-hoja">
-        <Cabeza />
-        <table className="or-bloq">
-          <thead><tr><th>SKU</th><th>FV</th><th>CANTIDAD A BLOQUEAR</th><th>NOVEDAD</th></tr></thead>
-          <tbody>
-            {bloquear.map((x) => <tr key={x.sku}><td>{x.sku}</td><td>{x.fv}</td><td>{nf.format(x.cant)}</td><td>{x.nov}</td></tr>)}
-            {Array.from({ length: Math.max(0, 6 - bloquear.length) }, (_, i) => <tr key={"v" + i}><td /><td /><td /><td /></tr>)}
-          </tbody>
-        </table>
-      </section>
+      {/* HOJA 2 · SOLO SI HUBO NOVEDAD: el resumen, lo que hay que bloquear por SKU y la evidencia (las fotos). */}
+      {bloquear.length > 0 && (
+        <section className="or-hoja or-h2">
+          <Cabeza />
+          <Datos />
+          <div className="or-sec"><h2>BLOQUEO DE PRODUCTO</h2><span>Lo que se encontró con novedad al recibir</span></div>
+          <div className="or-res">
+            <div><b>ROTURA</b><span>{nf.format(tot.rotura)}</span></div>
+            <div><b>FALTA</b><span>{nf.format(tot.falta)}</span></div>
+            <div><b>REVISIÓN</b><span>{nf.format(tot.revision)}</span></div>
+            <div><b>SUCIO</b><span>{nf.format(tot.sucio)}</span></div>
+            <div className="t"><b>TOTAL A BLOQUEAR</b><span>{nf.format(tot.cant)} u</span></div>
+          </div>
+          <table className="or-bt">
+            <thead><tr><th style={{ width: "12%" }}>SKU</th><th style={{ width: "31%" }}>DESCRIPCIÓN</th><th style={{ width: "13%" }}>FV</th><th>ROTURA</th><th>FALTA</th><th>REVISIÓN</th><th>SUCIO</th><th style={{ width: "12%" }}>A BLOQUEAR</th></tr></thead>
+            <tbody>
+              {bloquear.map((x) => (
+                <tr key={x.sku}>
+                  <td className="n">{x.sku}</td><td className="l">{x.desc}</td><td>{x.fv || "—"}</td>
+                  <td className="r">{n0(x.s.rotura)}</td><td className="r">{n0(x.s.falta)}</td><td className="r">{n0(x.s.revision)}</td><td className="r">{n0(x.s.sucio)}</td>
+                  <td className="n">{nf.format(x.cant)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {evidencia.length > 0 && (<>
+            <div className="or-sec"><h2>EVIDENCIA DE LA NOVEDAD</h2><span>{evidencia.some((f) => f.etiqueta === "Novedad") ? "fotos marcadas «Novedad»" : "fotos de la verificación"}</span></div>
+            <div className="or-ev">{evidencia.map((f) => (
+              <figure key={f.id}>{f.url && <img src={f.url} alt={f.etiqueta} />}<figcaption>{f.etiqueta.toUpperCase()}{f.tomada_en ? ` · ${hora(f.tomada_en)}` : ""}</figcaption></figure>
+            ))}</div>
+          </>)}
+          <div className="or-sec"><h2>OBSERVACIONES</h2><span /></div>
+          <div className="or-obs2">{viaje.observacion ?? ""}</div>
+          <div className="or-firmas">
+            <div><span>{verificador}</span><b>FUNCIONARIO O.L. / AUXILIAR DEPÓSITO</b></div>
+          </div>
+        </section>
+      )}
 
       {/* EL SOPORTE FOTOGRÁFICO: seis fotos por hoja, cada una con lo que muestra. */}
       {Array.from({ length: Math.ceil(fotos.length / 6) }, (_, h) => (
