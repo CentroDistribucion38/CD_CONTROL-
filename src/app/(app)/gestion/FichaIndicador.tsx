@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useAvisos } from "@/components/Aviso";
 import { useConfirmar } from "@/components/Confirmar";
-import { FRECUENCIAS, OPERADORES, partirId, textoDisparo, textoMeta, type Indicador, type Op, type Proceso, type Turno } from "@/modulos/gestion/semaforo";
+import { FRECUENCIAS, OPERADORES, nombreComparable, partirId, textoDisparo, textoMeta, type Indicador, type Op, type Proceso, type Turno } from "@/modulos/gestion/semaforo";
 import { activarIndicador, areasDePi, eliminarIndicador, guardarIndicador, ligarPis, sacarPis } from "./actions";
 
 /* El formulario trabaja con texto (lo que se escribe) y se convierte al guardar. */
@@ -33,8 +33,7 @@ export const deIndicador = (i: Indicador, turnos: Turno[]): Form => ({
   disparo_activo: i.disparo_activo, disparo_consecutivos: String(i.disparo_consecutivos), orden: String(i.orden), activo: i.activo,
   procesos: i.base_id ? [] : i.procesos ?? [],
 });
-/** Nombre comparable: sin mayúsculas, tildes ni signos. */
-const normal = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9%]+/g, " ").trim();
+const normal = nombreComparable;
 const PALABRAS_VACIAS = new Set(["de", "del", "la", "el", "los", "las", "por", "en", "y", "a", "al", "con", "para"]);
 /** ¿Se parecen? Comparten la mayoría de las palabras que importan (o uno contiene al otro). */
 function parecido(a: string, b: string): boolean {

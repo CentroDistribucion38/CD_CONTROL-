@@ -4,8 +4,8 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useAvisos } from "@/components/Aviso";
 import { useConfirmar } from "@/components/Confirmar";
-import { FRECUENCIAS, fmt, textoDisparo, textoMeta, type Indicador, type Proceso, type Turno } from "@/modulos/gestion/semaforo";
-import { activarIndicador, eliminarArea, guardarProceso, guardarTurno } from "../actions";
+import { FRECUENCIAS, fmt, nombreComparable, textoDisparo, textoMeta, type Indicador, type Proceso, type Turno } from "@/modulos/gestion/semaforo";
+import { activarIndicador, eliminarArea, guardarProceso, guardarTurno, unirIndicadores } from "../actions";
 import { SoloVer } from "../comunes";
 import { FichaIndicador, deIndicador, nuevoIndicador } from "../FichaIndicador";
 
@@ -33,6 +33,42 @@ export function Maestro({ turnos, procesos, indicadores, puedeEditar }: {
     return [...kpis.flatMap((k) => [k, ...indicadores.filter((i) => i.tipo === "pi" && i.padre_id === k.id).sort(o)]),
       ...indicadores.filter((i) => i.tipo === "pi" && (!i.padre_id || !ids.has(i.padre_id))).sort(o)];
   }, [indicadores]);
+
+  /* REPETIDOS: indicadores del mismo tipo con el mismo nombre (sin contar mayúsculas, tildes ni signos). Se unen en
+     uno: queda el activo de código más bajo; los demás pasan a ser «el mismo PI en su área», con lo que capturaron. */
+  const repetidos = useMemo(() => {
+    const g = new Map<string, Indicador[]>();
+    for (const i of indicadores) {
+      const k = `${i.tipo}|${nombreComparable(i.nombre)}`;
+      if (!nombreComparable(i.nombre)) continue;
+      g.set(k, [...(g.get(k) ?? []), i]);
+    }
+    const cod = (a: Indicador, b: Indicador) => Number(b.activo) - Number(a.activo) || a.codigo.localeCompare(b.codigo, "es", { numeric: true });
+    return [...g.values()].filter((x) => x.length > 1).map((x) => x.sort(cod))
+      .sort((a, b) => (a[0].tipo === b[0].tipo ? a[0].codigo.localeCompare(b[0].codigo, "es", { numeric: true }) : a[0].tipo === "kpi" ? -1 : 1));
+  }, [indicadores]);
+  const [quedan, setQuedan] = useState<Record<string, string>>({});
+  const reglas = (i: Indicador) => i.tipo === "kpi" ? "" : `${textoMeta(i)} · ${i.disparo_activo ? textoDisparo(i) : "sin disparador"}`;
+  const nArea = (id: string | null) => (id ? pro.get(id) ?? "Área borrada" : "Sin área");
+  const unir = async (grupos: Indicador[][]) => {
+    const planes = grupos.map((g) => { const q = g.find((x) => x.id === quedan[g[0].id]) ?? g[0]; return { q, salen: g.filter((x) => x.id !== q.id) } });
+    const dice = planes.map(({ q, salen }) => q.tipo === "kpi"
+      ? `${salen.map((x) => x.codigo).join(", ")} → ${q.codigo} «${q.nombre}»: sus PI pasan a ${q.codigo}.`
+      : `${salen.map((x) => `${x.codigo} (${nArea(x.proceso_id)})`).join(", ")} → ${q.codigo} «${q.nombre}»: ${salen.map((x) => nArea(x.proceso_id)).join(", ")} sigue${salen.length === 1 ? "" : "n"} capturando su dato en ${q.codigo}, con todo lo ya capturado.`
+        + (salen.some((x) => reglas(x) !== reglas(q)) ? ` Queda la meta y el disparador de ${q.codigo} (${reglas(q)}).` : ""));
+    if (!(await pedir({ titulo: grupos.length === 1 ? `¿Unir en ${planes[0].q.codigo}?` : `¿Unir los ${grupos.length} repetidos?`,
+      dice: <>{dice.map((t, k) => <p key={k}>{t}</p>)}<p><b>Los repetidos se borran. No se puede deshacer.</b></p></>, confirmar: "Unir", peligro: true }))) return;
+    start(async () => {
+      let unidos = 0;
+      for (const { q, salen } of planes) {
+        const r = await unirIndicadores(q.id, salen.map((x) => x.id));
+        if (r.error) { avisar.mal(unidos ? `Se unieron ${unidos}, pero ${q.codigo}: ${r.error}` : r.error); router.refresh(); return }
+        unidos += salen.length;
+      }
+      avisar.bien(`Listo: ${unidos} repetido${unidos === 1 ? "" : "s"} unido${unidos === 1 ? "" : "s"}. Cada área conserva lo que capturó.`);
+      router.refresh();
+    });
+  };
 
   /* Eliminar un proceso: solo si ningún indicador cuelga de él (si tiene, se desactiva o se le cambian los indicadores). */
   const eliminarProceso = async (p: Proceso) => {
@@ -63,7 +99,7 @@ export function Maestro({ turnos, procesos, indicadores, puedeEditar }: {
       {!puedeEditar && <SoloVer />}
 
       <div className="gs-chips" role="tablist">
-        {([["indicadores", `Indicadores (${indicadores.length})`], ["procesos", `Procesos (${procesos.length})`], ["turnos", `Turnos (${turnos.length})`]] as [Pestana, string][]).map(([k, t]) => (
+        {([["indicadores", `Indicadores (${indicadores.length})${repetidos.length ? ` · ${repetidos.length} repetidos` : ""}`], ["procesos", `Procesos (${procesos.length})`], ["turnos", `Turnos (${turnos.length})`]] as [Pestana, string][]).map(([k, t]) => (
           <button key={k} type="button" role="tab" aria-selected={pestana === k} className={pestana === k ? "on" : ""} onClick={() => setPestana(k)}>{t}</button>
         ))}
       </div>
@@ -119,6 +155,33 @@ export function Maestro({ turnos, procesos, indicadores, puedeEditar }: {
           </table>
         </div>
       </>)}
+
+      {pestana === "indicadores" && repetidos.length > 0 && (
+        <details className="gs-repetidos">
+          <summary>Repetidos <b>{repetidos.length}</b> <small>el mismo indicador creado más de una vez · únelos en uno y cada área sigue con su dato</small></summary>
+          {puedeEditar && repetidos.length > 1 && (
+            <div className="gs-acc"><button type="button" className="btn" disabled={pend} onClick={() => unir(repetidos)}>Unir todos ({repetidos.length})</button></div>
+          )}
+          {repetidos.map((g) => {
+            const q = g.find((x) => x.id === quedan[g[0].id]) ?? g[0];
+            return (
+              <section key={g[0].id} className="gs-rep">
+                <header><span className={"gs-tipo " + g[0].tipo}>{g[0].tipo.toUpperCase()}</span><b>{q.nombre}</b><small>{g.length} veces</small></header>
+                {g.map((i) => (
+                  <label key={i.id} className={"gs-rep-fila" + (i.id === q.id ? " queda" : "")}>
+                    <input type="radio" name={`rep-${g[0].id}`} checked={i.id === q.id} disabled={!puedeEditar} onChange={() => setQuedan((x) => ({ ...x, [g[0].id]: i.id }))} />
+                    <span className="mono">{i.codigo}</span>
+                    <span>{i.tipo === "kpi" ? `${indicadores.filter((x) => x.padre_id === i.id).length} PI` : nArea(i.proceso_id)}</span>
+                    <span className="gs-sub">{reglas(i)}{!i.activo && " · inactivo"}</span>
+                    <em>{i.id === q.id ? "queda" : "se une"}</em>
+                  </label>
+                ))}
+                {puedeEditar && <div className="gs-acc"><button type="button" className="btn plano" disabled={pend} onClick={() => unir([g])}>Unir en {q.codigo}</button></div>}
+              </section>
+            );
+          })}
+        </details>
+      )}
 
       {ficha && <FichaIndicador key={ficha.id ?? "nuevo-" + ficha.tipo} inicial={ficha} indicadores={indicadores} procesos={procesos} turnos={turnos} cerrar={() => setFicha(null)} />}
 

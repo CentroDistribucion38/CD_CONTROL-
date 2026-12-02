@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { misPermisos } from "@/lib/permisos";
 import {
-  OPERADORES, dispara, estadoDe, inicioPeriodo, partirId, textoDisparo, textoMeta,
+  OPERADORES, dispara, estadoDe, inicioPeriodo, nombreComparable, partirId, textoDisparo, textoMeta,
   type Disparador, type Estado, type Indicador, type Op, type Resultado, type Turno,
 } from "@/modulos/gestion/semaforo";
 
@@ -173,9 +173,6 @@ export type FormIndicador = Omit<Indicador, "id" | "orden" | "activo"> & { id?: 
 
 const opOk = (o: unknown): o is Op => OPERADORES.some((x) => x.k === o);
 
-function normalNombre(t: string) {
-  return t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9%]+/g, " ").trim();
-}
 
 export async function guardarIndicador(f: FormIndicador) {
   if (!(await puedeMaestro())) return { error: "No tienes permiso para editar el Maestro." };
@@ -198,7 +195,7 @@ export async function guardarIndicador(f: FormIndicador) {
      Si ya existe, se usa ese en las áreas que lo necesiten («Áreas que usan este PI»). */
   {
     const { data: todos } = await supabase.from("gestion_indicadores").select("id, codigo, nombre, tipo").eq("tipo", f.tipo).limit(5000);
-    const igual = (todos ?? []).find((x) => x.id !== f.id && normalNombre(String(x.nombre)) === normalNombre(nombre));
+    const igual = (todos ?? []).find((x) => x.id !== f.id && nombreComparable(String(x.nombre)) === nombreComparable(nombre));
     if (igual) return { error: `Ya existe ${igual.codigo} «${igual.nombre}». Úsalo en tu área en vez de crear otro igual.`, existe: igual.id as string };
   }
   if (f.tipo === "pi") {
@@ -391,4 +388,20 @@ export async function areasDePi(id: string, areas: string[]) {
   if (error) return { error: /procesos/.test(error.message) ? "Falta correr en Supabase el SQL 2026-12-gestion-pi-areas.sql." : msj(error.message) };
   refrescar();
   return { ok: true };
+}
+
+/**
+ * UNIR REPETIDOS: los que quedaron creados dos veces (el mismo PI en Reparación de estibas y en T1) pasan a ser UNO.
+ * Lo que capturó cada área se conserva y sigue siendo de esa área (ahora dentro del que queda); el repetido se borra.
+ * En un KPI, sus PI pasan al KPI que queda. Todo en una sola transacción en Supabase (gestion_unir_indicadores).
+ */
+export async function unirIndicadores(queda: string, salen: string[]) {
+  if (!(await puedeMaestro())) return { error: "No tienes permiso para unir indicadores (hace falta Maestro de Gestión en editar)." };
+  const lista = [...new Set(salen.map((x) => partirId(x).id))].filter((x) => x && x !== partirId(queda).id);
+  if (!lista.length) return { ok: true };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("gestion_unir_indicadores", { p_queda: partirId(queda).id, p_salen: lista });
+  if (error) return { error: /gestion_unir_indicadores|could not find|procesos/i.test(error.message) ? "Falta correr en Supabase el SQL 2026-12-gestion-pi-areas.sql (la versión con «unir»)." : msj(error.message) };
+  refrescar();
+  return { ok: true, ...(data as { unidos?: number; resultados?: number; pis?: number } ?? {}) };
 }

@@ -59,6 +59,10 @@ export type Indicador = {
   /** En la vista por área: el PI de verdad del que sale este renglón (id = `${base_id}~${proceso_id}`). */
   base_id?: string;
 };
+/** El nombre comparable de un indicador: sin mayúsculas, tildes, signos ni espacios de más («# de Condiciones…» = «de condiciones…»). */
+export function nombreComparable(t: string): string {
+  return t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9%]+/g, " ").trim();
+}
 /** El id de un PI en otra área es `${idReal}~${area}`: aquí se separa en sus dos partes. */
 export function partirId(id: string): { id: string; area: string | null } {
   const i = id.indexOf("~");

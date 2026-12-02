@@ -345,3 +345,20 @@
 .gs .fi-area.entra { background: #fff4c7 }
 .gs .fi-area button { width: 28px; height: 28px; border: 0; background: none; font-size: 18px; line-height: 1; color: #9b0d22; cursor: pointer }
 .gs .fi-areas select { min-height: 36px; border-radius: 0 }
+
+/* REPETIDOS (Maestro) · el mismo indicador creado varias veces, para unirlo en uno */
+.gs .gs-repetidos { margin-top: 16px; border: 1px solid #F5B800; background: #fffaeb }
+.gs .gs-repetidos > summary { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; min-height: 44px; padding: 12px 14px; cursor: pointer; font: 800 14px var(--fe-titulo, system-ui) }
+.gs .gs-repetidos > summary b { padding: 1px 7px; background: #111; color: #F5B800 }
+.gs .gs-repetidos > summary small { font: 500 13px "IBM Plex Sans", system-ui, sans-serif; color: var(--fe-gris) }
+.gs .gs-repetidos > .gs-acc { padding: 0 14px 10px }
+.gs .gs-rep { margin: 0 14px 12px; background: #fff; border: 1px solid var(--c-d5dce5) }
+.gs .gs-rep header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--c-eef1f5) }
+.gs .gs-rep header small { margin-left: auto; color: var(--fe-gris) }
+.gs .gs-rep-fila { display: grid; grid-template-columns: 20px 80px minmax(120px, 1fr) minmax(160px, 2fr) 64px; align-items: center; gap: 10px; min-height: 44px; padding: 4px 12px; border-top: 1px solid var(--c-eef1f5); font-size: 13px; cursor: pointer }
+.gs .gs-rep-fila:first-of-type { border-top: 0 }
+.gs .gs-rep-fila.queda { background: #fff4c7 }
+.gs .gs-rep-fila em { font-style: normal; font-weight: 700; text-align: right }
+.gs .gs-rep-fila.queda em { color: #0F7A4A }
+.gs .gs-rep .gs-acc { padding: 8px 12px; border-top: 1px solid var(--c-eef1f5) }
+@media (max-width: 640px) { .gs .gs-rep-fila { grid-template-columns: 20px 70px 1fr; } .gs .gs-rep-fila .gs-sub, .gs .gs-rep-fila em { grid-column: 2 / -1; text-align: left } }
