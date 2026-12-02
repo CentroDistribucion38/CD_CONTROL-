@@ -27,6 +27,7 @@ export { ROTURA_PT };
 
 export const ZEXI_PRODUCTO = "ZEXI PRODUCTO";
 export const CONTEO_BAVARIA = "CONTEO BAVARIA (cíclico)";
+const nfL = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 2 });
 /** El conteo de una hoja que contó UNA sola persona del operador (sin pareja): suma igual que el de Bavaria. */
 export const CONTEO_UNA_PERSONA = "CONTEO (hoja de una persona)";
 
@@ -155,14 +156,23 @@ export async function armarAnalisisProducto(c: Ciclico | null, rDesde?: string, 
     return f;
   };
   const enLitros = (sku: string, u: number) => { const f = litrosDe(sku); return f ? Math.round(u * f * 100) / 100 : u };
-  const nombreConteo = (base: string, sku: string) => { const f = litrosDe(sku); return f ? `${base} · en litros (barriles × ${String(f).replace(".", ",")} L)` : base };
+  /* Cuántos barriles hay detrás de cada partida en litros, para mostrar la cuenta: «112 barriles × 29,7 L = 3.326». */
+  const barriles = new Map<string, Map<string, number>>();
+  const anotarBarriles = (sku: string, partida: string, u: number) => {
+    if (!litrosDe(sku)) return;
+    const m = barriles.get(sku) ?? barriles.set(sku, new Map()).get(sku)!;
+    m.set(partida, (m.get(partida) ?? 0) + u);
+  };
+  const nombreConteo = (base: string) => base;
 
   const tot = { bavaria: { codigos: new Set<string>(), unidades: 0 }, ol: { codigos: new Set<string>(), unidades: 0 } };
   for (const r of contado) {
     const sku = String(r.sku), u = enLitros(sku, Number(r.unidades) || 0);
     if (r.equipo === "BAVARIA" || deUnaPersona(Number(r.hoja))) {
       const a = acum(sku);
-      suma(a.conteo, nombreConteo(r.equipo === "BAVARIA" ? CONTEO_BAVARIA : CONTEO_UNA_PERSONA, sku), u);
+      const partida = nombreConteo(r.equipo === "BAVARIA" ? CONTEO_BAVARIA : CONTEO_UNA_PERSONA);
+      suma(a.conteo, partida, u);
+      anotarBarriles(sku, partida, Number(r.unidades) || 0);
       suma(a.ubic, r.ubicacion, u);
       tot.bavaria.codigos.add(sku); tot.bavaria.unidades += u;
     } else if (r.equipo === "OL") {
@@ -244,7 +254,12 @@ export async function armarAnalisisProducto(c: Ciclico | null, rDesde?: string, 
     return {
       familia, orden: famOrden(p?.familia), codigo, descripcion: p?.nombre ?? "— (no está en el maestro)",
       sap, conteo, diferencia: conteo - sap,
-      deSap: lista(a.sap), deConteo: lista(a.conteo),
+      deSap: lista(a.sap),
+      /* En los barriles, cada partida del conteo muestra la cuenta: «· 112 barriles × 29,7 L = 3.326 L». */
+      deConteo: lista(a.conteo).map((x) => {
+        const f = litrosDe(codigo), b = barriles.get(codigo)?.get(x.nombre);
+        return f && b != null ? { ...x, nombre: `${x.nombre} · ${nfL.format(b)} ${b === 1 ? "barril" : "barriles"} × ${nfL.format(f)} L = ${nfL.format(x.cantidad)} L` } : x;
+      }),
       ubicaciones: [...a.ubic].map(([ubicacion, cantidad]) => ({ ubicacion, cantidad })).sort((x, y) => x.ubicacion.localeCompare(y.ubicacion, "es", { numeric: true })),
       ol: a.ol, upc: Number(p?.unidades_por_caja) || 1,
     };
