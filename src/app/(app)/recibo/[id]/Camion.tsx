@@ -1,0 +1,410 @@
+"use client";
+
+/**
+ * EL CAMIÓN (SIDER) EN EL CELULAR — igual al dibujo del formato de papel.
+ *
+ * Dos lados vistos de costado (conductor y ayudante); en cada uno, la fila de ARRIBA y la de ABAJO, y N estibas a lo
+ * largo (9 en el sider de 36). Se toca una estiba y sale la hoja para llenarla: material (código o boom del área de
+ * trabajo), cajas y novedad. Con «Marcar varias» se tocan varias y se llenan de una sola vez con lo mismo.
+ * Si el vehículo es más largo, «+» le agrega una columna (4 estibas: arriba y abajo en los dos lados).
+ *
+ * El material SE ESCOGE, no se inventa: lo que no está en el área de trabajo se dice en rojo y solo entra si el
+ * verificador lo confirma («usarlo igual»), marcado como fuera del maestro.
+ */
+import { useEffect, useMemo, useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useAvisos } from "@/components/Aviso";
+import { useConfirmar } from "@/components/Confirmar";
+import {
+  FAMILIAS, LLEVA_VENCE, llave, nf, novedadDe, numero, plano, verPlaca,
+  type Estiba, type Lado, type Material, type Nivel, type Viaje,
+} from "@/modulos/recibo/comun";
+import { borrarEstibas, cambiarColumnas, cerrarRecibo, guardarEstibas, type FormEstiba } from "../actions";
+
+type Escogido = { codigo: string; boom: boolean; descripcion: string; familia: FormEstiba["familia"]; fuera: boolean };
+type Novs = { rotura: number; falta: number; revision: number; sucio: number };
+const NOVS: { k: keyof Novs; t: string }[] = [
+  { k: "rotura", t: "ROTURA" }, { k: "falta", t: "FALTA" }, { k: "revision", t: "REVISIÓN" }, { k: "sucio", t: "SUCIO" },
+];
+const famNombre = (f: string | null | undefined) => FAMILIAS.find((x) => x.k === f)?.nombre ?? "";
+
+export function Camion({ viaje, estibasIniciales, materiales, origenNombre, tipoNombre, puedeEditar }: {
+  viaje: Viaje; estibasIniciales: Estiba[]; materiales: Material[]; origenNombre: string; tipoNombre: string; puedeEditar: boolean;
+}) {
+  const router = useRouter();
+  const [avisar, avisos] = useAvisos();
+  const [pedir, dialogo] = useConfirmar();
+  const [pend, start] = useTransition();
+  const [n, setN] = useState(viaje.columnas);
+  const [estibas, setEstibas] = useState(() => new Map(estibasIniciales.map((e) => [llave(e.lado, e.nivel, e.columna), e])));
+  useEffect(() => { setEstibas(new Map(estibasIniciales.map((e) => [llave(e.lado, e.nivel, e.columna), e]))) }, [estibasIniciales]);
+  useEffect(() => { setN(viaje.columnas) }, [viaje.columnas]);
+  const [modo, setModo] = useState<"una" | "varias">("una");
+  const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
+  const [hoja, setHoja] = useState<string[] | null>(null);
+  const [cierre, setCierre] = useState(false);
+  const [anterior, setAnterior] = useState<(Escogido & { cajas: number }) | null>(null);
+  const abierto = viaje.estado === "por_verificar" || viaje.estado === "verificando";
+  const edita = puedeEditar && abierto;
+
+  /* Todos los lugares en el orden del papel (1 … 4N): para «sigue la próxima». */
+  const lugares = useMemo(() => {
+    const l: { k: string; num: number }[] = [];
+    for (const lado of ["conductor", "ayudante"] as Lado[])
+      for (const nivel of ["arriba", "abajo"] as Nivel[])
+        for (let c = 1; c <= n; c++) l.push({ k: llave(lado, nivel, c), num: numero(lado, nivel, c, n) });
+    return l.sort((a, b) => a.num - b.num);
+  }, [n]);
+  const numDe = useMemo(() => new Map(lugares.map((x) => [x.k, x.num])), [lugares]);
+  const total = 4 * n;
+  const hechas = [...estibas.keys()].filter((k) => numDe.has(k)).length;
+  const conNovedad = [...estibas.values()].filter((e) => novedadDe(e) > 0).length;
+
+  const tocar = (k: string) => {
+    if (modo === "varias" && edita) {
+      setMarcadas((m) => { const x = new Set(m); if (x.has(k)) x.delete(k); else x.add(k); return x });
+      return;
+    }
+    setHoja([k]);
+  };
+
+  const columnas = (delta: 1 | -1) => start(async () => {
+    const r = await cambiarColumnas(viaje.id, delta);
+    if (r.error) { avisar.mal(r.error); return }
+    setN(r.columnas!); setMarcadas(new Set()); router.refresh();
+  });
+
+  /* Lo que más se ha usado en este camión sale primero como atajo. */
+  const recientes = useMemo(() => {
+    const c = new Map<string, { e: Escogido; n: number }>();
+    for (const e of estibas.values()) {
+      const k = `${e.codigo}|${e.boom}`;
+      const x = c.get(k) ?? { e: { codigo: e.codigo, boom: e.boom, descripcion: e.descripcion ?? "", familia: e.familia as FormEstiba["familia"], fuera: e.fuera_maestro }, n: 0 };
+      x.n++; c.set(k, x);
+    }
+    return [...c.values()].sort((a, b) => b.n - a.n).slice(0, 4).map((x) => x.e);
+  }, [estibas]);
+
+  const guardar = (ks: string[], f: FormEstiba, seguir: boolean) => start(async () => {
+    const r = await guardarEstibas(viaje.id, ks, f);
+    if (r.error) { avisar.mal(r.error); return }
+    setEstibas((m) => {
+      const x = new Map(m);
+      for (const k of ks) {
+        const [lado, nivel, c] = k.split("-");
+        x.set(k, { id: x.get(k)?.id ?? k, viaje_id: viaje.id, lado: lado as Lado, nivel: nivel as Nivel, columna: Number(c),
+          codigo: f.codigo, boom: f.boom, descripcion: f.descripcion, familia: f.boom ? "canasta" : f.familia, fuera_maestro: f.fuera_maestro,
+          cajas: f.cajas, rotura: f.rotura, falta: f.falta, revision: f.revision, sucio: f.sucio, vence: f.vence });
+      }
+      return x;
+    });
+    setAnterior({ codigo: f.codigo, boom: f.boom, descripcion: f.descripcion, familia: f.familia, fuera: f.fuera_maestro, cajas: f.cajas });
+    setMarcadas(new Set());
+    if (seguir && ks.length === 1) {
+      const desde = numDe.get(ks[0]) ?? 0;
+      const sig = lugares.find((x) => x.num > desde && !estibas.has(x.k) && !ks.includes(x.k));
+      setHoja(sig ? [sig.k] : null);
+      if (!sig) avisar.bien(`Estiba ${desde} guardada. No quedan estibas vacías.`);
+    } else {
+      setHoja(null);
+      avisar.bien(ks.length === 1 ? `Estiba ${numDe.get(ks[0])} guardada.` : `${ks.length} estibas guardadas.`);
+    }
+    router.refresh();
+  });
+
+  const borrar = (ks: string[]) => start(async () => {
+    const r = await borrarEstibas(viaje.id, ks);
+    if (r.error) { avisar.mal(r.error); return }
+    setEstibas((m) => { const x = new Map(m); ks.forEach((k) => x.delete(k)); return x });
+    setHoja(null); avisar.bien("Estiba vaciada."); router.refresh();
+  });
+
+  const lado = (l: Lado) => {
+    const cols = Array.from({ length: n }, (_, i) => i + 1);
+    const orden = l === "conductor" ? cols : [...cols].reverse();   // la columna 1 siempre junto a la cabina
+    const celda = (nivel: Nivel, c: number) => {
+      const k = llave(l, nivel, c), e = estibas.get(k);
+      const cls = marcadas.has(k) ? "sel" : e ? (novedadDe(e) > 0 ? "mal" : "ok") : "";
+      const num = numero(l, nivel, c, n);
+      return (
+        <button key={k} type="button" className={"rc-c " + cls} onClick={() => tocar(k)}
+          aria-label={`Estiba ${num}, ${nivel}${e ? `: ${e.codigo}, ${nf.format(e.cajas)} cajas${novedadDe(e) ? ", con novedad" : ""}` : ", sin verificar"}`}>{num}</button>
+      );
+    };
+    return (
+      <section className="rc-lado" aria-label={`Lado ${l}`}>
+        <h3>Lado {l}<small>arriba {numero(l, "arriba", 1, n)}–{numero(l, "arriba", n, n)} · abajo {numero(l, "abajo", 1, n)}–{numero(l, "abajo", n, n)}</small></h3>
+        <div className={"rc-sv" + (l === "ayudante" ? " inv" : "")}>
+          <div className="rc-cab" aria-hidden />
+          <div className="rc-rem" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+            {orden.map((c) => celda("arriba", c))}
+            {orden.map((c) => celda("abajo", c))}
+          </div>
+        </div>
+        <div className="rc-ruedas" aria-hidden><i /><i /><i /><i /></div>
+      </section>
+    );
+  };
+
+  return (
+    <>
+      {avisos}{dialogo}
+      <section className="cabeza">
+        <div>
+          <p className="ojo"><Link href="/recibo">RECIBO</Link> · {tipoNombre.toUpperCase()}</p>
+          <h1 className="mono">{verPlaca(viaje.placa)}</h1>
+          <p className="sub">{abierto ? (modo === "varias" ? "Toca las estibas que traen lo mismo y dale «Llenar»." : "Toca la estiba y llénala. Lo punteado falta; lo rojo tiene novedad.") : viaje.estado === "cerrado" ? "Recibo cerrado: solo lectura." : "Camión anulado."}</p>
+        </div>
+      </section>
+      <div className="rc-viaje">
+        <div><b>Origen</b><span>{origenNombre}</span></div>
+        <div><b>Documento</b><span className="mono">{viaje.documento}</span></div>
+        <div><b>Transportadora</b><span>{viaje.transportadora || "—"}</span></div>
+        <div><b>Estibas</b><span>{hechas} / {total}</span></div>
+      </div>
+
+      {edita && (
+        <div className="rc-modo" role="group" aria-label="Cómo llenar">
+          <button type="button" aria-pressed={modo === "una"} onClick={() => { setModo("una"); setMarcadas(new Set()) }}>Una estiba</button>
+          <button type="button" aria-pressed={modo === "varias"} onClick={() => setModo("varias")}>Marcar varias{marcadas.size ? ` (${marcadas.size})` : ""}</button>
+        </div>
+      )}
+
+      {lado("conductor")}
+      {lado("ayudante")}
+
+      <div className="rc-ley" aria-hidden>
+        <span><i style={{ border: "1px solid #c9b05a" }} />Verificada</span>
+        <span><i style={{ background: "#fdf0f1", border: "1px solid #C8102E" }} />Novedad</span>
+        <span><i style={{ border: "1px dashed #999" }} />Falta</span>
+        {edita && <span><i style={{ background: "var(--c-oro, #F5B800)" }} />Marcadas</span>}
+      </div>
+
+      {edita && (
+        <div className="rc-largo">
+          <span>Estibas a lo largo: <b>{n}</b> · {total} en total</span>
+          <div>
+            <button type="button" disabled={pend || n <= 1} onClick={() => columnas(-1)} aria-label="Quitar una columna">−</button>
+            <button type="button" disabled={pend || n >= 30} onClick={() => columnas(1)} aria-label="Agregar una columna (vehículo más largo)">+</button>
+          </div>
+        </div>
+      )}
+
+      <div className="rc-barra">
+        {modo === "varias" && marcadas.size > 0 ? (<>
+          <div><span className="n">{marcadas.size}</span><small>estibas marcadas</small></div>
+          <div className="der">
+            <button type="button" className="rc-btn plano" onClick={() => setMarcadas(new Set())}>Quitar</button>
+            <button type="button" className="rc-btn" onClick={() => setHoja([...marcadas].sort((a, b) => (numDe.get(a) ?? 0) - (numDe.get(b) ?? 0)))}>Llenar las {marcadas.size} →</button>
+          </div>
+        </>) : (<>
+          <div><span className="n">{hechas}/{total}</span><small>estibas{conNovedad ? ` · ${conNovedad} con novedad` : ""}</small></div>
+          <div className="der">
+            {edita ? <button type="button" className="rc-btn" disabled={!hechas} onClick={() => setCierre(true)}>Revisar y cerrar</button>
+              : <>{hechas > 0 && <a href={`/recibo/${viaje.id}/imprimir`} className="rc-btn" target="_blank" rel="noopener">Imprimir</a>}<Link href="/recibo" className="rc-btn plano">Volver</Link></>}
+          </div>
+        </>)}
+      </div>
+
+      {hoja && (
+        <Hoja key={hoja.join(",")} lugares={hoja} numDe={numDe} estibas={estibas} materiales={materiales} recientes={recientes}
+          anterior={anterior} edita={edita} pend={pend}
+          guardar={(f, seguir) => guardar(hoja, f, seguir)}
+          borrar={async () => {
+            if (await pedir({ titulo: hoja.length === 1 ? `¿Vaciar la estiba ${numDe.get(hoja[0])}?` : `¿Vaciar ${hoja.length} estibas?`, dice: "Se borra lo verificado en esas estibas.", confirmar: "Vaciar", peligro: true })) borrar(hoja.filter((k) => estibas.has(k)));
+          }}
+          cerrar={() => setHoja(null)} />
+      )}
+      {cierre && <Cierre viaje={viaje} materiales={materiales} estibas={[...estibas.values()].filter((e) => numDe.has(llave(e.lado, e.nivel, e.columna)))} total={total} pend={pend}
+        cerrar={() => setCierre(false)}
+        confirmar={(obs) => start(async () => {
+          const r = await cerrarRecibo(viaje.id, obs);
+          if (r.error) { avisar.mal(r.error); return }
+          avisar.bien(`Recibo de ${verPlaca(viaje.placa)} cerrado.`);
+          router.push("/recibo"); router.refresh();
+        })} />}
+    </>
+  );
+}
+
+/* =====================================================================================================
+   LA HOJA: material, cajas y novedad de una o varias estibas
+   ===================================================================================================== */
+function Hoja({ lugares, numDe, estibas, materiales, recientes, anterior, edita, pend, guardar, borrar, cerrar }: {
+  lugares: string[]; numDe: Map<string, number>; estibas: Map<string, Estiba>; materiales: Material[]; recientes: Escogido[];
+  anterior: (Escogido & { cajas: number }) | null; edita: boolean; pend: boolean;
+  guardar: (f: FormEstiba, seguir: boolean) => void; borrar: () => void; cerrar: () => void;
+}) {
+  const ya = estibas.get(lugares[0]);
+  const desdeMaterial = (m: Material, boom: boolean): Escogido => ({ codigo: m.codigo, boom, descripcion: (boom ? "BOM " : "") + m.descripcion, familia: m.familia, fuera: false });
+  const [esc, setEsc] = useState<Escogido | null>(() => ya
+    ? { codigo: ya.codigo, boom: ya.boom, descripcion: ya.descripcion ?? "", familia: (ya.boom ? "canasta" : ya.familia) as FormEstiba["familia"], fuera: ya.fuera_maestro }
+    : anterior ? { codigo: anterior.codigo, boom: anterior.boom, descripcion: anterior.descripcion, familia: anterior.familia, fuera: anterior.fuera } : null);
+  const cajasDe = (e: Escogido | null) => {
+    const m = e ? materiales.find((x) => x.codigo === e.codigo) : undefined;
+    return m?.cajas_estiba ?? anterior?.cajas ?? 0;
+  };
+  const [cajas, setCajas] = useState(String(ya ? ya.cajas : anterior?.cajas ?? cajasDe(esc)));
+  const [novs, setNovs] = useState<Novs>(() => ({ rotura: ya?.rotura ?? 0, falta: ya?.falta ?? 0, revision: ya?.revision ?? 0, sucio: ya?.sucio ?? 0 }));
+  const [abiertas, setAbiertas] = useState<Set<keyof Novs>>(() => new Set(NOVS.filter((x) => (ya?.[x.k] ?? 0) > 0).map((x) => x.k)));
+  const [vence, setVence] = useState(ya?.vence ?? "");
+  const [busca, setBusca] = useState("");
+  useEffect(() => {
+    const t = (e: KeyboardEvent) => { if (e.key === "Escape") cerrar() };
+    window.addEventListener("keydown", t);
+    return () => window.removeEventListener("keydown", t);
+  }, [cerrar]);
+
+  /* Lo que se escribe busca por código, por boom o por nombre; el boom es la canasta con envase. */
+  const q = plano(busca);
+  const sug = useMemo(() => {
+    if (!q) return [] as Escogido[];
+    const out: Escogido[] = [];
+    for (const m of materiales) {
+      if (m.boom && m.boom.startsWith(q)) out.push(desdeMaterial(m, true));
+      if (m.codigo.startsWith(q) || plano(m.descripcion).includes(q)) out.push(desdeMaterial(m, false));
+      if (out.length >= 8) break;
+    }
+    return out;
+  }, [q, materiales]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* Solo se dice «no está» cuando el número ya no coincide con nada (mientras se escribe «5501…» aún hay opciones). */
+  const exacto = /^\d{3,12}$/.test(q) && !sug.length;
+
+  const escoger = (e: Escogido) => {
+    setEsc(e); setBusca("");
+    if (!ya) setCajas(String(cajasDe(e) || cajas));
+  };
+  const nCajas = Number(String(cajas).replace(",", "."));
+  const fam = esc?.boom ? "canasta" : esc?.familia;
+  const falta = !esc ? "Escoge el material." : !Number.isFinite(nCajas) || nCajas < 0 ? "Revisa las cajas." : null;
+  const titulo = lugares.length === 1 ? `Estiba ${numDe.get(lugares[0])}` : `${lugares.length} estibas`;
+  const k0 = lugares[0].split("-");
+  const sub = lugares.length === 1 ? `${k0[1]} · lado ${k0[0]}` : lugares.map((k) => numDe.get(k)).join(", ");
+  const hay = lugares.some((k) => estibas.has(k));
+  const form = (): FormEstiba => ({
+    codigo: esc!.codigo, boom: esc!.boom, descripcion: esc!.descripcion, familia: esc!.boom ? "canasta" : esc!.familia, fuera_maestro: esc!.fuera,
+    cajas: nCajas, ...novs, vence: LLEVA_VENCE(esc!.familia) && vence ? vence : null,
+  });
+
+  return (
+    <div className="rc-velo" role="dialog" aria-modal="true" aria-labelledby="rc-h-t" onClick={(e) => { if (e.target === e.currentTarget) cerrar() }}>
+      <div className="rc-hoja">
+        <div className="asa" aria-hidden />
+        <h2 id="rc-h-t">{titulo} <small>{sub}</small></h2>
+
+        <div>
+          <span className="lbl">Material</span>
+          {esc && !busca ? (
+            <div className="escogido"><b>{esc.boom ? materiales.find((m) => m.codigo === esc.codigo)?.boom ?? esc.codigo : esc.codigo}</b> {esc.descripcion}
+              <small>{esc.fuera ? "FUERA DEL MAESTRO" : famNombre(fam)}</small>
+              {edita && <button type="button" onClick={() => setEsc(null)} aria-label="Cambiar material">×</button>}</div>
+          ) : (<>
+            <input className="busca" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Código, boom o nombre…" autoFocus={edita}
+              inputMode="search" disabled={!edita} aria-label="Buscar material" />
+            {sug.length > 0 && <div className="sug">{sug.map((s) => (
+              <button key={s.codigo + s.boom} type="button" onClick={() => escoger(s)}>
+                <b>{s.boom ? materiales.find((m) => m.codigo === s.codigo)?.boom : s.codigo}</b><span>{s.descripcion}</span><small>{famNombre(s.boom ? "canasta" : s.familia)}</small>
+              </button>))}</div>}
+            {exacto && (
+              <div className="fuera"><b>{q} no está en el área de trabajo.</b> Revisa el código; si de verdad llegó, pide que lo agreguen al Maestro.
+                <br /><button type="button" onClick={() => escoger({ codigo: q, boom: false, descripcion: "Fuera del área de trabajo", familia: null, fuera: true })}>Usarlo igual (queda marcado)</button></div>
+            )}
+          </>)}
+        </div>
+        {edita && !busca && recientes.length > 0 && (
+          <div className="chips">{recientes.filter((r) => !esc || r.codigo !== esc.codigo || r.boom !== esc.boom).map((r) => (
+            <button key={r.codigo + r.boom} type="button" onClick={() => escoger(r)}><b>{r.boom ? materiales.find((m) => m.codigo === r.codigo)?.boom ?? r.codigo : r.codigo}</b>{r.descripcion.slice(0, 22)}</button>
+          ))}</div>
+        )}
+
+        <div>
+          <span className="lbl">Cajas {lugares.length > 1 ? "por estiba" : "en la estiba"}</span>
+          <div className="step">
+            <button type="button" disabled={!edita} onClick={() => setCajas(String(Math.max(0, (Number(cajas) || 0) - 1)))} aria-label="Una caja menos">−</button>
+            <input inputMode="decimal" value={cajas} disabled={!edita} onChange={(e) => setCajas(e.target.value.replace(/[^\d.,]/g, ""))} aria-label="Cajas" />
+            <button type="button" disabled={!edita} onClick={() => setCajas(String((Number(cajas) || 0) + 1))} aria-label="Una caja más">+</button>
+          </div>
+        </div>
+
+        {esc && LLEVA_VENCE(esc.familia) && (
+          <label><span className="lbl">Fecha de vencimiento</span><input type="date" value={vence} disabled={!edita} onChange={(e) => setVence(e.target.value)} /></label>
+        )}
+
+        <div>
+          <span className="lbl">¿Novedad? (en unidades)</span>
+          <div className="novs">{NOVS.map((x) => (
+            <button key={x.k} type="button" disabled={!edita} aria-pressed={abiertas.has(x.k)}
+              onClick={() => setAbiertas((s) => { const y = new Set(s); if (y.has(x.k)) { y.delete(x.k); setNovs((v) => ({ ...v, [x.k]: 0 })) } else y.add(x.k); return y })}>{x.t}</button>
+          ))}</div>
+        </div>
+        {NOVS.filter((x) => abiertas.has(x.k)).map((x) => (
+          <div key={x.k} className="nov">{x.t.charAt(0) + x.t.slice(1).toLowerCase()} · unidades
+            <div className="mini">
+              <button type="button" disabled={!edita} onClick={() => setNovs((v) => ({ ...v, [x.k]: Math.max(0, v[x.k] - 1) }))} aria-label="Menos">−</button>
+              <input inputMode="numeric" value={novs[x.k] || ""} placeholder="0" disabled={!edita} onChange={(e) => setNovs((v) => ({ ...v, [x.k]: Number(e.target.value.replace(/\D/g, "")) || 0 }))} aria-label={`${x.t} unidades`} />
+              <button type="button" disabled={!edita} onClick={() => setNovs((v) => ({ ...v, [x.k]: v[x.k] + 1 }))} aria-label="Más">+</button>
+            </div>
+          </div>
+        ))}
+
+        {edita ? (
+          <div className={"acc" + (hay ? " tres" : "")}>
+            {hay && <button type="button" className="rc-btn mal" disabled={pend} onClick={borrar}>Vaciar</button>}
+            <button type="button" className="rc-btn plano" onClick={cerrar}>Cancelar</button>
+            {lugares.length === 1
+              ? <button type="button" className="rc-btn" disabled={pend || !!falta} title={falta ?? undefined} onClick={() => guardar(form(), true)}>{pend ? "Guardando…" : "Guardar · sigue →"}</button>
+              : <button type="button" className="rc-btn" disabled={pend || !!falta} title={falta ?? undefined} onClick={() => guardar(form(), false)}>{pend ? "Guardando…" : `Guardar las ${lugares.length}`}</button>}
+          </div>
+        ) : <button type="button" className="rc-btn plano" onClick={cerrar}>Cerrar</button>}
+      </div>
+    </div>
+  );
+}
+
+/* =====================================================================================================
+   EL CIERRE: resumen por material y novedades, observación y cerrar
+   ===================================================================================================== */
+function Cierre({ viaje, materiales, estibas, total, pend, cerrar, confirmar }: {
+  viaje: Viaje; materiales: Material[]; estibas: Estiba[]; total: number; pend: boolean; cerrar: () => void; confirmar: (obs: string) => void;
+}) {
+  const [obs, setObs] = useState(viaje.observacion ?? "");
+  const grupos = useMemo(() => {
+    const g = new Map<string, { codigo: string; desc: string; fam: string; est: number; cajas: number; nov: Novs; fuera: boolean }>();
+    for (const e of estibas) {
+      const k = `${e.codigo}|${e.boom}`;
+      const x = g.get(k) ?? { codigo: e.boom ? materiales.find((m) => m.codigo === e.codigo)?.boom ?? e.codigo : e.codigo, desc: e.descripcion ?? "", fam: e.boom ? "canasta" : e.familia ?? "", est: 0, cajas: 0, nov: { rotura: 0, falta: 0, revision: 0, sucio: 0 }, fuera: e.fuera_maestro };
+      x.est++; x.cajas += e.cajas;
+      for (const t of NOVS) x.nov[t.k] += e[t.k];
+      g.set(k, x);
+    }
+    return [...g.values()].sort((a, b) => b.est - a.est);
+  }, [estibas, materiales]);
+  const novTxt = (v: Novs) => NOVS.filter((x) => v[x.k]).map((x) => `${x.t.toLowerCase()} ${nf.format(v[x.k])}`).join(" · ");
+  const faltan = total - estibas.length;
+  return (
+    <div className="rc-velo" role="dialog" aria-modal="true" aria-labelledby="rc-c-t" onClick={(e) => { if (e.target === e.currentTarget) cerrar() }}>
+      <div className="rc-hoja">
+        <div className="asa" aria-hidden />
+        <h2 id="rc-c-t">Revisar y cerrar <small>{verPlaca(viaje.placa)} · {estibas.length} de {total} estibas</small></h2>
+        <div className="res">
+          {grupos.map((g) => {
+            const nov = novTxt(g.nov);
+            return (
+              <div key={g.codigo + g.fam} className={nov || g.fuera ? "mal" : ""}>
+                <span><span className="mono">{g.codigo}</span> {g.desc}</span><b>{nf.format(g.cajas)}</b>
+                <small>{famNombre(g.fam)} · {g.est} estiba{g.est === 1 ? "" : "s"}{nov ? ` · ${nov}` : ""}{g.fuera ? " · fuera del área de trabajo" : ""}</small>
+              </div>
+            );
+          })}
+        </div>
+        {faltan > 0 && <p className="fuera">Quedan <b>{faltan}</b> posiciones sin verificar. Si el camión no venía lleno, ciérralo igual.</p>}
+        <label><span className="lbl">Observaciones</span><textarea value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Opcional" /></label>
+        <div className="acc">
+          <button type="button" className="rc-btn plano" onClick={cerrar}>Seguir verificando</button>
+          <button type="button" className="rc-btn" disabled={pend} onClick={() => confirmar(obs)}>{pend ? "Cerrando…" : "Cerrar recibo"}</button>
+        </div>
+      </div>
+    </div>
+  );
+}

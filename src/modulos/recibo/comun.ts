@@ -1,0 +1,85 @@
+/**
+ * RECIBO — lo que comparten las pantallas (servidor y celular): los tipos, los nombres y cómo se numera el camión.
+ *
+ * EL CAMIÓN ES UN SIDER: dos lados (conductor y ayudante), cada uno con dos niveles (arriba y abajo) y N estibas a
+ * lo largo (9 en el sider de 36). Se numera COMO EN EL FORMATO DE PAPEL:
+ *   lado conductor · arriba 1…N · abajo N+1…2N
+ *   lado ayudante  · abajo 2N+1…3N · arriba 3N+1…4N
+ * La estiba se guarda por su lugar (lado, nivel, columna) y no por el número: si se agregan columnas con «+» el
+ * número de las del lado ayudante corre, pero cada estiba sigue en su sitio.
+ */
+
+export type Familia = "envase" | "cajas" | "retornable" | "lata" | "pet";
+export const FAMILIAS: { k: Familia | "canasta"; nombre: string }[] = [
+  { k: "envase", nombre: "Envase vacío" },
+  { k: "cajas", nombre: "Cajas vacías" },
+  { k: "canasta", nombre: "Canasta con envase" },
+  { k: "retornable", nombre: "Producto retornable" },
+  { k: "lata", nombre: "Producto TW · lata" },
+  { k: "pet", nombre: "Producto PET" },
+];
+/** El producto lleva fecha de vencimiento; el envase y las cajas no. */
+export const LLEVA_VENCE = (f: string | null | undefined) => f === "retornable" || f === "lata" || f === "pet";
+
+export type Material = {
+  codigo: string; boom: string | null; descripcion: string; familia: Familia;
+  cajas_estiba: number | null; activo: boolean; orden: number;
+};
+export type Origen = { codigo: string; nombre: string; activo: boolean; orden: number };
+export type Transportadora = { nombre: string; activo: boolean };
+export type TipoVh = { clave: string; nombre: string; columnas: number; activo: boolean; orden: number };
+export type Placa = { placa: string; transportadora: string | null; tipo_vh: string | null; activo: boolean };
+
+export type EstadoViaje = "por_verificar" | "verificando" | "cerrado" | "anulado";
+export type Viaje = {
+  id: string; placa: string; origen: string; documento: string; transportadora: string | null; destino: string | null;
+  tipo_vh: string; columnas: number; verificador: string | null; estado: EstadoViaje; observacion: string | null;
+  llego_en: string; verificado_por: string | null; iniciado_en: string | null; cerrado_en: string | null;
+  /** Calculados al leer. */
+  estibas?: number; novedades?: number; verificador_nombre?: string | null;
+};
+
+export type Lado = "conductor" | "ayudante";
+export type Nivel = "arriba" | "abajo";
+export type Estiba = {
+  id: string; viaje_id: string; lado: Lado; nivel: Nivel; columna: number;
+  codigo: string; boom: boolean; descripcion: string | null; familia: string | null;
+  cajas: number; rotura: number; falta: number; revision: number; sucio: number;
+  vence: string | null; fuera_maestro: boolean;
+};
+
+export const ESTADOS: Record<EstadoViaje, string> = {
+  por_verificar: "Por verificar", verificando: "Verificando", cerrado: "Verificado", anulado: "Anulado",
+};
+
+/** El lugar de una estiba como texto: «conductor-arriba-3». */
+export const llave = (lado: Lado, nivel: Nivel, columna: number) => `${lado}-${nivel}-${columna}`;
+export function deLlave(k: string): { lado: Lado; nivel: Nivel; columna: number } {
+  const [lado, nivel, c] = k.split("-");
+  return { lado: lado as Lado, nivel: nivel as Nivel, columna: Number(c) };
+}
+
+/** El número que se ve en el camión (como en el papel). */
+export function numero(lado: Lado, nivel: Nivel, columna: number, n: number): number {
+  if (lado === "conductor") return nivel === "arriba" ? columna : n + columna;
+  return nivel === "abajo" ? 2 * n + columna : 3 * n + columna;
+}
+
+export const novedadDe = (e: Pick<Estiba, "rotura" | "falta" | "revision" | "sucio">) =>
+  (Number(e.rotura) || 0) + (Number(e.falta) || 0) + (Number(e.revision) || 0) + (Number(e.sucio) || 0);
+
+/** Sin tildes, minúsculas, sin espacios dobles: «costeñita» = «COSTENITA». */
+export const plano = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+/** La placa como se guarda: mayúsculas y sin espacios ni guiones («xke-636» → «XKE636»). */
+export const limpiarPlaca = (t: string) => t.toUpperCase().replace(/[^A-Z0-9]/g, "");
+/** La placa como se lee: «XKE 636». */
+export const verPlaca = (p: string) => (/^[A-Z]{3}\d{3}$/.test(p) ? `${p.slice(0, 3)} ${p.slice(3)}` : p);
+
+export const nf = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 2 });
+export const hora = (iso: string | null) => (iso
+  ? new Intl.DateTimeFormat("es-CO", { timeZone: "America/Bogota", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso))
+  : "—");
+export const diaHora = (iso: string | null) => (iso
+  ? new Intl.DateTimeFormat("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso))
+  : "—");

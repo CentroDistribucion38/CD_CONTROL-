@@ -431,6 +431,27 @@ export const MODULOS: Modulo[] = [
       { nombre: "Maestro", ruta: "/sider/maestro" },
     ],
   },
+  {
+    id: "recibo",
+    nombre: "Recibo",
+    eyebrow: "ORDEN DE RECIBO",
+    descripcion:
+      "La torre de control carga el camión que llega y el verificador, desde el celular, llena el sider estiba por estiba: material, cajas y novedad.",
+    acento: "#8A6D00",
+    fondo: "#FFF6D6",
+    etiquetas: ["Torre de control", "Verificar en el celular"],
+    imagen: "/modulos/recibo.jpg",
+    ruta: "/recibo",
+    /* Quien abre Recibo casi siempre está al lado de un camión: entra directo a escoger la placa. */
+    entrada: "/recibo",
+    activo: true,
+    /* EL ORDEN DEL PROCESO: la torre carga el camión, el verificador lo llena; el maestro cierra. */
+    secciones: [
+      { nombre: "Torre de control", ruta: "/recibo/llegadas" },
+      { nombre: "Verificar", ruta: "/recibo" },
+      { nombre: "Maestro", ruta: "/recibo/maestro" },
+    ],
+  },
   /* ROTURAS YA NO ES UN MÓDULO APARTE: se mudó dentro de Quiebra, arriba,
      como dos de sus tres ramas —«En sitio» y «Salida»—. Las tres miden
      material perdido y ahora se entra a las tres por la misma puerta.

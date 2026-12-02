@@ -1,0 +1,172 @@
+/* ---------------------------------------------------------------------
+   RECIBO — la orden de recibo. Cuelga de .fe .rc para no pisar nada.
+   Celular primero (el verificador está al lado del camión); la torre
+   de control usa la misma hoja en el computador.
+   Tono claro: blanco y mostaza; el rojo SOLO para lo que tiene novedad.
+   Esquinas rectas, como todo CONTROL.
+   --------------------------------------------------------------------- */
+.rc { --rc-ok: color-mix(in srgb, var(--c-oro, #F5B800) 55%, #6b5600); --rc-ok-suave: #fff6d6; --rc-mal: #C8102E; --rc-mal-suave: #fdf0f1;
+  --rc-marca: var(--c-oro, #F5B800); --rc-borde: var(--fe-linea); }
+.rc .mono { font-family: var(--fe-mono, ui-monospace, "IBM Plex Mono", monospace) }
+.rc button { font: inherit; cursor: pointer; border-radius: 0 }
+.rc button:disabled { cursor: not-allowed; opacity: .5 }
+.rc input, .rc select, .rc textarea { font: 600 15px var(--fe-texto); color: var(--fe-tinta); border: 1px solid var(--rc-borde); background: #fff; border-radius: 0; min-height: 44px; padding: 0 12px; width: 100%; min-width: 0 }
+.rc textarea { padding: 10px 12px; min-height: 72px; resize: vertical }
+.rc input:focus-visible, .rc select:focus-visible, .rc textarea:focus-visible, .rc button:focus-visible { outline: 2px solid var(--rc-marca); outline-offset: 1px }
+.rc .lbl { display: block; font: 700 10.5px var(--fe-texto); letter-spacing: .12em; text-transform: uppercase; color: var(--fe-gris); margin-bottom: 5px }
+.rc .rc-vacio { padding: 22px 14px; text-align: center; color: var(--fe-gris); background: #fff; border: 1px dashed var(--rc-borde); font-size: 14px }
+
+/* Etiquetas de estado */
+.rc .rc-e { display: inline-block; font: 700 11px var(--fe-texto); letter-spacing: .06em; text-transform: uppercase; padding: 4px 8px; white-space: nowrap }
+.rc .rc-e.por_verificar { background: #fff4c7; color: #6b5600 }
+.rc .rc-e.verificando { background: #e8eef6; color: #1f4e8c }
+.rc .rc-e.cerrado { background: #eef1f5; color: #4a5563 }
+.rc .rc-e.anulado { background: #f4f4f4; color: #8a8a8a; text-decoration: line-through }
+.rc .rc-e.mal { background: #fdecee; color: var(--rc-mal) }
+
+/* ============ VERIFICAR · lista de placas ============ */
+.rc .rc-placas { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px }
+.rc .rc-pl { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 14px; background: #fff; border: 1px solid var(--rc-borde); color: inherit; text-decoration: none; min-height: 44px }
+.rc .rc-pl:hover { border-color: var(--rc-marca) }
+.rc .rc-pl.mio { border: 2px solid var(--rc-marca) }
+.rc .rc-pl .p { font: 900 26px var(--fe-titulo); letter-spacing: .02em }
+.rc .rc-pl .rc-e { align-self: center }
+.rc .rc-pl .d { grid-column: 1 / -1; font-size: 13px; color: var(--fe-gris); line-height: 1.4 }
+.rc .rc-pl .bar { grid-column: 1 / -1; height: 5px; background: #eef1f5 }
+.rc .rc-pl .bar i { display: block; height: 100%; background: var(--rc-marca) }
+.rc details.rc-mas { background: #fff; border: 1px solid var(--rc-borde) }
+.rc details.rc-mas > summary { min-height: 44px; padding: 12px 14px; cursor: pointer; font: 800 14px var(--fe-titulo) }
+.rc details.rc-mas > summary small { font: 500 12.5px var(--fe-texto); color: var(--fe-gris); margin-left: 6px }
+.rc details.rc-mas .rc-placas { padding: 0 12px 12px }
+.rc .rc-busca { max-width: 360px }
+
+/* ============ EL CAMIÓN ============ */
+.rc .rc-viaje { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: #fff; border: 1px solid var(--rc-borde) }
+.rc .rc-viaje > div { padding: 8px 12px; border-left: 1px solid #eef1f5; min-width: 0 }
+.rc .rc-viaje > div:first-child { border-left: 0 }
+.rc .rc-viaje b { display: block; font: 700 10px var(--fe-texto); letter-spacing: .1em; text-transform: uppercase; color: var(--fe-gris) }
+.rc .rc-viaje span { font-weight: 600; font-size: 14px; overflow-wrap: anywhere }
+@media (max-width: 640px) {
+  .rc .rc-viaje { grid-template-columns: 1fr 1fr }
+  .rc .rc-viaje > div:nth-child(3) { border-left: 0 }
+  .rc .rc-viaje > div:nth-child(n+3) { border-top: 1px solid #eef1f5 }
+}
+.rc .rc-modo { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+.rc .rc-modo button { min-height: 44px; border: 1px solid var(--rc-borde); background: #fff; font: 800 14px var(--fe-titulo) }
+.rc .rc-modo button[aria-pressed="true"] { background: #fff4c7; border-color: var(--rc-marca); box-shadow: inset 0 -3px 0 var(--rc-marca) }
+
+.rc .rc-lado { background: #fff; border: 1px solid var(--rc-borde); padding: 8px 8px 4px }
+.rc .rc-lado h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 0 6px; font: 800 12px var(--fe-titulo); letter-spacing: .08em; text-transform: uppercase; color: var(--fe-gris) }
+.rc .rc-lado h3 small { font: 600 11.5px var(--fe-texto); letter-spacing: 0; text-transform: none }
+.rc .rc-sv { display: flex; align-items: flex-end; gap: 3px }
+.rc .rc-sv.inv { flex-direction: row-reverse }
+.rc .rc-cab { flex: none; width: 40px; height: 64px; background: #cfd5dc; position: relative; clip-path: polygon(0 30%, 35% 0, 100% 0, 100% 100%, 0 100%) }
+.rc .rc-sv.inv .rc-cab { clip-path: polygon(0 0, 65% 0, 100% 30%, 100% 100%, 0 100%) }
+.rc .rc-cab::after { content: ""; position: absolute; top: 8px; left: 12px; right: 6px; height: 16px; background: #eef2f6 }
+.rc .rc-sv.inv .rc-cab::after { left: 6px; right: 12px }
+.rc .rc-rem { flex: 1; min-width: 0; border: 2px solid #9aa3ae; background: #f4f5f7; padding: 3px; display: grid; gap: 3px }
+.rc .rc-ruedas { display: flex; justify-content: space-between; padding: 0 14px; margin-top: 2px }
+.rc .rc-ruedas i { display: block; width: 15px; height: 15px; border-radius: 50%; background: #555 }
+.rc .rc-c { position: relative; min-width: 0; height: 42px; border: 1px dashed #c3c9d1; background: #fff; display: grid; place-items: center; font: 700 12px var(--fe-mono, monospace); color: #8a94a1; padding: 0 }
+.rc .rc-c.ok { border: 1px solid #c9b05a; color: #6b5600 }
+.rc .rc-c.ok::after { content: "✓"; position: absolute; right: 2px; top: 0; font: 900 9px var(--fe-titulo); color: #b38600 }
+.rc .rc-c.mal { border: 1px solid var(--rc-mal); background: var(--rc-mal-suave); color: var(--rc-mal) }
+.rc .rc-c.mal::after { content: "!"; position: absolute; right: 3px; top: 0; font: 900 10px var(--fe-titulo) }
+.rc .rc-c.sel { background: var(--rc-marca); border: 1px solid color-mix(in srgb, var(--rc-marca) 80%, #000); color: #3d2f00 }
+.rc .rc-c.sel::after { content: none }
+@media (min-width: 900px) { .rc .rc-c { height: 52px; font-size: 13px } .rc .rc-cab { height: 78px; width: 56px } }
+.rc .rc-largo { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #fff; border: 1px solid var(--rc-borde); padding: 6px 6px 6px 12px; font-size: 13.5px }
+.rc .rc-largo span b { font: 900 16px var(--fe-titulo) }
+.rc .rc-largo div { display: flex; gap: 6px }
+.rc .rc-largo button { width: 44px; height: 40px; border: 1px solid var(--rc-borde); background: #fff; font: 900 20px var(--fe-titulo) }
+.rc .rc-ley { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--fe-gris) }
+.rc .rc-ley i { display: inline-block; width: 12px; height: 12px; margin-right: 4px; vertical-align: -1px }
+
+/* Barra de abajo (fija en el celular) */
+.rc .rc-barra { position: sticky; bottom: 0; z-index: 20; display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: #fff; border: 1px solid var(--rc-borde); box-shadow: 0 -6px 16px rgba(0, 0, 0, .06) }
+.rc .rc-barra .n { font: 900 22px var(--fe-titulo) }
+.rc .rc-barra small { display: block; font-size: 12px; color: var(--fe-gris) }
+.rc .rc-barra .der { margin-left: auto; display: flex; gap: 8px }
+.rc .rc-btn { min-height: 48px; padding: 0 18px; border: 0; background: var(--rc-marca); color: #111; font: 800 15px var(--fe-titulo); display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none }
+.rc .rc-btn.plano { background: #fff; border: 1px solid var(--rc-borde) }
+.rc .rc-btn.mal { background: #fff; border: 1px solid var(--rc-mal); color: var(--rc-mal) }
+
+/* ============ LA HOJA (llenar estibas) ============ */
+.rc-velo { position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, .45); display: flex; align-items: flex-end; justify-content: center }
+.rc-hoja { width: 100%; max-width: 560px; max-height: 92dvh; overflow: auto; background: #fff; border-top: 4px solid var(--c-oro, #F5B800); padding: 10px 14px calc(14px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; font-family: var(--fe-texto, system-ui); color: var(--fe-tinta, #111) }
+@media (min-width: 700px) { .rc-velo { align-items: center } .rc-hoja { border: 1px solid #d5dce5; border-top: 4px solid var(--c-oro, #F5B800) } }
+.rc-hoja .asa { width: 44px; height: 4px; background: #ccc; margin: 0 auto }
+.rc-hoja h2 { margin: 0; font: 900 20px var(--fe-titulo, system-ui); display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap }
+.rc-hoja h2 small { font: 500 13px var(--fe-texto, system-ui); color: #666 }
+.rc-hoja .lbl { display: block; font: 700 10.5px var(--fe-texto, system-ui); letter-spacing: .12em; text-transform: uppercase; color: #666; margin-bottom: 5px }
+.rc-hoja input, .rc-hoja select, .rc-hoja textarea { font: 600 16px var(--fe-texto, system-ui); border: 1px solid #c9cfd8; background: #fff; border-radius: 0; min-height: 46px; padding: 0 12px; width: 100%; min-width: 0; color: inherit }
+.rc-hoja textarea { padding: 10px 12px; min-height: 80px }
+.rc-hoja .busca { border: 2px solid #111 }
+.rc-hoja .sug { display: flex; flex-direction: column; border: 1px solid #d5dce5; border-top: 0 }
+.rc-hoja .sug button { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; text-align: left; min-height: 44px; padding: 6px 12px; border: 0; border-top: 1px solid #eef1f5; background: #fff; font: 600 14px var(--fe-texto, system-ui); cursor: pointer }
+.rc-hoja .sug button:first-child { border-top: 0 }
+.rc-hoja .sug button:hover, .rc-hoja .sug button:focus-visible { background: #fff6d6 }
+.rc-hoja .sug b { font-family: var(--fe-mono, monospace); font-weight: 600 }
+.rc-hoja .sug small { font: 700 10px var(--fe-texto, system-ui); letter-spacing: .08em; text-transform: uppercase; color: #6b5600; background: #fff4c7; padding: 2px 6px }
+.rc-hoja .escogido { display: flex; align-items: center; gap: 8px; min-height: 48px; border: 2px solid #111; padding: 4px 6px 4px 12px; font: 600 15px var(--fe-texto, system-ui) }
+.rc-hoja .escogido b { font-family: var(--fe-mono, monospace) }
+.rc-hoja .escogido small { margin-left: auto; font: 700 10px var(--fe-texto, system-ui); letter-spacing: .08em; text-transform: uppercase; background: #111; color: #F5B800; padding: 3px 6px; white-space: nowrap }
+.rc-hoja .escogido button { border: 0; background: none; font: 900 20px var(--fe-titulo, system-ui); width: 36px; height: 36px; cursor: pointer }
+.rc-hoja .fuera { background: #fdecee; border: 1px solid #C8102E; padding: 9px 11px; font-size: 13.5px; line-height: 1.4 }
+.rc-hoja .fuera b { color: #C8102E }
+.rc-hoja .fuera button { margin-top: 6px; min-height: 40px; padding: 0 12px; border: 1px solid #C8102E; background: #fff; color: #C8102E; font: 700 13px var(--fe-texto, system-ui); cursor: pointer }
+.rc-hoja .chips { display: flex; gap: 6px; flex-wrap: wrap }
+.rc-hoja .chips button { min-height: 38px; border: 1px solid #c9cfd8; padding: 0 10px; background: #fff; font: 600 12.5px var(--fe-texto, system-ui); cursor: pointer }
+.rc-hoja .chips button b { font-family: var(--fe-mono, monospace); font-weight: 600; margin-right: 4px }
+.rc-hoja .step { display: grid; grid-template-columns: 64px 1fr 64px; height: 60px; border: 1px solid #c9cfd8 }
+.rc-hoja .step button { border: 0; background: #f2f2f0; font: 900 28px var(--fe-titulo, system-ui); cursor: pointer }
+.rc-hoja .step input { border: 0; height: 100%; text-align: center; font: 900 30px var(--fe-titulo, system-ui) }
+.rc-hoja .novs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px }
+.rc-hoja .novs button { min-height: 44px; border: 1px solid #c9cfd8; background: #fff; font: 800 12.5px var(--fe-titulo, system-ui); cursor: pointer; padding: 0 2px }
+.rc-hoja .novs button[aria-pressed="true"] { background: #C8102E; border-color: #C8102E; color: #fff }
+.rc-hoja .nov { display: flex; align-items: center; gap: 10px; background: #fdf0f1; border: 1px solid #f3b8c0; padding: 6px 6px 6px 12px; font: 600 14px var(--fe-texto, system-ui) }
+.rc-hoja .nov .mini { margin-left: auto; display: grid; grid-template-columns: 40px 64px 40px; border: 1px solid #c9cfd8; background: #fff }
+.rc-hoja .nov .mini button { border: 0; background: #fff; font: 900 20px var(--fe-titulo, system-ui); height: 40px; cursor: pointer }
+.rc-hoja .nov .mini input { border: 0; min-height: 40px; height: 40px; text-align: center; font: 900 18px var(--fe-titulo, system-ui); padding: 0 }
+.rc-hoja .acc { display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px }
+.rc-hoja .acc.tres { grid-template-columns: auto 1fr 1.6fr }
+.rc-hoja .rc-btn { min-height: 50px; padding: 0 14px; border: 0; background: var(--c-oro, #F5B800); color: #111; font: 800 15px var(--fe-titulo, system-ui); cursor: pointer }
+.rc-hoja .rc-btn.plano { background: #fff; border: 1px solid #c9cfd8 }
+.rc-hoja .rc-btn.mal { background: #fff; border: 1px solid #C8102E; color: #C8102E }
+.rc-hoja .rc-btn:disabled { opacity: .5; cursor: not-allowed }
+.rc-hoja .res { border: 1px solid #d5dce5 }
+.rc-hoja .res div { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 9px 11px; border-top: 1px solid #eef1f5; font-size: 13.5px }
+.rc-hoja .res div:first-child { border-top: 0 }
+.rc-hoja .res div b { font: 900 16px var(--fe-titulo, system-ui); text-align: right }
+.rc-hoja .res div small { grid-column: 1 / -1; color: #666 }
+.rc-hoja .res div.mal { background: #fdecee }
+.rc-hoja .res div.mal small, .rc-hoja .res div.mal b { color: #C8102E }
+
+/* ============ TORRE DE CONTROL ============ */
+.rc .rc-form { background: #fff; border: 1px solid var(--rc-borde); padding: 14px; display: grid; grid-template-columns: 1fr 1.2fr 1.2fr 1.1fr 1.2fr 1fr 1.1fr auto; gap: 12px; align-items: end }
+.rc .rc-form .ayuda { display: block; font-size: 11.5px; color: var(--fe-ojo, #6b5600); margin-top: 4px; min-height: 14px }
+.rc .rc-form .rc-btn { height: 44px; min-height: 44px }
+@media (max-width: 1100px) { .rc .rc-form { grid-template-columns: repeat(3, minmax(0, 1fr)) } }
+@media (max-width: 640px) { .rc .rc-form { grid-template-columns: 1fr } }
+.rc .rc-filtro { display: flex; gap: 6px; flex-wrap: wrap; align-items: center }
+.rc .rc-filtro button { min-height: 38px; padding: 0 12px; border: 1px solid var(--rc-borde); background: #fff; font: 700 13px var(--fe-texto) }
+.rc .rc-filtro button[aria-pressed="true"] { background: #fff4c7; border-color: var(--rc-marca) }
+.rc .rc-scroll { overflow-x: auto; background: #fff; border: 1px solid var(--rc-borde) }
+.rc .rc-t { width: 100%; min-width: 900px; border-collapse: collapse; font-size: 13.5px }
+.rc .rc-t th { background: #f4f5f7; color: var(--fe-gris); font: 700 10.5px var(--fe-texto); letter-spacing: .1em; text-transform: uppercase; text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--rc-borde); white-space: nowrap }
+.rc .rc-t td { padding: 9px 12px; border-bottom: 1px solid #eef1f5; vertical-align: middle }
+.rc .rc-t tr.off td { color: #999 }
+.rc .rc-t .acc { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap }
+.rc .rc-t .acc button, .rc .rc-t .acc a { min-height: 36px; padding: 0 10px; border: 1px solid var(--rc-borde); background: #fff; font: 700 12.5px var(--fe-texto); color: inherit; text-decoration: none; display: inline-flex; align-items: center }
+.rc .rc-t .acc .peligro { color: var(--rc-mal) }
+
+/* ============ MAESTRO ============ */
+.rc .rc-tabs { display: flex; gap: 6px; flex-wrap: wrap }
+.rc .rc-tabs button { min-height: 40px; padding: 0 14px; border: 1px solid var(--rc-borde); background: #fff; font: 700 13px var(--fe-texto) }
+.rc .rc-tabs button[aria-selected="true"] { background: var(--fe-tinta); color: #fff; border-color: var(--fe-tinta); box-shadow: inset 0 -3px 0 var(--rc-marca) }
+.rc .rc-mbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: end }
+.rc .rc-mbar label { min-width: 200px; flex: 1 1 200px }
+.rc .rc-mbar .rc-btn { min-height: 44px }
+.rc .rc-fila-ed td { background: #fffaeb }
+.rc .rc-fila-ed input, .rc .rc-fila-ed select { min-height: 38px; font-size: 13.5px; padding: 0 8px }
+.rc .rc-lnk { border: 0; background: none; padding: 0; color: var(--fe-gris); text-decoration: underline; font: 600 12px var(--fe-texto) }

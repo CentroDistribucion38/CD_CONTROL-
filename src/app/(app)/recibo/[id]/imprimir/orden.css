@@ -1,0 +1,61 @@
+/* LA ORDEN DE RECIBO IMPRESA — carta, como el formato de papel. Todo cuelga de .or. */
+.or { --or-l: #111; font-family: Arial, "Helvetica Neue", sans-serif; color: #111; background: #e9ebee; margin: -18px; padding: 0 0 30px; display: flex; flex-direction: column; align-items: center; gap: 16px }
+.or-barra { position: sticky; top: 0; z-index: 5; width: 100%; display: flex; align-items: center; gap: 14px; padding: 10px 16px; background: #fff; border-bottom: 1px solid #d5dce5; font: 600 13px "IBM Plex Sans", system-ui, sans-serif }
+.or-barra a { color: inherit }
+.or-barra button { margin-left: auto; min-height: 42px; padding: 0 16px; border: 0; background: var(--c-oro, #F5B800); font: 800 14px "Archivo", system-ui, sans-serif; cursor: pointer }
+.or-hoja { width: 8.5in; min-height: 11in; background: #fff; box-shadow: 0 2px 12px rgba(0, 0, 0, .12); padding: .35in .35in .3in; display: flex; flex-direction: column; gap: 8px; font-size: 7.2px }
+.or-cabeza { display: grid; grid-template-columns: 1.6in 1fr 1.6in; border: 1.5px solid var(--or-l); height: .5in }
+.or-cod { border-right: 1.5px solid var(--or-l); display: grid; place-items: center; font: 700 8px Arial; color: #555 }
+.or-tit { display: grid; place-items: center; font: 700 15px Arial; letter-spacing: .02em }
+.or-logo { border-left: 1.5px solid var(--or-l); display: grid; place-items: center; padding: 4px }
+.or-logo img { max-width: 100%; max-height: .38in }
+.or-datos { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px }
+.or-datos div { display: flex; flex-direction: column }
+.or-datos b { background: #d9d9d9; border: 1px solid var(--or-l); text-align: center; font-size: 7.5px; padding: 1px 0 }
+.or-datos span { border: 1px solid var(--or-l); border-top: 0; min-height: 16px; display: grid; place-items: center; font-size: 9px; font-weight: 700; text-align: center; padding: 1px 2px }
+.or-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start }
+.or-cols > div { display: flex; flex-direction: column; gap: 0 }
+.or-t { width: 100%; border-collapse: collapse; table-layout: fixed }
+.or-t th, .or-t td { border: .7px solid var(--or-l); padding: 0 2px; height: 12px; line-height: 11px; font-size: 7.2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.or-t th { background: #d9d9d9; font-weight: 700; font-size: 7px; text-align: center }
+.or-t tr.sub th { font-size: 6.5px }
+.or-t td { text-align: center }
+.or-t td.cod { font-weight: 700; text-align: right; padding-right: 3px }
+.or-t td.mat { text-align: left; font-weight: 700 }
+.or-t tr.si td { background: #fff6d6 }
+.or-t td.nov:not(:empty) { color: #C8102E; font-weight: 700 }
+.or-camion { position: relative; display: flex; flex-direction: column; gap: 6px; margin-top: 4px }
+.or-sv { display: flex; align-items: flex-end; gap: 3px; position: relative }
+.or-sv.inv { flex-direction: row-reverse }
+.or-cab { width: .55in; height: .62in; border: 1.2px solid var(--or-l); border-radius: .14in .03in 0 0; flex: none; position: relative; background: #fff }
+.or-sv.inv .or-cab { border-radius: .03in .14in 0 0 }
+.or-cab::after { content: ""; position: absolute; top: 5px; left: 8px; right: 5px; height: 14px; border: 1px solid var(--or-l) }
+.or-rem { flex: 1; display: grid; gap: 2px; border: 1.2px solid var(--or-l); padding: 2px }
+.or-c { position: relative; height: .3in; border: .7px solid #777; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 7px }
+.or-c i { position: absolute; left: 2px; bottom: 1px; font-style: normal; font-size: 6px; color: #777 }
+.or-c b { font-size: 7.5px }
+.or-c span { font-size: 6.5px }
+.or-c.ok { background: #fff6d6 }
+.or-c.mal { background: #fdecee; border-color: #C8102E; color: #C8102E }
+.or-tipo { position: absolute; top: -9px; left: .62in; font-size: 6.5px; font-weight: 700; color: #555; text-transform: uppercase; letter-spacing: .05em }
+.or-sv.inv .or-tipo { left: 2px }
+.or-cuenta { text-align: right; font-size: 8px }
+.or-obs { border: 1.2px solid var(--or-l); min-height: .45in; padding: 3px 5px; font-size: 8px }
+.or-firmas { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2in; padding: .25in .3in 0; margin-top: auto }
+.or-firmas div { display: flex; flex-direction: column; align-items: center }
+.or-firmas span { width: 100%; min-height: 14px; border-bottom: 1px solid var(--or-l); text-align: center; font-size: 9px; padding-bottom: 2px }
+.or-firmas b { font-size: 7.5px; margin-top: 3px }
+.or-bloq { width: 78%; margin: .9in auto 0; border-collapse: collapse; font-size: 12px }
+.or-bloq th { font: 700 14px Arial; border: 1px solid var(--or-l); padding: 4px 6px }
+.or-bloq td { border: 1px solid var(--or-l); height: 26px; padding: 2px 6px; text-align: center }
+
+@media print {
+  @page { size: letter; margin: 0 }
+  html, body { background: #fff !important; margin: 0 !important; height: auto !important }
+  .sh-barra, .sh-lado, .sh-riel, .sh-refrescar, .av-pila, .or-barra { display: none !important }
+  .sh-marco, .sh-marco.anclado { display: block !important; min-height: 0 !important; grid-template-columns: 1fr !important }
+  .sh-main { padding: 0 !important; display: block !important; min-height: 0 !important }
+  .or { margin: 0; padding: 0; background: #fff; display: block }
+  .or-hoja { box-shadow: none; width: 8.5in; height: 11in; min-height: 0; break-after: page; page-break-after: always; -webkit-print-color-adjust: exact; print-color-adjust: exact }
+  .or-hoja:last-child { break-after: auto; page-break-after: auto }
+}

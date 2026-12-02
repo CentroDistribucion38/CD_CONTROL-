@@ -1,0 +1,98 @@
+/**
+ * RECIBO — lectura (servidor).
+ * Si las tablas no existen todavía (falta correr supabase/modulos/recibo.sql), se dice en vez de romper.
+ */
+import { createClient } from "@/lib/supabase/server";
+import type { Estiba, Material, Origen, Placa, TipoVh, Transportadora, Viaje } from "./comun";
+import { novedadDe } from "./comun";
+
+export * from "./comun";
+
+const falta = (m?: string) => !!m && /does not exist|schema cache|Could not find/i.test(m);
+
+export async function maestroRecibo() {
+  const supabase = await createClient();
+  const [m, o, t, v, p] = await Promise.all([
+    supabase.from("recibo_materiales").select("*").order("orden").order("codigo").limit(5000),
+    supabase.from("recibo_origenes").select("*").order("orden").order("codigo"),
+    supabase.from("recibo_transportadoras").select("*").order("nombre"),
+    supabase.from("recibo_tipos_vh").select("*").order("orden").order("clave"),
+    supabase.from("recibo_placas").select("*").order("placa").limit(5000),
+  ]);
+  const error = m.error ?? o.error ?? t.error ?? v.error ?? p.error;
+  return {
+    materiales: ((m.data ?? []) as Material[]).map((x) => ({ ...x, cajas_estiba: x.cajas_estiba == null ? null : Number(x.cajas_estiba) })),
+    origenes: (o.data ?? []) as Origen[],
+    transportadoras: (t.data ?? []) as Transportadora[],
+    tipos: ((v.data ?? []) as TipoVh[]).map((x) => ({ ...x, columnas: Number(x.columnas) })),
+    placas: (p.data ?? []) as Placa[],
+    falta: falta(error?.message),
+    error: error?.message ?? null,
+  };
+}
+
+/** Los nombres de quienes verifican (para la torre y las tarjetas). */
+async function nombres(ids: string[]) {
+  const lista = [...new Set(ids.filter(Boolean))];
+  if (!lista.length) return new Map<string, string>();
+  const supabase = await createClient();
+  const { data } = await supabase.from("perfiles").select("id, nombre").in("id", lista);
+  return new Map((data ?? []).map((p) => [p.id as string, (p.nombre as string) || ""]));
+}
+
+/**
+ * Los camiones desde `desde` (ISO) y todos los que siguen abiertos aunque sean más viejos, con cuántas estibas
+ * llevan y cuántas tienen novedad.
+ */
+export async function viajesRecibo(desde: string) {
+  const supabase = await createClient();
+  const [a, b] = await Promise.all([
+    supabase.from("recibo_viajes").select("*").gte("llego_en", desde).order("llego_en", { ascending: false }).limit(500),
+    supabase.from("recibo_viajes").select("*").in("estado", ["por_verificar", "verificando"]).lt("llego_en", desde).order("llego_en", { ascending: false }).limit(200),
+  ]);
+  const error = a.error ?? b.error;
+  if (error) return { viajes: [] as Viaje[], falta: falta(error.message), error: error.message };
+  const viajes = [...(a.data ?? []), ...(b.data ?? [])] as Viaje[];
+  const ids = viajes.map((v) => v.id);
+  const cuenta = new Map<string, { e: number; n: number }>();
+  for (let k = 0; k < ids.length; k += 200) {
+    const { data } = await supabase.from("recibo_estibas").select("viaje_id, rotura, falta, revision, sucio").in("viaje_id", ids.slice(k, k + 200)).limit(20000);
+    for (const e of data ?? []) {
+      const c = cuenta.get(e.viaje_id) ?? { e: 0, n: 0 };
+      c.e++; if (novedadDe(e as Estiba) > 0) c.n++;
+      cuenta.set(e.viaje_id, c);
+    }
+  }
+  const nom = await nombres(viajes.flatMap((v) => [v.verificador ?? "", v.verificado_por ?? ""]));
+  return {
+    viajes: viajes.map((v) => ({
+      ...v, columnas: Number(v.columnas),
+      estibas: cuenta.get(v.id)?.e ?? 0, novedades: cuenta.get(v.id)?.n ?? 0,
+      verificador_nombre: nom.get(v.verificado_por ?? "") || nom.get(v.verificador ?? "") || null,
+    })),
+    falta: false, error: null as string | null,
+  };
+}
+
+export async function viajeConEstibas(id: string) {
+  const supabase = await createClient();
+  const [v, e] = await Promise.all([
+    supabase.from("recibo_viajes").select("*").eq("id", id).maybeSingle(),
+    supabase.from("recibo_estibas").select("*").eq("viaje_id", id),
+  ]);
+  const error = v.error ?? e.error;
+  if (error) return { viaje: null, estibas: [] as Estiba[], falta: falta(error.message), error: error.message };
+  const n = (x: unknown) => Number(x) || 0;
+  return {
+    viaje: v.data ? ({ ...(v.data as Viaje), columnas: Number(v.data.columnas) }) : null,
+    estibas: ((e.data ?? []) as Estiba[]).map((x) => ({ ...x, columna: Number(x.columna), cajas: n(x.cajas), rotura: n(x.rotura), falta: n(x.falta), revision: n(x.revision), sucio: n(x.sucio) })),
+    falta: false, error: null as string | null,
+  };
+}
+
+/** Quienes pueden verificar (para el desplegable de la torre): perfiles activos. */
+export async function verificadores() {
+  const supabase = await createClient();
+  const { data } = await supabase.from("perfiles").select("id, nombre").eq("activo", true).order("nombre").limit(1000);
+  return (data ?? []).filter((p) => (p.nombre as string)?.trim()).map((p) => ({ id: p.id as string, nombre: p.nombre as string }));
+}

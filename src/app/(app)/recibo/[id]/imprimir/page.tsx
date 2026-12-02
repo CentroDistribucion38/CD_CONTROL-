@@ -1,0 +1,24 @@
+import "./orden.css";
+import { notFound } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { maestroRecibo, viajeConEstibas } from "@/modulos/recibo/datos";
+import { Orden } from "./Orden";
+
+export const dynamic = "force-dynamic";
+
+/** RECIBO · LA ORDEN DE RECIBO IMPRESA — el formato de papel de siempre, ya lleno, con el logo de Bavaria. */
+export default async function ImprimirPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const [d, m] = await Promise.all([viajeConEstibas(id), maestroRecibo()]);
+  if (!d.viaje) notFound();
+  const supabase = await createClient();
+  const ids = [d.viaje.verificado_por, d.viaje.verificador].filter(Boolean) as string[];
+  const { data: gente } = ids.length ? await supabase.from("perfiles").select("id, nombre").in("id", ids) : { data: [] };
+  const nombre = (x: string | null) => (gente ?? []).find((g) => g.id === x)?.nombre as string | undefined;
+  const cd = (c: string | null) => { const o = m.origenes.find((x) => x.codigo === c); return o ? `${o.codigo} · ${o.nombre}` : c ?? "" };
+  return (
+    <Orden viaje={d.viaje} estibas={d.estibas} materiales={m.materiales} origen={cd(d.viaje.origen)} destino={cd(d.viaje.destino)}
+      verificador={nombre(d.viaje.verificado_por) ?? nombre(d.viaje.verificador) ?? ""} />
+  );
+}

@@ -452,6 +452,7 @@ const ICONO_MODULO: Record<string, () => React.ReactElement> = {
      pantallas, más abajo. */
   quiebra: IconoQuiebra,
   sider: IconoSider,
+  recibo: IconoCamion,
   inventario: IconoInventario,
   acciones: IconoAcciones,
   gestion: IconoTablero,
@@ -491,6 +492,9 @@ const ICONO_GRUPO: Record<string, () => React.ReactElement> = {
 };
 
 const ICONO_RUTA: Record<string, () => React.ReactElement> = {
+  "/recibo/llegadas": IconoRecibir,
+  "/recibo": IconoVerificar,
+  "/recibo/maestro": IconoLlave,
   "/sider": IconoLista,
   "/sider/certificar": IconoUbicacion,
   "/sider/salida": IconoSalida,
