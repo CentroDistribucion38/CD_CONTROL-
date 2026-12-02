@@ -6,18 +6,20 @@ import { useRouter } from "next/navigation";
 import { useAvisos } from "@/components/Aviso";
 import { useConfirmar } from "@/components/Confirmar";
 import {
-  ESTADOS, PLACA_OK, diaHora, limpiarPlaca, teclearPlaca, verPlaca,
-  type Origen, type Placa, type TipoVh, type Viaje,
+  ESTADOS, PLACA_OK, RUTAS, diaHora, limpiarPlaca, teclearPlaca, verPlaca,
+  type Origen, type Placa, type TipoVerif, type TipoVh, type Viaje,
 } from "@/modulos/recibo/comun";
-import { estadoLlegada, guardarLlegada, type FormLlegada } from "../actions";
+import { estadoLlegada, guardarLlegada, type FormLlegada } from "./actions";
 import { BuscaCentro } from "./BuscaCentro";
 
 /* El CD destino casi siempre es el mismo: se recuerda el último que se usó en este equipo. */
-const destinoGuardado = () => { try { return localStorage.getItem("recibo.destino") || "" } catch { return "" } };
-const VACIO = (tipo: string, destino = ""): FormLlegada => ({ placa: "", origen: "", documento: "", transportadora: "", tipo_vh: tipo, verificador: null, destino });
+const llaveCd = (t: TipoVerif) => (t === "recibo" ? "recibo.destino" : "despacho.origen");
+const cdGuardado = (t: TipoVerif) => { try { return localStorage.getItem(llaveCd(t)) || "" } catch { return "" } };
+const VACIO = (t: TipoVerif, tipo: string, cd = ""): FormLlegada =>
+  ({ tipo: t, placa: "", origen: t === "despacho" ? cd : "", documento: "", transportadora: "", tipo_vh: tipo, verificador: null, destino: t === "recibo" ? cd : "" });
 
-export function Llegadas({ viajes, dias, origenes, tipos, placas, gente, puedeEditar }: {
-  viajes: Viaje[]; dias: number; origenes: Origen[]; tipos: TipoVh[]; placas: Placa[];
+export function Llegadas({ tipo: tv, viajes, dias, origenes, tipos, placas, gente, puedeEditar }: {
+  tipo: TipoVerif; viajes: Viaje[]; dias: number; origenes: Origen[]; tipos: TipoVh[]; placas: Placa[];
   gente: { id: string; nombre: string }[]; puedeEditar: boolean;
 }) {
   const router = useRouter();
@@ -25,8 +27,11 @@ export function Llegadas({ viajes, dias, origenes, tipos, placas, gente, puedeEd
   const [pedir, dialogo] = useConfirmar();
   const [pend, start] = useTransition();
   const tipoBase = tipos.find((t) => t.activo)?.clave ?? "sider";
-  const [f, setF] = useState<FormLlegada>(VACIO(tipoBase));
-  useEffect(() => { const d = destinoGuardado(); if (d) setF((x) => (x.destino ? x : { ...x, destino: d })) }, []);
+  const [f, setF] = useState<FormLlegada>(VACIO(tv, tipoBase));
+  useEffect(() => {
+    const d = cdGuardado(tv);
+    if (d) setF((x: FormLlegada) => (tv === "recibo" ? (x.destino ? x : { ...x, destino: d }) : (x.origen ? x : { ...x, origen: d })));
+  }, [tv]);
   const poner = (c: Partial<FormLlegada>) => setF((x) => ({ ...x, ...c }));
   const conocida = placas.find((p) => p.placa === limpiarPlaca(f.placa));
 
@@ -40,12 +45,13 @@ export function Llegadas({ viajes, dias, origenes, tipos, placas, gente, puedeEd
   const cargar = () => start(async () => {
     const r = await guardarLlegada(f);
     if (r.error) { avisar.mal(r.error); return }
-    avisar.bien(f.id ? `${verPlaca(limpiarPlaca(f.placa))} actualizado.` : `${verPlaca(limpiarPlaca(f.placa))} cargado: ya le aparece al verificador.`);
-    try { if (f.destino) localStorage.setItem("recibo.destino", f.destino) } catch { /* sin almacenamiento */ }
-    setF(VACIO(tipoBase, f.destino ?? "")); router.refresh();
+    avisar.bien(f.id ? `${verPlaca(limpiarPlaca(f.placa))} actualizado.` : `${verPlaca(limpiarPlaca(f.placa))} cargado: ya le aparece al verificador de ${tv}.`);
+    const cd = (tv === "recibo" ? f.destino : f.origen) ?? "";
+    try { if (cd) localStorage.setItem(llaveCd(tv), cd) } catch { /* sin almacenamiento */ }
+    setF(VACIO(tv, tipoBase, cd)); router.refresh();
   });
   const editar = (v: Viaje) => {
-    setF({ id: v.id, placa: v.placa, origen: v.origen, documento: v.documento, transportadora: v.transportadora ?? "", tipo_vh: v.tipo_vh, verificador: v.verificador, destino: v.destino ?? "" });
+    setF({ id: v.id, tipo: tv, placa: v.placa, origen: v.origen, documento: v.documento, transportadora: v.transportadora ?? "", tipo_vh: v.tipo_vh, verificador: v.verificador, destino: v.destino ?? "" });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const accion = async (v: Viaje, a: "anular" | "reabrir" | "eliminar") => {
@@ -58,7 +64,7 @@ export function Llegadas({ viajes, dias, origenes, tipos, placas, gente, puedeEd
     });
   };
   const nomOrigen = (c: string) => { const o = origenes.find((x) => x.codigo === c); return o ? `${o.codigo} · ${o.nombre}` : c };
-  const falta = !PLACA_OK.test(limpiarPlaca(f.placa)) ? "La placa son 3 letras y 3 números." : !f.origen ? "Escoge el origen." : !/^\d{6,12}$/.test(f.documento.replace(/\s/g, "")) ? "Escribe el documento." : null;
+  const falta = !PLACA_OK.test(limpiarPlaca(f.placa)) ? "La placa son 3 letras y 3 números." : !f.origen ? "Escoge el origen." : tv === "despacho" && !f.destino ? "Escoge el destino." : !/^\d{6,12}$/.test(f.documento.replace(/\s/g, "")) ? "Escribe el documento." : null;
 
   return (
     <>
@@ -88,36 +94,36 @@ export function Llegadas({ viajes, dias, origenes, tipos, placas, gente, puedeEd
             </select><span className="ayuda" /></label>
           <div>
             <button type="button" className="rc-btn" disabled={pend || !!falta} title={falta ?? undefined} onClick={cargar}>{pend ? "Guardando…" : f.id ? "Guardar" : "+ Cargar"}</button>
-            <span className="ayuda">{f.id ? <button type="button" className="rc-lnk" onClick={() => { setF(VACIO(tipoBase, destinoGuardado())) }}>cancelar</button> : ""}</span>
+            <span className="ayuda">{f.id ? <button type="button" className="rc-lnk" onClick={() => { setF(VACIO(tv, tipoBase, cdGuardado(tv))) }}>cancelar</button> : ""}</span>
           </div>
         </section>
       )}
 
       <div className="rc-filtro" role="group" aria-label="Desde cuándo">
-        {[1, 7, 30].map((d) => <button key={d} type="button" aria-pressed={dias === d} onClick={() => router.push(d === 1 ? "/recibo/llegadas" : `/recibo/llegadas?dias=${d}`)}>{d === 1 ? "Hoy" : `${d} días`}</button>)}
+        {[1, 7, 30].map((d) => <button key={d} type="button" aria-pressed={dias === d} onClick={() => router.push(d === 1 ? RUTAS[tv].torre : `${RUTAS[tv].torre}?dias=${d}`)}>{d === 1 ? "Hoy" : `${d} días`}</button>)}
         <small style={{ marginLeft: "auto", color: "var(--fe-gris)" }}>{viajes.length} camion{viajes.length === 1 ? "" : "es"} · los abiertos salen siempre</small>
       </div>
 
       {viajes.length === 0 ? <p className="rc-vacio">No hay camiones en este rango.</p> : (
         <div className="rc-scroll">
           <table className="rc-t">
-            <thead><tr><th>Llegó</th><th>Placa</th><th>Origen</th><th>Documento</th><th>Verificador</th><th>Estado</th><th>Estibas</th><th /></tr></thead>
+            <thead><tr><th>{tv === "recibo" ? "Llegó" : "Cargado"}</th><th>Placa</th><th>{tv === "recibo" ? "Origen" : "Destino"}</th><th>Documento</th><th>Verificador</th><th>Estado</th><th>Estibas</th><th /></tr></thead>
             <tbody>
               {viajes.map((v) => (
                 <tr key={v.id} className={v.estado === "anulado" ? "off" : ""}>
                   <td>{diaHora(v.llego_en)}</td>
                   <td className="mono"><b>{verPlaca(v.placa)}</b></td>
-                  <td>{nomOrigen(v.origen)}</td>
+                  <td>{nomOrigen(tv === "recibo" ? v.origen : (v.destino ?? ""))}</td>
                   <td className="mono">{v.documento}</td>
                   <td>{v.verificador_nombre || (v.verificador ? gente.find((g) => g.id === v.verificador)?.nombre : null) || "—"}</td>
                   <td><span className={"rc-e " + (v.estado === "cerrado" && v.novedades ? "mal" : v.estado)}>{v.estado === "cerrado" && v.novedades ? `Con novedad · ${v.novedades}` : ESTADOS[v.estado]}</span></td>
                   <td>{v.estibas ? `${v.estibas} / ${4 * v.columnas}` : "—"}</td>
                   <td><div className="acc">
-                    <Link href={`/recibo/${v.id}`} prefetch={false}>Ver</Link>
-                    {v.estibas ? <a href={`/recibo/${v.id}/imprimir`} target="_blank" rel="noopener">Imprimir</a> : null}
+                    <Link href={`${RUTAS[tv].base}/${v.id}`} prefetch={false}>Ver</Link>
+                    {v.estibas ? <a href={`${RUTAS[tv].base}/${v.id}/imprimir`} target="_blank" rel="noopener">Imprimir</a> : null}
                     {puedeEditar && v.estado !== "anulado" && <button type="button" onClick={() => editar(v)}>Editar</button>}
-                    {puedeEditar && v.estado === "cerrado" && <button type="button" onClick={() => accion(v, "reabrir")}>Reabrir</button>}
-                    {puedeEditar && v.estado !== "anulado" && v.estado !== "cerrado" && (v.estibas
+                    {puedeEditar && (v.estado === "cerrado" || v.estado === "facturado") && <button type="button" onClick={() => accion(v, "reabrir")}>Reabrir</button>}
+                    {puedeEditar && v.estado !== "anulado" && v.estado !== "cerrado" && v.estado !== "facturado" && (v.estibas
                       ? <button type="button" className="peligro" onClick={() => accion(v, "anular")}>Anular</button>
                       : <button type="button" className="peligro" onClick={() => accion(v, "eliminar")}>Eliminar</button>)}
                   </div></td>

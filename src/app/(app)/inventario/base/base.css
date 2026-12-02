@@ -499,3 +499,10 @@
   .fe .er-pie .er-bt { flex: 1 }
   .fe .er-pie .er-peligro { flex-basis: 100%; order: 3 }
 }
+
+/* EL FILTRO EN EL CELULAR: hoja desde abajo, la lista llena el alto y los botones a dedo. */
+.fe .ba .ba-fc.hoja .ba-fc-l { max-height: none; flex: 1; min-height: 0 }
+.fe .ba .ba-fc.hoja .ba-fc-l label { min-height: 44px; font-size: 15px }
+.fe .ba .ba-fc.hoja .ba-fc-l input { width: 20px; height: 20px }
+.fe .ba .ba-fc.hoja .ba-fc-q { min-height: 44px; font-size: 16px }
+.fe .ba .ba-fc.hoja .ba-fc-b .ba-sec, .fe .ba .ba-fc.hoja .ba-fc-b .ba-prim, .fe .ba .ba-fc.hoja .ba-fc-ord button { min-height: 44px }

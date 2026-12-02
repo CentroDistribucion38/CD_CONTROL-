@@ -3,29 +3,34 @@
  * Si las tablas no existen todavía (falta correr supabase/modulos/recibo.sql), se dice en vez de romper.
  */
 import { createClient } from "@/lib/supabase/server";
-import type { Estiba, FotoRecibo, Material, Origen, Placa, TipoVh, Transportadora, Viaje } from "./comun";
+import type { Estiba, FotoRecibo, Material, Origen, Placa, Producto, TipoVerif, TipoVh, Transportadora, Viaje } from "./comun";
 import { novedadDe } from "./comun";
 
 export * from "./comun";
 
 const falta = (m?: string) => !!m && /does not exist|schema cache|Could not find/i.test(m);
 
-export async function maestroRecibo() {
+/** Lo que se escoge al verificar: el área de trabajo (recibo) o el producto terminado (despacho), más lo compartido. */
+export async function maestroRecibo(tipo: TipoVerif = "recibo") {
   const supabase = await createClient();
-  const [m, o, t, v, p] = await Promise.all([
-    supabase.from("recibo_materiales").select("*").order("orden").order("codigo").limit(5000),
+  const vacio = Promise.resolve({ data: [] as unknown[], error: null });
+  const [m, o, t, v, p, pr] = await Promise.all([
+    tipo === "recibo" ? supabase.from("recibo_materiales").select("*").order("orden").order("codigo").limit(5000) : vacio,
     supabase.from("recibo_origenes").select("*").order("orden").order("codigo"),
     supabase.from("recibo_transportadoras").select("*").order("nombre"),
     supabase.from("recibo_tipos_vh").select("*").order("orden").order("clave"),
     supabase.from("recibo_placas").select("*").order("placa").limit(5000),
+    tipo === "despacho" ? supabase.from("recibo_productos").select("*").order("codigo").limit(10000) : vacio,
   ]);
-  const error = m.error ?? o.error ?? t.error ?? v.error ?? p.error;
+  const error = m.error ?? o.error ?? t.error ?? v.error ?? p.error ?? pr.error;
+  const num = (x: unknown) => (x == null ? null : Number(x));
   return {
     materiales: ((m.data ?? []) as Material[]).map((x) => ({ ...x, cajas_estiba: x.cajas_estiba == null ? null : Number(x.cajas_estiba) })),
     origenes: (o.data ?? []) as Origen[],
     transportadoras: (t.data ?? []) as Transportadora[],
     tipos: ((v.data ?? []) as TipoVh[]).map((x) => ({ ...x, columnas: Number(x.columnas) })),
     placas: (p.data ?? []) as Placa[],
+    productos: ((pr.data ?? []) as Producto[]).map((x) => ({ ...x, unidades: num(x.unidades), plancha: num(x.plancha), alto: num(x.alto), factor: num(x.factor) })),
     falta: falta(error?.message),
     error: error?.message ?? null,
   };
@@ -44,12 +49,14 @@ async function nombres(ids: string[]) {
  * Los camiones desde `desde` (ISO) y todos los que siguen abiertos aunque sean más viejos, con cuántas estibas
  * llevan y cuántas tienen novedad.
  */
-export async function viajesRecibo(desde: string) {
+export async function viajesRecibo(desde: string, tipo: TipoVerif = "recibo", abiertos: string[] = ["por_verificar", "verificando"]) {
   const supabase = await createClient();
   const [a, b] = await Promise.all([
-    supabase.from("recibo_viajes").select("*").gte("llego_en", desde).order("llego_en", { ascending: false }).limit(500),
-    supabase.from("recibo_viajes").select("*").in("estado", ["por_verificar", "verificando"]).lt("llego_en", desde).order("llego_en", { ascending: false }).limit(200),
+    supabase.from("recibo_viajes").select("*").eq("tipo", tipo).gte("llego_en", desde).order("llego_en", { ascending: false }).limit(500),
+    supabase.from("recibo_viajes").select("*").eq("tipo", tipo).in("estado", abiertos).lt("llego_en", desde).order("llego_en", { ascending: false }).limit(200),
   ]);
+  /* Antes de correr el SQL de Verificación no existe la columna «tipo». */
+  if (a.error && /tipo/.test(a.error.message)) return { viajes: [] as Viaje[], falta: true, error: "Falta correr en Supabase el SQL de Verificación (verificacion.sql)." };
   const error = a.error ?? b.error;
   if (error) return { viajes: [] as Viaje[], falta: falta(error.message), error: error.message };
   const viajes = [...(a.data ?? []), ...(b.data ?? [])] as Viaje[];
@@ -63,12 +70,13 @@ export async function viajesRecibo(desde: string) {
       cuenta.set(e.viaje_id, c);
     }
   }
-  const nom = await nombres(viajes.flatMap((v) => [v.verificador ?? "", v.verificado_por ?? ""]));
+  const nom = await nombres(viajes.flatMap((v) => [v.verificador ?? "", v.verificado_por ?? "", v.facturado_por ?? ""]));
   return {
     viajes: viajes.map((v) => ({
       ...v, columnas: Number(v.columnas),
       estibas: cuenta.get(v.id)?.e ?? 0, novedades: cuenta.get(v.id)?.n ?? 0,
       verificador_nombre: nom.get(v.verificado_por ?? "") || nom.get(v.verificador ?? "") || null,
+      facturador_nombre: nom.get(v.facturado_por ?? "") || null,
     })),
     falta: false, error: null as string | null,
   };
@@ -107,4 +115,24 @@ export async function fotosRecibo(viajeId: string): Promise<{ fotos: FotoRecibo[
   const { data: firmadas } = await supabase.storage.from("recibo").createSignedUrls(lista.map((f) => f.ruta as string), 3600);
   const url = new Map((firmadas ?? []).map((x) => [x.path, x.signedUrl]));
   return { fotos: lista.map((f) => ({ ...(f as Omit<FotoRecibo, "url">), url: url.get(f.ruta as string) ?? null })), falta: false };
+}
+
+/** Para facturación: lo cargado en cada despacho, sumado por SKU (estibas, cajas y la FV más próxima). */
+export type LineaSku = { codigo: string; descripcion: string; estibas: number; cajas: number; vence: string | null };
+export async function resumenPorSku(ids: string[]) {
+  const supabase = await createClient();
+  const out = new Map<string, LineaSku[]>();
+  for (let k = 0; k < ids.length; k += 100) {
+    const { data } = await supabase.from("recibo_estibas").select("viaje_id, codigo, descripcion, cajas, vence").in("viaje_id", ids.slice(k, k + 100)).limit(20000);
+    for (const e of data ?? []) {
+      const l = out.get(e.viaje_id) ?? [];
+      let s = l.find((x) => x.codigo === e.codigo);
+      if (!s) { s = { codigo: e.codigo, descripcion: e.descripcion ?? "", estibas: 0, cajas: 0, vence: null }; l.push(s) }
+      s.estibas++; s.cajas += Number(e.cajas) || 0;
+      if (e.vence && (!s.vence || e.vence < s.vence)) s.vence = e.vence;
+      out.set(e.viaje_id, l);
+    }
+  }
+  for (const l of out.values()) l.sort((a, b) => b.cajas - a.cajas);
+  return out;
 }

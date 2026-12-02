@@ -26,20 +26,23 @@ export function FiltroCampo({ titulo, valores, elegidos, pos, aplicar, cerrar, o
   const [q, setQ] = useState("");
   const [marca, setMarca] = useState<Set<string>>(() => new Set(elegidos ?? valores.map((x) => x.v)));
   const caja = useRef<HTMLDivElement>(null);
+  /* Celular o tableta: el filtro sale como hoja desde abajo, a todo el ancho, y sin abrir el teclado solo. */
+  const [movil] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 760px), (pointer: coarse)").matches);
 
   useEffect(() => {
     const fuera = (e: MouseEvent) => { if (caja.current && !caja.current.contains(e.target as Node)) cerrar() };
     const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") cerrar() };
     const t = setTimeout(() => document.addEventListener("mousedown", fuera), 0);
     document.addEventListener("keydown", tecla);
-    window.addEventListener("scroll", cerrar);
-    window.addEventListener("resize", cerrar);
+    /* EN EL CELULAR NO SE CIERRA AL MOVERSE LA PÁGINA: al tocar el embudo, el teclado y la barra del navegador
+       mueven y achican la ventana, y eso cerraba el filtro en el mismo instante en que se abría («queda quieto»). */
+    if (!movil) { window.addEventListener("scroll", cerrar); window.addEventListener("resize", cerrar) }
     return () => {
       clearTimeout(t);
       document.removeEventListener("mousedown", fuera); document.removeEventListener("keydown", tecla);
       window.removeEventListener("scroll", cerrar); window.removeEventListener("resize", cerrar);
     };
-  }, [cerrar]);
+  }, [cerrar, movil]);
 
   const vistos = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -63,7 +66,12 @@ export function FiltroCampo({ titulo, valores, elegidos, pos, aplicar, cerrar, o
   const left = Math.max(8, Math.min(pos.x, (typeof window !== "undefined" ? window.innerWidth : 1200) - ancho - 8));
 
   return (
-    <div className="ba-fc" ref={caja} role="dialog" aria-label={`Filtrar ${titulo}`} style={{ left, top: pos.y, width: ancho }}>
+    <>
+    {movil && <div aria-hidden style={{ position: "fixed", inset: 0, zIndex: 59, background: "rgba(4,32,63,.35)" }} />}
+    <div className={"ba-fc" + (movil ? " hoja" : "")} ref={caja} role="dialog" aria-label={`Filtrar ${titulo}`}
+         style={movil
+           ? { left: 0, right: 0, bottom: 0, top: "auto", width: "100%", maxWidth: "100%", maxHeight: "85dvh", paddingBottom: "env(safe-area-inset-bottom)", overscrollBehavior: "contain" }
+           : { left, top: pos.y, width: ancho }}>
       <div className="ba-fc-t">Filtrar · <b>{titulo}</b></div>
       {ordenar && (
         <div className="ba-fc-ord">
@@ -71,7 +79,7 @@ export function FiltroCampo({ titulo, valores, elegidos, pos, aplicar, cerrar, o
           <button type="button" onClick={() => { ordenar(false); cerrar() }}>Z → A</button>
         </div>
       )}
-      <input className="ba-fc-q" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar…"
+      <input className="ba-fc-q" autoFocus={!movil} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar…"
              onKeyDown={(e) => { if (e.key === "Enter") listo() }} />
       <div className="ba-fc-l">
         <label className="ba-fc-todo">
@@ -96,5 +104,6 @@ export function FiltroCampo({ titulo, valores, elegidos, pos, aplicar, cerrar, o
         </span>
       </div>
     </div>
+    </>
   );
 }

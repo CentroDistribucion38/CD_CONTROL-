@@ -4,20 +4,22 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useAvisos } from "@/components/Aviso";
 import { useConfirmar } from "@/components/Confirmar";
-import { FAMILIAS, nf, plano, verPlaca, type Familia, type Material, type Origen, type Placa, type TipoVh, type Transportadora } from "@/modulos/recibo/comun";
-import { borrarFila, borrarMaterial, guardarFila, guardarMaterial, type FormMaterial } from "../actions";
+import { FAMILIAS, nf, plano, verPlaca, type Familia, type Material, type Origen, type Placa, type Producto, type TipoVerif, type TipoVh, type Transportadora } from "@/modulos/recibo/comun";
+import { borrarFila, borrarMaterial, borrarProducto, guardarFila, guardarMaterial, guardarProducto, type FormMaterial, type FormProducto } from "./actions";
 
-type Pestana = "materiales" | "origenes" | "placas" | "tipos";
+type Pestana = "materiales" | "productos" | "origenes" | "placas" | "tipos";
+type Corta = "origenes" | "placas" | "tipos";
+const TOPE = 200; // el maestro de producto trae más de mil: se muestran los primeros que cumplan el filtro
 const FAM_MAT = FAMILIAS.filter((f) => f.k !== "canasta") as { k: Familia; nombre: string }[];
 
-export function Maestro({ materiales, origenes, transportadoras, placas, tipos, puedeEditar }: {
-  materiales: Material[]; origenes: Origen[]; transportadoras: Transportadora[]; placas: Placa[]; tipos: TipoVh[]; puedeEditar: boolean;
+export function Maestro({ tipo, materiales, productos = [], origenes, transportadoras, placas, tipos, puedeEditar }: {
+  tipo: TipoVerif; materiales: Material[]; productos?: Producto[]; origenes: Origen[]; transportadoras: Transportadora[]; placas: Placa[]; tipos: TipoVh[]; puedeEditar: boolean;
 }) {
   const router = useRouter();
   const [avisar, avisos] = useAvisos();
   const [pedir, dialogo] = useConfirmar();
   const [pend, start] = useTransition();
-  const [pes, setPes] = useState<Pestana>("materiales");
+  const [pes, setPes] = useState<Pestana>(tipo === "recibo" ? "materiales" : "productos");
   const fin = (r: { error?: string; ok?: boolean }, bien: string, despues?: () => void) => {
     if (r.error) { avisar.mal(r.error); return false }
     avisar.bien(bien); despues?.(); router.refresh(); return true;
@@ -43,12 +45,38 @@ export function Maestro({ materiales, origenes, transportadoras, placas, tipos, 
     </tr>
   );
 
+  /* ---------- PRODUCTO (despacho) ---------- */
+  const [bp, setBp] = useState("");
+  const [fp, setFp] = useState("");
+  const [ep, setEp] = useState<FormProducto | null>(null);
+  const famsP = useMemo(() => [...new Set(productos.map((p) => p.familia).filter(Boolean) as string[])].sort(), [productos]);
+  const listaP = useMemo(() => productos.filter((p) => (!fp || p.familia === fp)
+    && (!bp.trim() || p.codigo.startsWith(bp.trim()) || plano(p.descripcion).includes(plano(bp)))), [productos, fp, bp]);
+  const numP = (v: string) => (v === "" ? null : Number(v.replace(",", ".")) || 0);
+  const guardarP = () => ep && start(async () => { fin(await guardarProducto(ep), `${ep.codigo} guardado.`, () => setEp(null)) });
+  const filaP = (m: FormProducto) => {
+    const auto = m.plancha && m.alto ? m.plancha * m.alto : null;
+    return (
+      <tr className="rc-fila-ed" key={m.original ?? "nuevo"}>
+        <td><input className="mono" value={m.codigo} onChange={(e) => setEp({ ...m, codigo: e.target.value.replace(/\D/g, "") })} placeholder="2182" inputMode="numeric" aria-label="Código" /></td>
+        <td><input value={m.descripcion} onChange={(e) => setEp({ ...m, descripcion: e.target.value })} placeholder="Pony Malta R 330cc X 30" aria-label="Descripción" /></td>
+        <td><input value={m.familia} onChange={(e) => setEp({ ...m, familia: e.target.value })} list="rc-fams" placeholder="PONY MALTA" aria-label="Familia" /></td>
+        <td><input value={m.unidades ?? ""} onChange={(e) => setEp({ ...m, unidades: numP(e.target.value) })} inputMode="numeric" aria-label="Unidades por caja" /></td>
+        <td><input value={m.plancha ?? ""} onChange={(e) => setEp({ ...m, plancha: numP(e.target.value) })} inputMode="numeric" aria-label="Cajas por plancha" /></td>
+        <td><input value={m.alto ?? ""} onChange={(e) => setEp({ ...m, alto: numP(e.target.value) })} inputMode="numeric" aria-label="Planchas de alto" /></td>
+        <td><input value={m.factor ?? ""} onChange={(e) => setEp({ ...m, factor: numP(e.target.value) })} inputMode="numeric" placeholder={auto ? String(auto) : ""} aria-label="Factor estiba" /></td>
+        <td><label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={m.activo} style={{ width: 18, minHeight: 18 }} onChange={(e) => setEp({ ...m, activo: e.target.checked })} />Activo</label></td>
+        <td><div className="acc"><button type="button" onClick={() => setEp(null)}>Cancelar</button><button type="button" disabled={pend} onClick={guardarP}><b>Guardar</b></button></div></td>
+      </tr>
+    );
+  };
+
   /* ---------- LISTAS CORTAS ---------- */
   const [fila, setFila] = useState<{ datos: Record<string, string | number | boolean | null>; original?: string } | null>(null);
-  const guardarCorta = (l: Exclude<Pestana, "materiales">) => fila && start(async () => {
+  const guardarCorta = (l: Corta) => fila && start(async () => {
     fin(await guardarFila(l, fila.datos, fila.original), "Guardado.", () => setFila(null));
   });
-  const borrarCorta = async (l: Exclude<Pestana, "materiales">, valor: string, nombre: string) => {
+  const borrarCorta = async (l: Corta, valor: string, nombre: string) => {
     if (!(await pedir({ titulo: `¿Borrar «${nombre}»?`, dice: "Si está en uso, mejor desactívalo.", confirmar: "Borrar", peligro: true }))) return;
     start(async () => { fin(await borrarFila(l, valor), "Borrado.") });
   };
@@ -59,22 +87,22 @@ export function Maestro({ materiales, origenes, transportadoras, placas, tipos, 
     <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" style={{ width: 18, minHeight: 18 }} checked={!!fila?.datos[k]}
       onChange={(e) => setFila((f) => f && ({ ...f, datos: { ...f.datos, [k]: e.target.checked } }))} />Activo</label>
   );
-  const botones = (l: Exclude<Pestana, "materiales">) => (
+  const botones = (l: Corta) => (
     <div className="acc"><button type="button" onClick={() => setFila(null)}>Cancelar</button><button type="button" disabled={pend} onClick={() => guardarCorta(l)}><b>Guardar</b></button></div>
   );
-  const acciones = (l: Exclude<Pestana, "materiales">, datos: Record<string, string | number | boolean | null>, llave: string, nombre: string) => puedeEditar && (
+  const acciones = (l: Corta, datos: Record<string, string | number | boolean | null>, llave: string, nombre: string) => puedeEditar && (
     <div className="acc"><button type="button" onClick={() => setFila({ datos, original: llave })}>Editar</button>
       <button type="button" className="peligro" onClick={() => borrarCorta(l, llave, nombre)}>Borrar</button></div>
   );
 
-  const tabs: [Pestana, string][] = [["materiales", `Área de trabajo (${materiales.length})`], ["origenes", `Centros (${origenes.length})`],
+  const tabs: [Pestana, string][] = [tipo === "recibo" ? ["materiales", `Área de trabajo (${materiales.length})`] : ["productos", `Producto (${productos.length})`], ["origenes", `Centros (${origenes.length})`],
     ["placas", `Placas (${placas.length})`], ["tipos", `Vehículos (${tipos.length})`]];
 
   return (
     <>
       {avisos}{dialogo}
       <div className="rc-tabs" role="tablist">
-        {tabs.map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={pes === k} onClick={() => { setPes(k); setFila(null); setEd(null) }}>{t}</button>)}
+        {tabs.map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={pes === k} onClick={() => { setPes(k); setFila(null); setEd(null); setEp(null) }}>{t}</button>)}
       </div>
 
       {pes === "materiales" && (<>
@@ -106,6 +134,40 @@ export function Maestro({ materiales, origenes, transportadoras, placas, tipos, 
             </tbody>
           </table>
         </div>
+      </>)}
+
+      {pes === "productos" && (<>
+        <div className="rc-mbar">
+          <label><span className="lbl">Buscar</span><input value={bp} onChange={(e) => setBp(e.target.value)} placeholder="Código o nombre" /></label>
+          <label><span className="lbl">Familia</span><select value={fp} onChange={(e) => setFp(e.target.value)}>
+            <option value="">Todas</option>{famsP.map((f) => <option key={f} value={f}>{f}</option>)}</select></label>
+          {puedeEditar && <button type="button" className="rc-btn" onClick={() => setEp({ codigo: "", descripcion: "", familia: fp, unidades: null, plancha: null, alto: null, factor: null, tipo: "PT", activo: true })}>+ Producto</button>}
+        </div>
+        <datalist id="rc-fams">{famsP.map((f) => <option key={f} value={f} />)}</datalist>
+        <div className="rc-scroll">
+          <table className="rc-t">
+            <thead><tr><th>Código</th><th>Descripción</th><th>Familia</th><th>Unid.</th><th>Plancha</th><th>Alto</th><th>Factor estiba</th><th>Estado</th><th /></tr></thead>
+            <tbody>
+              {ep && !ep.original && filaP(ep)}
+              {listaP.slice(0, TOPE).map((p) => ep?.original === p.codigo ? filaP(ep) : (
+                <tr key={p.codigo} className={p.activo ? "" : "off"}>
+                  <td className="mono">{p.codigo}</td><td>{p.descripcion}</td><td>{p.familia ?? "—"}</td>
+                  <td>{p.unidades ?? "—"}</td><td>{p.plancha ?? "—"}</td><td>{p.alto ?? "—"}</td><td><b>{p.factor ?? "—"}</b></td>
+                  <td>{p.activo ? "Activo" : "Inactivo"}</td>
+                  <td>{puedeEditar && <div className="acc">
+                    <button type="button" onClick={() => setEp({ ...p, familia: p.familia ?? "", tipo: p.tipo ?? "PT", original: p.codigo })}>Editar</button>
+                    <button type="button" className="peligro" onClick={async () => {
+                      if (await pedir({ titulo: `¿Borrar ${p.codigo}?`, dice: "Deja de salir al verificar. Lo ya verificado no cambia.", confirmar: "Borrar", peligro: true }))
+                        start(async () => { fin(await borrarProducto(p.codigo), `${p.codigo} borrado.`) });
+                    }}>Borrar</button></div>}</td>
+                </tr>
+              ))}
+              {!listaP.length && !ep && <tr><td colSpan={9} className="rc-vacio">Nada con ese filtro.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        {listaP.length > TOPE && <p className="rc-vacio">Se ven {TOPE} de {nf.format(listaP.length)}: escribe código o nombre para encontrar el resto.</p>}
+        <p className="rc-vacio" style={{ textAlign: "left" }}>Factor estiba = cajas por plancha × planchas de alto. Si lo dejas vacío, se calcula solo.</p>
       </>)}
 
       {pes === "origenes" && (<>

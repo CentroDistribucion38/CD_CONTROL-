@@ -56,7 +56,8 @@ export function Orden({ viaje, estibas, materiales, origen, destino, verificador
     </table>
   );
   const de = (fam: Material["familia"]) => act.filter((x) => x.familia === fam).map((x) => ({ cod: x.codigo, desc: x.descripcion, s: suma.get(`${x.codigo}|m`) }));
-  const canasta = act.filter((x) => x.boom).map((x) => ({ cod: x.boom!, desc: `BOM ${x.descripcion}`, s: suma.get(`${x.codigo}|b`) }));
+  /* El boom es la canasta con envase de un código del área de trabajo: se imprime con ese código al lado. */
+  const canasta = act.filter((x) => x.boom).map((x) => ({ cod: x.boom!, desc: `${x.descripcion} · cód. ${x.codigo}`, s: suma.get(`${x.codigo}|b`) }));
   const extra = fuera.map((c) => ({ cod: c, desc: "Fuera del área de trabajo", s: suma.get(`${c}|m`) }));
 
   /* El sider como en el papel: un dibujo por lado, arriba y abajo. */
@@ -121,7 +122,7 @@ export function Orden({ viaje, estibas, materiales, origen, destino, verificador
   return (
     <div className="or">
       <div className="or-barra">
-        <a href={`/recibo/${viaje.id}`}>← Volver</a>
+        <a href={`/verificacion/recibo/${viaje.id}`}>← Volver</a>
         <span>Orden de recibo · {viaje.placa} · {viaje.documento}</span>
         <button type="button" onClick={() => window.print()}>Imprimir / Guardar PDF</button>
       </div>

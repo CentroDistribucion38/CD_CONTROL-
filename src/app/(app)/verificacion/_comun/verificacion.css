@@ -196,3 +196,50 @@
 .rc .rc-cd-lista button b { font-family: var(--fe-mono, monospace) }
 .rc .rc-cd-lista button.on, .rc .rc-cd-lista button:hover { background: #fff6d6 }
 .rc .rc-cd-lista .nada { padding: 12px; font-size: 13px; color: var(--fe-gris) }
+
+/* La relación boom ↔ código (canasta con envase de ese código) */
+.rc-hoja em.rel { display: inline-block; margin-left: 6px; padding: 1px 6px; font: 700 11px var(--fe-mono, monospace); font-style: normal; background: #fff4c7; color: #6b5600; white-space: nowrap }
+.rc-hoja .escogido > span { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-width: 0 }
+.rc-hoja .tipos-est { display: flex; flex-direction: column; gap: 6px }
+.rc-hoja .tipos-est .nov { background: #fff; border-color: #c9cfd8 }
+
+/* ---------- Despacho ---------- */
+.rc .rc-e.facturado { background: #e6f4ea; color: #1d6b35 }
+.rc .rc-fac { border: 1px solid var(--rc-borde); background: #fff; padding: 12px; display: grid; gap: 10px; margin-bottom: 12px }
+.rc .rc-fac header { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline }
+.rc .rc-fac header b { font-size: 18px }
+.rc .rc-fac header small { color: var(--fe-gris); margin-left: auto }
+.rc .rc-fac tfoot td { font-weight: 700; border-top: 2px solid var(--rc-marca) }
+.rc .rc-fac-form { display: grid; grid-template-columns: minmax(160px, 220px) 1fr; gap: 10px; align-items: end }
+.rc .rc-fac-form .ancho { grid-column: 1 / -1 }
+.rc .rc-fac-form input, .rc .rc-fac-form textarea { width: 100%; min-height: 44px; border: 1px solid var(--rc-borde); padding: 8px 10px; font: inherit }
+.rc .rc-chq { display: flex; flex-wrap: wrap; gap: 6px }
+.rc .rc-chq button { min-height: 44px; padding: 0 14px; display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--rc-borde); background: #fff; font: 700 14px var(--fe-texto) }
+.rc .rc-chq button.si { background: #e6f4ea; border-color: #8cc79f; color: #1d6b35 }
+.rc .rc-chq button.no { background: #fdecee; border-color: #f0a8b0; color: var(--rc-mal) }
+.rc .rc-fac-acc { display: flex; gap: 12px; justify-content: flex-end; align-items: center }
+.rc .rc-plegable { border: 1px solid var(--rc-borde); background: #fff; margin-top: 16px }
+.rc .rc-plegable > summary { padding: 12px; cursor: pointer; font-weight: 700 }
+.rc .rc-plegable > *:not(summary) { margin: 0 12px 12px }
+@media (max-width: 560px) { .rc .rc-fac-form { grid-template-columns: 1fr } .rc .rc-fac header small { margin-left: 0 } }
+
+/* ---------- Portada: una tarjeta por rama ---------- */
+.rc .vf-ramas { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px }
+.rc .vf-rama { display: flex; flex-direction: column; gap: 6px; padding: 18px; background: #fff; border: 1px solid var(--rc-borde); border-left: 5px solid #F5B800; color: inherit; text-decoration: none; min-height: 200px }
+.rc .vf-rama:hover { background: #fffbea }
+.rc .vf-rot { font: 700 11px var(--fe-mono, monospace); letter-spacing: .12em; color: #6b5600 }
+.rc .vf-nom { font: 800 26px var(--fe-texto) }
+.rc .vf-des { color: var(--fe-gris); font-size: 14px; line-height: 1.45 }
+.rc .vf-cifra { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-top: auto; padding-top: 10px }
+.rc .vf-cifra b { font: 700 34px var(--fe-texto); font-variant-numeric: tabular-nums }
+.rc .vf-cifra i { font-style: normal; font-weight: 700 }
+.rc .vf-cifra em { flex-basis: 100%; font-style: normal; color: var(--fe-gris); font-size: 13px }
+.rc .vf-entrar { font-weight: 700; color: #6b5600 }
+.rc .rc-fac .rc-t { min-width: 0 }
+.rc .rc-fac .rc-sku { white-space: normal }
+.rc .rc-fac .rc-sku b { margin-right: 6px }
+.rc .rc-fac .rc-sku small { display: block; color: var(--fe-gris); font-size: 12.5px; line-height: 1.3 }
+.rc .rc-fac .rc-t td:not(.rc-sku), .rc .rc-fac .rc-t th:not(:first-child) { white-space: nowrap; text-align: right }
+.rc .rc-chq { display: grid; grid-template-columns: repeat(4, minmax(0, auto)); justify-content: start }
+@media (max-width: 560px) { .rc .rc-chq { grid-template-columns: repeat(4, 1fr) } .rc .rc-chq button { padding: 0 6px; justify-content: center; font-size: 13px } }
+@media (max-width: 560px) { .rc .rc-fac .rc-t th, .rc .rc-fac .rc-t td { padding: 8px 6px } .rc .rc-fac { padding: 10px } }

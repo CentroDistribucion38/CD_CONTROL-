@@ -375,3 +375,8 @@
 /* Dashboard licencias: el filtro de estado (por defecto solo Activo) */
 .sg-est-fil { margin: 0 0 14px }
 .sg-est-rot { font: 800 11px var(--sg-texto); letter-spacing: .12em; text-transform: uppercase; color: var(--sg-gris, #6b6b6b) }
+
+/* El filtro en el celular: hoja desde abajo. */
+.sg-fc.hoja .sg-fc-l { max-height: none; flex: 1; min-height: 0 }
+.sg-fc.hoja .sg-fc-l label { min-height: 44px }
+.sg-fc.hoja .sg-fc-q { min-height: 44px; font-size: 16px }

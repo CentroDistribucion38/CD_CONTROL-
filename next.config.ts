@@ -54,6 +54,9 @@ const nextConfig: NextConfig = {
     return [
       { source: "/sider/ai", destination: "/sider/transito", permanent: false },
       { source: "/sider/ai/:viaje", destination: "/sider/transito", permanent: false },
+      /* Recibo se volvió una rama de Verificación: los enlaces viejos siguen sirviendo. */
+      { source: "/recibo", destination: "/verificacion/recibo", permanent: false },
+      { source: "/recibo/:resto*", destination: "/verificacion/recibo/:resto*", permanent: false },
     ];
   },
 };

@@ -20,19 +20,22 @@ import { createClient } from "@/lib/supabase/client";
 import { sellar } from "@/lib/evidencia";
 import {
   ETIQUETAS_FOTO, FAMILIAS, LLEVA_VENCE, llave, nf, novedadDe, numero, plano, verPlaca,
-  type Estiba, type FotoRecibo, type Lado, type Material, type Nivel, type Viaje,
+  RUTAS, type Estiba, type FotoRecibo, type Item, type Lado, type Nivel, type TipoVerif, type Viaje,
 } from "@/modulos/recibo/comun";
-import { borrarEstibas, borrarFoto, cambiarColumnas, cerrarRecibo, guardarEstibas, registrarFoto, type FormEstiba } from "../actions";
+import { borrarEstibas, borrarFoto, cambiarColumnas, cerrarRecibo, guardarEstibas, registrarFoto, type FormEstiba } from "./actions";
 
 type Escogido = { codigo: string; boom: boolean; descripcion: string; familia: FormEstiba["familia"]; fuera: boolean };
 type Novs = { rotura: number; falta: number; revision: number; sucio: number };
 const NOVS: { k: keyof Novs; t: string }[] = [
   { k: "rotura", t: "ROTURA" }, { k: "falta", t: "FALTA" }, { k: "revision", t: "REVISIÓN" }, { k: "sucio", t: "SUCIO" },
 ];
-const famNombre = (f: string | null | undefined) => FAMILIAS.find((x) => x.k === f)?.nombre ?? "";
+/* La familia como se lee: las del área de trabajo tienen nombre propio; las del producto (Lata, Pet…) van tal cual. */
+const famNombre = (f: string | null | undefined) => FAMILIAS.find((x) => x.k === f)?.nombre ?? f ?? "";
+/** El código que se ve: el BOOM si llegó como canasta con envase. */
+const codigoVisto = (items: Item[], codigo: string, boom: boolean) => (boom ? items.find((m) => m.codigo === codigo)?.boom ?? codigo : codigo);
 
-export function Camion({ viaje, estibasIniciales, materiales, origenNombre, tipoNombre, puedeEditar, fotos, faltaFotos }: {
-  viaje: Viaje; estibasIniciales: Estiba[]; materiales: Material[]; origenNombre: string; tipoNombre: string; puedeEditar: boolean;
+export function Camion({ tipo, viaje, estibasIniciales, items: materiales, origenNombre, destinoNombre, tipoNombre, puedeEditar, fotos, faltaFotos }: {
+  tipo: TipoVerif; viaje: Viaje; estibasIniciales: Estiba[]; items: Item[]; origenNombre: string; destinoNombre: string; tipoNombre: string; puedeEditar: boolean;
   fotos: FotoRecibo[]; faltaFotos: boolean;
 }) {
   const router = useRouter();
@@ -191,13 +194,13 @@ export function Camion({ viaje, estibasIniciales, materiales, origenNombre, tipo
       {avisos}{dialogo}
       <section className="cabeza">
         <div>
-          <p className="ojo"><Link href="/recibo">RECIBO</Link> · {tipoNombre.toUpperCase()}</p>
+          <p className="ojo"><Link href={RUTAS[tipo].base}>{tipo === "recibo" ? "RECIBO" : "DESPACHO"}</Link> · {tipoNombre.toUpperCase()}</p>
           <h1 className="mono">{verPlaca(viaje.placa)}</h1>
-          <p className="sub">{abierto ? (modo === "varias" ? "Toca las estibas que traen lo mismo y dale «Llenar»." : "Toca la estiba y llénala. Lo punteado falta; lo rojo tiene novedad.") : viaje.estado === "cerrado" ? "Recibo cerrado: solo lectura." : "Camión anulado."}</p>
+          <p className="sub">{abierto ? (modo === "varias" ? "Toca las estibas que traen lo mismo y dale «Llenar»." : (tipo === "recibo" ? "Toca la estiba y llénala. Lo punteado falta; lo rojo tiene novedad." : "Toca la estiba y escoge el SKU: las cajas salen del factor de estiba. Lo punteado falta.")) : viaje.estado === "cerrado" ? (tipo === "recibo" ? "Recibo cerrado: solo lectura." : "Verificación cerrada: pasa a facturación.") : viaje.estado === "facturado" ? `Validado con la factura ${viaje.factura ?? ""}.` : "Camión anulado."}</p>
         </div>
       </section>
       <div className="rc-viaje">
-        <div><b>Origen</b><span>{origenNombre}</span></div>
+        <div><b>{tipo === "recibo" ? "Origen" : "Destino"}</b><span>{tipo === "recibo" ? origenNombre : destinoNombre || "—"}</span></div>
         <div><b>Documento</b><span className="mono">{viaje.documento}</span></div>
         <div><b>Vehículo</b><span>{tipoNombre}</span></div>
         <div><b>Estibas</b><span>{hechas} / {total}</span></div>
@@ -215,7 +218,7 @@ export function Camion({ viaje, estibasIniciales, materiales, origenNombre, tipo
 
       <div className="rc-ley" aria-hidden>
         <span><i style={{ border: "1px solid #c9b05a" }} />Verificada</span>
-        <span><i style={{ background: "#fdf0f1", border: "1px solid #C8102E" }} />Novedad</span>
+        {tipo === "recibo" && <span><i style={{ background: "#fdf0f1", border: "1px solid #C8102E" }} />Novedad</span>}
         <span><i style={{ border: "1px dashed #999" }} />Falta</span>
         {edita && <span><i style={{ background: "#F5B800" }} />Marcadas</span>}
       </div>
@@ -272,13 +275,13 @@ export function Camion({ viaje, estibasIniciales, materiales, origenNombre, tipo
           <div><span className="n">{hechas}/{total}</span><small>estibas{conNovedad ? ` · ${conNovedad} con novedad` : ""} · {fotos.length} foto{fotos.length === 1 ? "" : "s"}</small></div>
           <div className="der">
             {edita ? <button type="button" className="rc-btn" disabled={!hechas} onClick={() => setCierre(true)}>Revisar y cerrar</button>
-              : <>{hechas > 0 && <a href={`/recibo/${viaje.id}/imprimir`} className="rc-btn" target="_blank" rel="noopener">Imprimir</a>}<Link href="/recibo" className="rc-btn plano">Volver</Link></>}
+              : <>{hechas > 0 && <a href={`${RUTAS[tipo].base}/${viaje.id}/imprimir`} className="rc-btn" target="_blank" rel="noopener">Imprimir</a>}<Link href={RUTAS[tipo].base} className="rc-btn plano">Volver</Link></>}
           </div>
         </>)}
       </div>
 
       {hoja && (
-        <Hoja key={hoja.join(",")} lugares={hoja} numDe={numDe} estibas={estibas} materiales={materiales} recientes={recientes}
+        <Hoja key={hoja.join(",")} tipo={tipo} lugares={hoja} numDe={numDe} estibas={estibas} materiales={materiales} recientes={recientes}
           anterior={anterior} edita={edita} pend={pend}
           guardar={(f, seguir) => guardar(hoja, f, seguir)}
           borrar={async () => {
@@ -286,13 +289,13 @@ export function Camion({ viaje, estibasIniciales, materiales, origenNombre, tipo
           }}
           cerrar={() => setHoja(null)} />
       )}
-      {cierre && <Cierre viaje={viaje} materiales={materiales} nFotos={fotos.length} estibas={[...estibas.values()].filter((e) => numDe.has(llave(e.lado, e.nivel, e.columna)))} total={total} pend={pend}
+      {cierre && <Cierre tipo={tipo} viaje={viaje} materiales={materiales} nFotos={fotos.length} estibas={[...estibas.values()].filter((e) => numDe.has(llave(e.lado, e.nivel, e.columna)))} total={total} pend={pend}
         cerrar={() => setCierre(false)}
-        confirmar={(obs) => start(async () => {
-          const r = await cerrarRecibo(viaje.id, obs);
+        confirmar={(obs, et) => start(async () => {
+          const r = await cerrarRecibo(viaje.id, obs, et);
           if (r.error) { avisar.mal(r.error); return }
-          avisar.bien(`Recibo de ${verPlaca(viaje.placa)} cerrado.`);
-          router.push("/recibo"); router.refresh();
+          avisar.bien(`${tipo === "recibo" ? "Recibo" : "Despacho"} de ${verPlaca(viaje.placa)} cerrado.`);
+          router.push(RUTAS[tipo].base); router.refresh();
         })} />}
     </>
   );
@@ -301,13 +304,16 @@ export function Camion({ viaje, estibasIniciales, materiales, origenNombre, tipo
 /* =====================================================================================================
    LA HOJA: material, cajas y novedad de una o varias estibas
    ===================================================================================================== */
-function Hoja({ lugares, numDe, estibas, materiales, recientes, anterior, edita, pend, guardar, borrar, cerrar }: {
-  lugares: string[]; numDe: Map<string, number>; estibas: Map<string, Estiba>; materiales: Material[]; recientes: Escogido[];
+function Hoja({ tipo, lugares, numDe, estibas, materiales, recientes, anterior, edita, pend, guardar, borrar, cerrar }: {
+  tipo: TipoVerif; lugares: string[]; numDe: Map<string, number>; estibas: Map<string, Estiba>; materiales: Item[]; recientes: Escogido[];
   anterior: (Escogido & { cajas: number }) | null; edita: boolean; pend: boolean;
   guardar: (f: FormEstiba, seguir: boolean) => void; borrar: () => void; cerrar: () => void;
 }) {
   const ya = estibas.get(lugares[0]);
-  const desdeMaterial = (m: Material, boom: boolean): Escogido => ({ codigo: m.codigo, boom, descripcion: (boom ? "BOM " : "") + m.descripcion, familia: m.familia, fuera: false });
+  /* EL BOOM ES LA CANASTA CON ENVASE DE UN CÓDIGO: se guarda el código del envase marcado como boom, y en todas partes
+     se ve la relación «550137 → 3500162». */
+  const desdeMaterial = (m: Item, boom: boolean): Escogido => ({ codigo: m.codigo, boom, descripcion: (boom ? "BOM " : "") + m.descripcion, familia: m.familia as FormEstiba["familia"], fuera: false });
+  const despacho = tipo === "despacho";
   const [esc, setEsc] = useState<Escogido | null>(() => ya
     ? { codigo: ya.codigo, boom: ya.boom, descripcion: ya.descripcion ?? "", familia: (ya.boom ? "canasta" : ya.familia) as FormEstiba["familia"], fuera: ya.fuera_maestro }
     : anterior ? { codigo: anterior.codigo, boom: anterior.boom, descripcion: anterior.descripcion, familia: anterior.familia, fuera: anterior.fuera } : null);
@@ -354,7 +360,7 @@ function Hoja({ lugares, numDe, estibas, materiales, recientes, anterior, edita,
   const hay = lugares.some((k) => estibas.has(k));
   const form = (): FormEstiba => ({
     codigo: esc!.codigo, boom: esc!.boom, descripcion: esc!.descripcion, familia: esc!.boom ? "canasta" : esc!.familia, fuera_maestro: esc!.fuera,
-    cajas: nCajas, ...novs, vence: LLEVA_VENCE(esc!.familia) && vence ? vence : null,
+    cajas: nCajas, ...(despacho ? { rotura: 0, falta: 0, revision: 0, sucio: 0 } : novs), vence: (despacho || LLEVA_VENCE(esc!.familia)) && vence ? vence : null,
   });
 
   return (
@@ -366,7 +372,8 @@ function Hoja({ lugares, numDe, estibas, materiales, recientes, anterior, edita,
         <div>
           <span className="lbl">Material</span>
           {esc && !busca ? (
-            <div className="escogido"><b>{esc.boom ? materiales.find((m) => m.codigo === esc.codigo)?.boom ?? esc.codigo : esc.codigo}</b> {esc.descripcion}
+            <div className="escogido"><b>{codigoVisto(materiales, esc.codigo, esc.boom)}</b>
+              <span>{esc.descripcion}{esc.boom && <em className="rel">boom de <b>{esc.codigo}</b></em>}</span>
               <small>{esc.fuera ? "FUERA DEL MAESTRO" : famNombre(fam)}</small>
               {edita && <button type="button" onClick={() => setEsc(null)} aria-label="Cambiar material">×</button>}</div>
           ) : (<>
@@ -374,17 +381,19 @@ function Hoja({ lugares, numDe, estibas, materiales, recientes, anterior, edita,
               inputMode="search" disabled={!edita} aria-label="Buscar material" />
             {sug.length > 0 && <div className="sug">{sug.map((s) => (
               <button key={s.codigo + s.boom} type="button" onClick={() => escoger(s)}>
-                <b>{s.boom ? materiales.find((m) => m.codigo === s.codigo)?.boom : s.codigo}</b><span>{s.descripcion}</span><small>{famNombre(s.boom ? "canasta" : s.familia)}</small>
+                <b>{codigoVisto(materiales, s.codigo, s.boom)}</b>
+                <span>{s.descripcion}{s.boom ? <em className="rel">boom → {s.codigo}</em> : materiales.find((m) => m.codigo === s.codigo)?.boom ? <em className="rel">boom {materiales.find((m) => m.codigo === s.codigo)?.boom}</em> : null}</span>
+                <small>{famNombre(s.boom ? "canasta" : s.familia)}</small>
               </button>))}</div>}
             {exacto && (
-              <div className="fuera"><b>{q} no está en el área de trabajo.</b> Revisa el código; si de verdad llegó, pide que lo agreguen al Maestro.
-                <br /><button type="button" onClick={() => escoger({ codigo: q, boom: false, descripcion: "Fuera del área de trabajo", familia: null, fuera: true })}>Usarlo igual (queda marcado)</button></div>
+              <div className="fuera"><b>{q} no está en {despacho ? "el maestro de producto" : "el área de trabajo"}.</b> Revisa el código; si de verdad {despacho ? "va" : "llegó"}, pide que lo agreguen al Maestro.
+                <br /><button type="button" onClick={() => escoger({ codigo: q, boom: false, descripcion: despacho ? "Fuera del maestro de producto" : "Fuera del área de trabajo", familia: null, fuera: true })}>Usarlo igual (queda marcado)</button></div>
             )}
           </>)}
         </div>
         {edita && !busca && recientes.length > 0 && (
           <div className="chips">{recientes.filter((r) => !esc || r.codigo !== esc.codigo || r.boom !== esc.boom).map((r) => (
-            <button key={r.codigo + r.boom} type="button" onClick={() => escoger(r)}><b>{r.boom ? materiales.find((m) => m.codigo === r.codigo)?.boom ?? r.codigo : r.codigo}</b>{r.descripcion.slice(0, 22)}</button>
+            <button key={r.codigo + r.boom} type="button" onClick={() => escoger(r)}><b>{codigoVisto(materiales, r.codigo, r.boom)}</b>{r.descripcion.slice(0, 22)}</button>
           ))}</div>
         )}
 
@@ -397,11 +406,11 @@ function Hoja({ lugares, numDe, estibas, materiales, recientes, anterior, edita,
           </div>
         </div>
 
-        {esc && LLEVA_VENCE(esc.familia) && (
+        {esc && (despacho || LLEVA_VENCE(esc.familia)) && (
           <label><span className="lbl">Fecha de vencimiento</span><input type="date" value={vence} disabled={!edita} onChange={(e) => setVence(e.target.value)} /></label>
         )}
 
-        <div>
+        {!despacho && (<><div>
           <span className="lbl">¿Novedad? (en unidades)</span>
           <div className="novs">{NOVS.map((x) => (
             <button key={x.k} type="button" disabled={!edita} aria-pressed={abiertas.has(x.k)}
@@ -416,7 +425,7 @@ function Hoja({ lugares, numDe, estibas, materiales, recientes, anterior, edita,
               <button type="button" disabled={!edita} onClick={() => setNovs((v) => ({ ...v, [x.k]: v[x.k] + 1 }))} aria-label="Más">+</button>
             </div>
           </div>
-        ))}
+        ))}</>)}
 
         {edita ? (
           <div className={"acc" + (hay ? " tres" : "")}>
@@ -435,16 +444,22 @@ function Hoja({ lugares, numDe, estibas, materiales, recientes, anterior, edita,
 /* =====================================================================================================
    EL CIERRE: resumen por material y novedades, observación y cerrar
    ===================================================================================================== */
-function Cierre({ viaje, materiales, nFotos, estibas, total, pend, cerrar, confirmar }: {
-  viaje: Viaje; materiales: Material[]; nFotos: number; estibas: Estiba[]; total: number; pend: boolean; cerrar: () => void; confirmar: (obs: string) => void;
+function Cierre({ tipo, viaje, materiales, nFotos, estibas, total, pend, cerrar, confirmar }: {
+  tipo: TipoVerif; viaje: Viaje; materiales: Item[]; nFotos: number; estibas: Estiba[]; total: number; pend: boolean; cerrar: () => void;
+  confirmar: (obs: string, estibasTipo?: { madera: number; pt: number }) => void;
 }) {
+  const despacho = tipo === "despacho";
+  /* DESPACHO: como los TOTAL del formato, cuántas estibas son de madera y cuántas de PT/ERR (por defecto, todas de madera). */
+  const [madera, setMadera] = useState(viaje.estibas_madera ?? estibas.length);
+  const [pt, setPt] = useState(viaje.estibas_pt ?? 0);
   const [obs, setObs] = useState(viaje.observacion ?? "");
   const grupos = useMemo(() => {
-    const g = new Map<string, { codigo: string; desc: string; fam: string; est: number; cajas: number; nov: Novs; fuera: boolean }>();
+    const g = new Map<string, { codigo: string; rel: string; vence: string | null; desc: string; fam: string; est: number; cajas: number; nov: Novs; fuera: boolean }>();
     for (const e of estibas) {
       const k = `${e.codigo}|${e.boom}`;
-      const x = g.get(k) ?? { codigo: e.boom ? materiales.find((m) => m.codigo === e.codigo)?.boom ?? e.codigo : e.codigo, desc: e.descripcion ?? "", fam: e.boom ? "canasta" : e.familia ?? "", est: 0, cajas: 0, nov: { rotura: 0, falta: 0, revision: 0, sucio: 0 }, fuera: e.fuera_maestro };
+      const x = g.get(k) ?? { codigo: codigoVisto(materiales, e.codigo, e.boom), rel: e.boom ? e.codigo : "", vence: e.vence, desc: e.descripcion ?? "", fam: e.boom ? "canasta" : e.familia ?? "", est: 0, cajas: 0, nov: { rotura: 0, falta: 0, revision: 0, sucio: 0 }, fuera: e.fuera_maestro };
       x.est++; x.cajas += e.cajas;
+      if (e.vence && (!x.vence || e.vence < x.vence)) x.vence = e.vence;
       for (const t of NOVS) x.nov[t.k] += e[t.k];
       g.set(k, x);
     }
@@ -462,18 +477,34 @@ function Cierre({ viaje, materiales, nFotos, estibas, total, pend, cerrar, confi
             const nov = novTxt(g.nov);
             return (
               <div key={g.codigo + g.fam} className={nov || g.fuera ? "mal" : ""}>
-                <span><span className="mono">{g.codigo}</span> {g.desc}</span><b>{nf.format(g.cajas)}</b>
-                <small>{famNombre(g.fam)} · {g.est} estiba{g.est === 1 ? "" : "s"}{nov ? ` · ${nov}` : ""}{g.fuera ? " · fuera del área de trabajo" : ""}</small>
+                <span><span className="mono">{g.codigo}</span> {g.desc}{g.rel && <em className="rel">boom de {g.rel}</em>}</span><b>{nf.format(g.cajas)}</b>
+                <small>{famNombre(g.fam)} · {g.est} estiba{g.est === 1 ? "" : "s"}
+                  {despacho && (() => { const f = materiales.find((m) => m.codigo === g.codigo)?.cajas_estiba; return f ? ` · factor ${nf.format(f)}` : "" })()}
+                  {g.vence ? ` · vence ${g.vence.split("-").reverse().join("/")}` : ""}{nov ? ` · ${nov}` : ""}{g.fuera ? " · fuera del maestro" : ""}</small>
               </div>
             );
           })}
         </div>
+        {despacho && (
+          <div className="tipos-est">
+            <span className="lbl">Estibas por tipo</span>
+            {([["De madera", madera, setMadera], ["De PT / ERR", pt, setPt]] as const).map(([t, v, set]) => (
+              <div key={t} className="nov">{t}
+                <div className="mini">
+                  <button type="button" onClick={() => set(Math.max(0, v - 1))} aria-label="Menos">−</button>
+                  <input inputMode="numeric" value={v} onChange={(e) => set(Number(e.target.value.replace(/\D/g, "")) || 0)} aria-label={`Estibas ${t}`} />
+                  <button type="button" onClick={() => set(v + 1)} aria-label="Más">+</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
         {nFotos === 0 && <p className="fuera"><b>Falta el soporte fotográfico.</b> Toma al menos una foto del vehículo (placa, carga) antes de cerrar.</p>}
         {faltan > 0 && <p className="fuera">Quedan <b>{faltan}</b> posiciones sin verificar. Si el camión no venía lleno, ciérralo igual.</p>}
         <label><span className="lbl">Observaciones</span><textarea value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Opcional" /></label>
         <div className="acc">
           <button type="button" className="rc-btn plano" onClick={cerrar}>Seguir verificando</button>
-          <button type="button" className="rc-btn" disabled={pend || nFotos === 0} title={nFotos === 0 ? "Falta el soporte fotográfico" : undefined} onClick={() => confirmar(obs)}>{pend ? "Cerrando…" : "Cerrar recibo"}</button>
+          <button type="button" className="rc-btn" disabled={pend || nFotos === 0} title={nFotos === 0 ? "Falta el soporte fotográfico" : undefined} onClick={() => confirmar(obs, despacho ? { madera, pt } : undefined)}>{pend ? "Cerrando…" : despacho ? "Cerrar y pasar a facturación" : "Cerrar recibo"}</button>
         </div>
       </div>
     </div>

@@ -432,24 +432,45 @@ export const MODULOS: Modulo[] = [
     ],
   },
   {
-    id: "recibo",
-    nombre: "Recibo",
-    eyebrow: "ORDEN DE RECIBO",
+    id: "verificacion",
+    nombre: "Verificación",
+    eyebrow: "RECIBO Y DESPACHO",
     descripcion:
-      "La torre de control carga el camión que llega y el verificador, desde el celular, llena el sider estiba por estiba: material, cajas y novedad.",
+      "La torre de control carga el camión y el verificador, desde el celular, lo llena estiba por estiba: lo que llega (recibo) y lo que sale (despacho, que además se valida con la factura).",
     acento: "#8A6D00",
     fondo: "#FFF6D6",
-    etiquetas: ["Torre de control", "Verificar en el celular"],
+    etiquetas: ["Recibo", "Despacho", "Facturación"],
     imagen: "/modulos/recibo.jpg",
-    ruta: "/recibo",
-    /* Quien abre Recibo casi siempre está al lado de un camión: entra directo a escoger la placa. */
-    entrada: "/recibo",
+    ruta: "/verificacion",
     activo: true,
-    /* EL ORDEN DEL PROCESO: la torre carga el camión, el verificador lo llena; el maestro cierra. */
+    /* DOS RAMAS con las mismas pantallas y maestros distintos: recibo con el área de trabajo (código ↔ boom) y
+       despacho con el producto terminado y su factor de estiba. Los permisos de /recibo… se mudaron a
+       /verificacion/recibo… en supabase/modulos/verificacion.sql. */
+    ramas: [
+      {
+        id: "recibo",
+        nombre: "Recibo",
+        eyebrow: "LO QUE LLEGA",
+        ruta: "/verificacion/recibo",
+        descripcion: "El camión que llega: material del área de trabajo (código o boom), cajas, novedad y fotos. Sale la orden de recibo con el logo de Bavaria.",
+      },
+      {
+        id: "despacho",
+        nombre: "Despacho",
+        eyebrow: "LO QUE SALE",
+        ruta: "/verificacion/despacho",
+        descripcion: "Verificación en muelle y 360° del vehículo: SKU, estibas, factor, cajas cubicadas y FV. Después facturación lo valida contra la factura.",
+      },
+    ],
+    /* EL ORDEN DEL PROCESO en cada rama: la torre carga el camión, el verificador lo llena, (facturación valida) y el maestro al final. */
     secciones: [
-      { nombre: "Torre de control", ruta: "/recibo/llegadas" },
-      { nombre: "Verificar", ruta: "/recibo" },
-      { nombre: "Maestro", ruta: "/recibo/maestro" },
+      { nombre: "Torre de control", ruta: "/verificacion/recibo/llegadas", rama: "recibo" },
+      { nombre: "Verificar", ruta: "/verificacion/recibo", rama: "recibo" },
+      { nombre: "Maestro", ruta: "/verificacion/recibo/maestro", rama: "recibo" },
+      { nombre: "Torre de control", ruta: "/verificacion/despacho/cargues", rama: "despacho" },
+      { nombre: "Verificar", ruta: "/verificacion/despacho", rama: "despacho" },
+      { nombre: "Facturación", ruta: "/verificacion/despacho/factura", rama: "despacho" },
+      { nombre: "Maestro", ruta: "/verificacion/despacho/maestro", rama: "despacho" },
     ],
   },
   /* ROTURAS YA NO ES UN MÓDULO APARTE: se mudó dentro de Quiebra, arriba,

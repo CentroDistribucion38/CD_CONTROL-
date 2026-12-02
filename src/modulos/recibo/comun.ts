@@ -9,6 +9,14 @@
  * número de las del lado ayudante corre, pero cada estiba sigue en su sitio.
  */
 
+/** VERIFICACIÓN tiene dos ramas que comparten el camión: lo que LLEGA (recibo) y lo que SALE (despacho). */
+export type TipoVerif = "recibo" | "despacho";
+export const RUTAS = {
+  recibo: { base: "/verificacion/recibo", torre: "/verificacion/recibo/llegadas", maestro: "/verificacion/recibo/maestro", factura: null },
+  despacho: { base: "/verificacion/despacho", torre: "/verificacion/despacho/cargues", maestro: "/verificacion/despacho/maestro", factura: "/verificacion/despacho/factura" },
+} as const;
+export const esTipo = (t: unknown): t is TipoVerif => t === "recibo" || t === "despacho";
+
 export type Familia = "envase" | "cajas" | "retornable" | "lata" | "pet";
 export const FAMILIAS: { k: Familia | "canasta"; nombre: string }[] = [
   { k: "envase", nombre: "Envase vacío" },
@@ -25,18 +33,29 @@ export type Material = {
   codigo: string; boom: string | null; descripcion: string; familia: Familia;
   cajas_estiba: number | null; activo: boolean; orden: number;
 };
+/** El producto terminado que se despacha: el factor es lo que trae una estiba completa (plancha × alto). */
+export type Producto = {
+  codigo: string; descripcion: string; familia: string | null; unidades: number | null; plancha: number | null;
+  alto: number | null; factor: number | null; tipo: string | null; activo: boolean;
+};
+/** Lo que el verificador puede escoger en la hoja, venga del área de trabajo (recibo) o del producto (despacho). */
+export type Item = { codigo: string; boom: string | null; descripcion: string; familia: string; cajas_estiba: number | null };
+
 export type Origen = { codigo: string; nombre: string; activo: boolean; orden: number };
 export type Transportadora = { nombre: string; activo: boolean };
 export type TipoVh = { clave: string; nombre: string; columnas: number; activo: boolean; orden: number };
 export type Placa = { placa: string; transportadora: string | null; tipo_vh: string | null; activo: boolean };
 
-export type EstadoViaje = "por_verificar" | "verificando" | "cerrado" | "anulado";
+export type EstadoViaje = "por_verificar" | "verificando" | "cerrado" | "facturado" | "anulado";
+export type Chequeo = { cajas: boolean; destino: boolean; cnt: boolean; sku: boolean };
 export type Viaje = {
-  id: string; placa: string; origen: string; documento: string; transportadora: string | null; destino: string | null;
+  id: string; tipo: TipoVerif; placa: string; origen: string; documento: string; transportadora: string | null; destino: string | null;
+  estibas_madera: number | null; estibas_pt: number | null;
+  factura: string | null; factura_chequeo: Chequeo | null; factura_obs: string | null; facturado_por: string | null; facturado_en: string | null;
   tipo_vh: string; columnas: number; verificador: string | null; estado: EstadoViaje; observacion: string | null;
   llego_en: string; verificado_por: string | null; iniciado_en: string | null; cerrado_en: string | null;
   /** Calculados al leer. */
-  estibas?: number; novedades?: number; verificador_nombre?: string | null;
+  estibas?: number; novedades?: number; verificador_nombre?: string | null; facturador_nombre?: string | null;
 };
 
 export type Lado = "conductor" | "ayudante";
@@ -54,7 +73,7 @@ export type FotoRecibo = { id: string; ruta: string; etiqueta: string; tomada_en
 export const ETIQUETAS_FOTO = ["Placa", "Vehículo", "Carga", "Novedad", "Documento"] as const;
 
 export const ESTADOS: Record<EstadoViaje, string> = {
-  por_verificar: "Por verificar", verificando: "Verificando", cerrado: "Verificado", anulado: "Anulado",
+  por_verificar: "Por verificar", verificando: "Verificando", cerrado: "Verificado", facturado: "Facturado", anulado: "Anulado",
 };
 
 /** El lugar de una estiba como texto: «conductor-arriba-3». */

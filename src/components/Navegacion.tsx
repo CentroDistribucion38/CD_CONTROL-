@@ -452,7 +452,7 @@ const ICONO_MODULO: Record<string, () => React.ReactElement> = {
      pantallas, más abajo. */
   quiebra: IconoQuiebra,
   sider: IconoSider,
-  recibo: IconoCamion,
+  verificacion: IconoCamion,
   inventario: IconoInventario,
   acciones: IconoAcciones,
   gestion: IconoTablero,
@@ -471,6 +471,8 @@ const ICONO_RAMA: Record<string, () => React.ReactElement> = {
   salida: IconoTolva,
   balance: IconoBalanza,
   transitos: IconoCamion,
+  recibo: IconoRecibir,
+  despacho: IconoSalida,
 };
 
 /* EL ICONO DE UN SUBGRUPO del menú (Seccion.grupo): Pasivos es el candado, el EER bloqueado. */
@@ -492,9 +494,13 @@ const ICONO_GRUPO: Record<string, () => React.ReactElement> = {
 };
 
 const ICONO_RUTA: Record<string, () => React.ReactElement> = {
-  "/recibo/llegadas": IconoRecibir,
-  "/recibo": IconoVerificar,
-  "/recibo/maestro": IconoLlave,
+  "/verificacion/recibo/llegadas": IconoRecibir,
+  "/verificacion/recibo": IconoVerificar,
+  "/verificacion/recibo/maestro": IconoLlave,
+  "/verificacion/despacho/cargues": IconoSalida,
+  "/verificacion/despacho": IconoVerificar,
+  "/verificacion/despacho/factura": IconoFactura,
+  "/verificacion/despacho/maestro": IconoLlave,
   "/sider": IconoLista,
   "/sider/certificar": IconoUbicacion,
   "/sider/salida": IconoSalida,
