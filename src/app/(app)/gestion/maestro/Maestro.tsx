@@ -169,7 +169,7 @@ export function Maestro({ turnos, procesos, indicadores, puedeEditar }: {
           </div>
         )}
 
-        <div className="gs-filtros">
+        <div className="gs-mfiltros">
           <label><span>KPI</span>
             <select value={fKpi} onChange={(e) => setFKpi(e.target.value)}>
               <option value="">Todos los KPI</option>
@@ -185,10 +185,12 @@ export function Maestro({ turnos, procesos, indicadores, puedeEditar }: {
               <option value="-">Sin proceso</option>
             </select>
           </label>
-          <label className="ancho"><span>Buscar</span>
+          <label><span>Buscar</span>
             <input value={fBusca} onChange={(e) => setFBusca(e.target.value)} placeholder="Nombre o código" /></label>
-          {hayFiltro && <button type="button" className="btn plano" onClick={() => { setFKpi(""); setFPro(""); setFBusca("") }}>Quitar filtros</button>}
-          <small>{visibles.filter((i) => i.tipo === "pi").length} PI{hayFiltro ? ` de ${indicadores.filter((i) => i.tipo === "pi").length}` : ""}</small>
+          <div className="gs-fin">
+            <small>{visibles.filter((i) => i.tipo === "pi").length} PI{hayFiltro ? ` de ${indicadores.filter((i) => i.tipo === "pi").length}` : ""}</small>
+            {hayFiltro && <button type="button" className="btn plano" onClick={() => { setFKpi(""); setFPro(""); setFBusca("") }}>Quitar filtros</button>}
+          </div>
         </div>
 
         <div className="gs-scroll">

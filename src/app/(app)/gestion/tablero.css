@@ -364,17 +364,18 @@
 @media (max-width: 640px) { .gs .gs-rep-fila { grid-template-columns: 20px 70px 1fr; } .gs .gs-rep-fila .gs-sub, .gs .gs-rep-fila em { grid-column: 2 / -1; text-align: left } }
 
 /* MAESTRO · filtros, casillas y barra de acciones en bloque */
-.gs .gs-filtros { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin: 12px 0 }
-.gs .gs-filtros label { display: flex; flex-direction: column; gap: 4px; min-width: 200px; font: 700 10.5px var(--fe-texto); letter-spacing: .08em; text-transform: uppercase; color: var(--fe-gris) }
-.gs .gs-filtros label.ancho { flex: 1 1 220px }
-.gs .gs-filtros select, .gs .gs-filtros input { min-height: 40px; padding: 0 10px; border: 1px solid var(--c-d5dce5); background: #fff; border-radius: 0; font: 500 14px "IBM Plex Sans", system-ui, sans-serif; text-transform: none; letter-spacing: 0; color: var(--fe-tinta) }
-.gs .gs-filtros small { margin-left: auto; align-self: center; color: var(--fe-gris) }
+.gs .gs-mfiltros { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) auto; align-items: end; gap: 12px; margin: 14px 0 12px; padding: 12px; background: #fff; border: 1px solid var(--c-d5dce5) }
+.gs .gs-mfiltros label { display: flex; flex-direction: column; gap: 6px; min-width: 0; font: 700 10.5px var(--fe-texto); letter-spacing: .08em; text-transform: uppercase; color: var(--fe-gris) }
+.gs .gs-mfiltros select, .gs .gs-mfiltros input { width: 100%; min-width: 0; height: 42px; padding: 0 12px; border: 1px solid var(--c-d5dce5); background: #fff; border-radius: 0; font: 600 14px "IBM Plex Sans", system-ui, sans-serif; text-transform: none; letter-spacing: 0; color: var(--fe-tinta); text-overflow: ellipsis }
+.gs .gs-mfiltros .gs-fin { display: flex; align-items: center; gap: 10px; height: 42px; white-space: nowrap }
+.gs .gs-mfiltros .gs-fin small { font: 600 13px "IBM Plex Sans", system-ui, sans-serif; color: var(--fe-gris) }
+@media (max-width: 900px) { .gs .gs-mfiltros { grid-template-columns: 1fr 1fr } .gs .gs-mfiltros .gs-fin { grid-column: 1 / -1; justify-content: space-between } }
+@media (max-width: 560px) { .gs .gs-mfiltros { grid-template-columns: 1fr } }
 .gs .gs-t .gs-sel { width: 36px; text-align: center }
 .gs .gs-t .gs-sel input { width: 18px; height: 18px; cursor: pointer }
 .gs .gs-t tr.sel td { background: #fff4c7 }
 .gs .gs-bloque { margin-top: 0; z-index: 5 }
 .gs .gs-bloque .gs-acc { display: flex; gap: 8px; flex-wrap: wrap }
 .gs .gs-bloque .btn.plano { background: #fff }
-@media (max-width: 640px) { .gs .gs-filtros label { min-width: 0; flex: 1 1 100% } }
 .gs .gs-bloque .btn.gs-borrar { background: #C8102E; border-color: #C8102E; color: #fff }
 .gs .gs-bloque .btn.gs-borrar:hover:not(:disabled) { background: #9b0d22; border-color: #9b0d22 }
