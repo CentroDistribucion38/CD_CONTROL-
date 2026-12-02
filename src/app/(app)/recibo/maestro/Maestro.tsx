@@ -7,7 +7,7 @@ import { useConfirmar } from "@/components/Confirmar";
 import { FAMILIAS, nf, plano, verPlaca, type Familia, type Material, type Origen, type Placa, type TipoVh, type Transportadora } from "@/modulos/recibo/comun";
 import { borrarFila, borrarMaterial, guardarFila, guardarMaterial, type FormMaterial } from "../actions";
 
-type Pestana = "materiales" | "origenes" | "transportadoras" | "placas" | "tipos";
+type Pestana = "materiales" | "origenes" | "placas" | "tipos";
 const FAM_MAT = FAMILIAS.filter((f) => f.k !== "canasta") as { k: Familia; nombre: string }[];
 
 export function Maestro({ materiales, origenes, transportadoras, placas, tipos, puedeEditar }: {
@@ -67,8 +67,8 @@ export function Maestro({ materiales, origenes, transportadoras, placas, tipos, 
       <button type="button" className="peligro" onClick={() => borrarCorta(l, llave, nombre)}>Borrar</button></div>
   );
 
-  const tabs: [Pestana, string][] = [["materiales", `Área de trabajo (${materiales.length})`], ["origenes", `CD origen (${origenes.length})`],
-    ["transportadoras", `Transportadoras (${transportadoras.length})`], ["placas", `Placas (${placas.length})`], ["tipos", `Vehículos (${tipos.length})`]];
+  const tabs: [Pestana, string][] = [["materiales", `Área de trabajo (${materiales.length})`], ["origenes", `Centros (${origenes.length})`],
+    ["placas", `Placas (${placas.length})`], ["tipos", `Vehículos (${tipos.length})`]];
 
   return (
     <>
@@ -109,9 +109,9 @@ export function Maestro({ materiales, origenes, transportadoras, placas, tipos, 
       </>)}
 
       {pes === "origenes" && (<>
-        {puedeEditar && !fila && <div><button type="button" className="rc-btn" onClick={() => setFila({ datos: { codigo: "", nombre: "", activo: true, orden: origenes.length + 1 } })}>+ CD origen</button></div>}
+        {puedeEditar && !fila && <div><button type="button" className="rc-btn" onClick={() => setFila({ datos: { codigo: "", nombre: "", activo: true, orden: origenes.length + 1 } })}>+ Centro</button></div>}
         <div className="rc-scroll"><table className="rc-t"><thead><tr><th>Código</th><th>Nombre</th><th>Orden</th><th>Estado</th><th /></tr></thead><tbody>
-          {fila && !fila.original && <tr className="rc-fila-ed"><td>{inp("codigo", "AG18")}</td><td>{inp("nombre", "Fábrica EER")}</td><td>{inp("orden", "", { inputMode: "numeric" })}</td><td>{chk("activo")}</td><td>{botones("origenes")}</td></tr>}
+          {fila && !fila.original && <tr className="rc-fila-ed"><td>{inp("codigo", "AV74")}</td><td>{inp("nombre", "Arenosa")}</td><td>{inp("orden", "", { inputMode: "numeric" })}</td><td>{chk("activo")}</td><td>{botones("origenes")}</td></tr>}
           {origenes.map((o) => fila?.original === o.codigo
             ? <tr key={o.codigo} className="rc-fila-ed"><td>{inp("codigo")}</td><td>{inp("nombre")}</td><td>{inp("orden", "", { inputMode: "numeric" })}</td><td>{chk("activo")}</td><td>{botones("origenes")}</td></tr>
             : <tr key={o.codigo} className={o.activo ? "" : "off"}><td className="mono">{o.codigo}</td><td>{o.nombre}</td><td>{o.orden}</td><td>{o.activo ? "Activo" : "Inactivo"}</td>
@@ -119,34 +119,22 @@ export function Maestro({ materiales, origenes, transportadoras, placas, tipos, 
         </tbody></table></div>
       </>)}
 
-      {pes === "transportadoras" && (<>
-        {puedeEditar && !fila && <div><button type="button" className="rc-btn" onClick={() => setFila({ datos: { nombre: "", activo: true } })}>+ Transportadora</button></div>}
-        <div className="rc-scroll"><table className="rc-t"><thead><tr><th>Nombre</th><th>Placas</th><th>Estado</th><th /></tr></thead><tbody>
-          {fila && !fila.original && <tr className="rc-fila-ed"><td>{inp("nombre", "Gavilanes")}</td><td /><td>{chk("activo")}</td><td>{botones("transportadoras")}</td></tr>}
-          {transportadoras.map((t) => fila?.original === t.nombre
-            ? <tr key={t.nombre} className="rc-fila-ed"><td>{inp("nombre")}</td><td /><td>{chk("activo")}</td><td>{botones("transportadoras")}</td></tr>
-            : <tr key={t.nombre} className={t.activo ? "" : "off"}><td>{t.nombre}</td><td>{placas.filter((p) => p.transportadora === t.nombre).length}</td><td>{t.activo ? "Activa" : "Inactiva"}</td>
-                <td>{acciones("transportadoras", { ...t }, t.nombre, t.nombre)}</td></tr>)}
-        </tbody></table></div>
-      </>)}
 
       {pes === "placas" && (<>
-        {puedeEditar && !fila && <div><button type="button" className="rc-btn" onClick={() => setFila({ datos: { placa: "", transportadora: "", tipo_vh: tipos[0]?.clave ?? "sider", activo: true } })}>+ Placa</button></div>}
-        <p className="rc-vacio" style={{ textAlign: "left" }}>Las placas también se aprenden solas: cuando la torre carga una placa nueva, queda aquí con su transportadora.</p>
-        <div className="rc-scroll"><table className="rc-t"><thead><tr><th>Placa</th><th>Transportadora</th><th>Vehículo</th><th>Estado</th><th /></tr></thead><tbody>
+        {puedeEditar && !fila && <div><button type="button" className="rc-btn" onClick={() => setFila({ datos: { placa: "", tipo_vh: tipos[0]?.clave ?? "sider", activo: true } })}>+ Placa</button></div>}
+        <p className="rc-vacio" style={{ textAlign: "left" }}>Las placas se aprenden solas: cuando la torre carga una placa nueva, queda aquí con su tipo de vehículo.</p>
+        <div className="rc-scroll"><table className="rc-t"><thead><tr><th>Placa</th><th>Vehículo</th><th>Estado</th><th /></tr></thead><tbody>
           {fila && !fila.original && (
-            <tr className="rc-fila-ed"><td>{inp("placa", "XKE636", { autoCapitalize: "characters" })}</td>
-              <td><select value={String(fila.datos.transportadora ?? "")} onChange={(e) => setFila((f) => f && ({ ...f, datos: { ...f.datos, transportadora: e.target.value } }))}><option value="">—</option>{transportadoras.map((t) => <option key={t.nombre} value={t.nombre}>{t.nombre}</option>)}</select></td>
+            <tr className="rc-fila-ed"><td>{inp("placa", "ABC123", { autoCapitalize: "characters", maxLength: 6 })}</td>
               <td><select value={String(fila.datos.tipo_vh ?? "")} onChange={(e) => setFila((f) => f && ({ ...f, datos: { ...f.datos, tipo_vh: e.target.value } }))}>{tipos.map((t) => <option key={t.clave} value={t.clave}>{t.nombre}</option>)}</select></td>
               <td>{chk("activo")}</td><td>{botones("placas")}</td></tr>)}
           {placas.map((p) => fila?.original === p.placa
             ? <tr key={p.placa} className="rc-fila-ed"><td>{inp("placa")}</td>
-                <td><select value={String(fila.datos.transportadora ?? "")} onChange={(e) => setFila((f) => f && ({ ...f, datos: { ...f.datos, transportadora: e.target.value } }))}><option value="">—</option>{transportadoras.map((t) => <option key={t.nombre} value={t.nombre}>{t.nombre}</option>)}</select></td>
-                <td><select value={String(fila.datos.tipo_vh ?? "")} onChange={(e) => setFila((f) => f && ({ ...f, datos: { ...f.datos, tipo_vh: e.target.value } }))}>{tipos.map((t) => <option key={t.clave} value={t.clave}>{t.nombre}</option>)}</select></td>
+                  <td><select value={String(fila.datos.tipo_vh ?? "")} onChange={(e) => setFila((f) => f && ({ ...f, datos: { ...f.datos, tipo_vh: e.target.value } }))}>{tipos.map((t) => <option key={t.clave} value={t.clave}>{t.nombre}</option>)}</select></td>
                 <td>{chk("activo")}</td><td>{botones("placas")}</td></tr>
-            : <tr key={p.placa} className={p.activo ? "" : "off"}><td className="mono"><b>{verPlaca(p.placa)}</b></td><td>{p.transportadora ?? "—"}</td>
+            : <tr key={p.placa} className={p.activo ? "" : "off"}><td className="mono"><b>{verPlaca(p.placa)}</b></td>
                 <td>{tipos.find((t) => t.clave === p.tipo_vh)?.nombre ?? "—"}</td><td>{p.activo ? "Activa" : "Inactiva"}</td>
-                <td>{acciones("placas", { ...p }, p.placa, verPlaca(p.placa))}</td></tr>)}
+                <td>{acciones("placas", { placa: p.placa, tipo_vh: p.tipo_vh, activo: p.activo }, p.placa, verPlaca(p.placa))}</td></tr>)}
         </tbody></table></div>
       </>)}
 

@@ -7,7 +7,7 @@ import { Maestro } from "./Maestro";
 
 export const dynamic = "force-dynamic";
 
-/** RECIBO · MAESTRO — el área de trabajo (código ↔ boom), los CD de origen, transportadoras, placas y tipos de vehículo. */
+/** RECIBO · MAESTRO — el área de trabajo (código ↔ boom), los centros de distribución, transportadoras, placas y tipos de vehículo. */
 export default async function MaestroReciboPage() {
   const [m, permisos] = await Promise.all([maestroRecibo(), misPermisos()]);
   if (m.error) return <Falta falta={m.falta} error={m.error} />;

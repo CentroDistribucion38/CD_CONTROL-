@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { misPermisos } from "@/lib/permisos";
 import { usuarioActual } from "@/lib/sesion";
-import { deLlave, limpiarPlaca, type Familia } from "@/modulos/recibo/comun";
+import { PLACA_OK, deLlave, limpiarPlaca, type Familia } from "@/modulos/recibo/comun";
 
 const SQL = "Falta correr supabase/modulos/recibo.sql en Supabase.";
 const msj = (m: string) => (/does not exist|schema cache|Could not find/i.test(m) ? SQL
@@ -29,7 +29,7 @@ export async function guardarLlegada(f: FormLlegada) {
   if (!permisos.puedeEditar("/recibo/llegadas")) return { error: "No tienes permiso para cargar camiones (Torre de control en editar)." };
   const placa = limpiarPlaca(f.placa);
   const documento = (f.documento ?? "").replace(/\s/g, "");
-  if (placa.length < 5) return { error: "Escribe la placa (por ejemplo XKE636)." };
+  if (!PLACA_OK.test(placa)) return { error: "La placa son 3 letras y 3 números (por ejemplo XKE636)." };
   if (!f.origen) return { error: "Escoge el CD de origen." };
   if (!/^\d{6,12}$/.test(documento)) return { error: "El documento son solo números (de 6 a 12)." };
   const transportadora = (f.transportadora ?? "").trim() || null;
@@ -38,9 +38,8 @@ export async function guardarLlegada(f: FormLlegada) {
   const { data: tipo } = await supabase.from("recibo_tipos_vh").select("clave, columnas").eq("clave", f.tipo_vh || "sider").maybeSingle();
   if (!tipo) return { error: "Escoge el tipo de vehículo." };
 
-  /* La transportadora nueva se aprende; la placa recuerda su transportadora y su tipo para la próxima vez. */
-  if (transportadora) await supabase.from("recibo_transportadoras").upsert({ nombre: transportadora }, { onConflict: "nombre", ignoreDuplicates: true });
-  await supabase.from("recibo_placas").upsert({ placa, transportadora, tipo_vh: tipo.clave }, { onConflict: "placa" });
+  /* La placa recuerda su tipo de vehículo para la próxima vez (la transportadora ya no se pide). */
+  await supabase.from("recibo_placas").upsert({ placa, tipo_vh: tipo.clave }, { onConflict: "placa" });
 
   const fila = { placa, origen: f.origen, documento, transportadora, tipo_vh: tipo.clave, verificador: f.verificador || null, destino: f.destino || null };
   if (f.id) {
@@ -160,6 +159,10 @@ export async function cerrarRecibo(viajeId: string, observacion: string) {
   if ("error" in p) return { error: p.error };
   const { count } = await p.supabase.from("recibo_estibas").select("id", { count: "exact", head: true }).eq("viaje_id", viajeId);
   if (!count) return { error: "No hay ninguna estiba verificada." };
+  /* EL SOPORTE FOTOGRÁFICO ES OBLIGATORIO: sin al menos una foto del vehículo no se cierra. */
+  const fotos = await p.supabase.from("recibo_fotos").select("id", { count: "exact", head: true }).eq("viaje_id", viajeId);
+  if (fotos.error && /does not exist|schema cache/i.test(fotos.error.message)) return { error: "Falta correr en Supabase el SQL de fotos de Recibo (2026-12-recibo-fotos.sql)." };
+  if (!fotos.count) return { error: "Falta el soporte: toma al menos una foto del vehículo antes de cerrar." };
   const { error } = await p.supabase.from("recibo_viajes").update({
     estado: "cerrado", cerrado_en: new Date().toISOString(), observacion: (observacion ?? "").trim() || null,
   }).eq("id", viajeId);
@@ -221,7 +224,10 @@ export async function guardarFila(lista: Lista, fila: Record<string, string | nu
   const k = LLAVE[lista];
   const limpia: Record<string, string | number | boolean | null> = {};
   for (const [c, v] of Object.entries(fila)) limpia[c] = typeof v === "string" ? v.trim() : v;
-  if (lista === "placas") limpia.placa = limpiarPlaca(String(limpia.placa ?? ""));
+  if (lista === "placas") {
+    limpia.placa = limpiarPlaca(String(limpia.placa ?? ""));
+    if (!PLACA_OK.test(String(limpia.placa))) return { error: "La placa son 3 letras y 3 números (por ejemplo XKE636)." };
+  }
   if (lista === "tipos") {
     limpia.clave = String(limpia.clave ?? "").toLowerCase().replace(/[^a-z0-9-]/g, "");
     const c = Number(limpia.columnas);
@@ -244,5 +250,32 @@ export async function borrarFila(lista: Lista, valor: string) {
   const { error } = await supabase.from(TABLA[lista]).delete().eq(LLAVE[lista], valor);
   if (error) return { error: /foreign key|violates/i.test(error.message) ? "Está en uso: desactívalo en vez de borrarlo." : msj(error.message) };
   refrescar();
+  return { ok: true };
+}
+
+/** Registra una foto ya subida al bucket «recibo» (la sube el celular, sellada con placa y hora). */
+export async function registrarFoto(viajeId: string, ruta: string, etiqueta: string, bytes: number, tomada: string) {
+  const permisos = await misPermisos();
+  if (!permisos.puedeEditar("/recibo")) return { error: "No tienes permiso para verificar (Recibo › Verificar en editar)." };
+  if (!ruta.startsWith(`${viajeId}/`)) return { error: "Ruta de foto inválida." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("recibo_fotos").insert({ viaje_id: viajeId, ruta, etiqueta: etiqueta || "Vehículo", bytes, tomada_en: tomada || null });
+  if (error) { await supabase.storage.from("recibo").remove([ruta]); return { error: /recibo_fotos/.test(error.message) ? "Falta correr en Supabase el SQL de fotos de Recibo (2026-12-recibo-fotos.sql)." : msj(error.message) } }
+  refrescar(viajeId);
+  return { ok: true };
+}
+
+export async function borrarFoto(id: string) {
+  const permisos = await misPermisos();
+  if (!permisos.puedeEditar("/recibo") && !permisos.puedeEditar("/recibo/llegadas")) return { error: "No tienes permiso para borrar fotos." };
+  const supabase = await createClient();
+  const { data: f } = await supabase.from("recibo_fotos").select("ruta, viaje_id").eq("id", id).maybeSingle();
+  if (!f) return { ok: true };
+  const { data: v } = await supabase.from("recibo_viajes").select("estado").eq("id", f.viaje_id).maybeSingle();
+  if (v?.estado === "cerrado" && !permisos.puedeEditar("/recibo/llegadas")) return { error: "El recibo está cerrado: pídele a la torre que lo vuelva a abrir." };
+  await supabase.storage.from("recibo").remove([f.ruta as string]);
+  const { error } = await supabase.from("recibo_fotos").delete().eq("id", id);
+  if (error) return { error: msj(error.message) };
+  refrescar(f.viaje_id as string);
   return { ok: true };
 }

@@ -1,7 +1,7 @@
 import "./orden.css";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { maestroRecibo, viajeConEstibas } from "@/modulos/recibo/datos";
+import { fotosRecibo, maestroRecibo, viajeConEstibas } from "@/modulos/recibo/datos";
 import { Orden } from "./Orden";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export default async function ImprimirPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const [d, m] = await Promise.all([viajeConEstibas(id), maestroRecibo()]);
+  const [d, m, f] = await Promise.all([viajeConEstibas(id), maestroRecibo(), fotosRecibo(id)]);
   if (!d.viaje) notFound();
   const supabase = await createClient();
   const ids = [d.viaje.verificado_por, d.viaje.verificador].filter(Boolean) as string[];
@@ -19,6 +19,6 @@ export default async function ImprimirPage({ params }: { params: Promise<{ id: s
   const cd = (c: string | null) => { const o = m.origenes.find((x) => x.codigo === c); return o ? `${o.codigo} · ${o.nombre}` : c ?? "" };
   return (
     <Orden viaje={d.viaje} estibas={d.estibas} materiales={m.materiales} origen={cd(d.viaje.origen)} destino={cd(d.viaje.destino)}
-      verificador={nombre(d.viaje.verificado_por) ?? nombre(d.viaje.verificador) ?? ""} />
+      verificador={nombre(d.viaje.verificado_por) ?? nombre(d.viaje.verificador) ?? ""} fotos={f.fotos} />
   );
 }

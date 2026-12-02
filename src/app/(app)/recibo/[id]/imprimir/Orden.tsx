@@ -9,7 +9,7 @@
  * Carta, sin márgenes del navegador; se imprime o se guarda como PDF desde el botón.
  */
 import { useMemo } from "react";
-import { llave, nf, novedadDe, numero, type Estiba, type Lado, type Material, type Nivel, type Viaje } from "@/modulos/recibo/comun";
+import { llave, nf, novedadDe, numero, type Estiba, type FotoRecibo, type Lado, type Material, type Nivel, type Viaje } from "@/modulos/recibo/comun";
 
 type Suma = { cajas: number; estibas: number; rotura: number; falta: number; revision: number; sucio: number; vence: string | null };
 const vacio = (): Suma => ({ cajas: 0, estibas: 0, rotura: 0, falta: 0, revision: 0, sucio: 0, vence: null });
@@ -17,8 +17,8 @@ const n0 = (v: number) => (v ? nf.format(v) : "");
 const fecha = (iso: string) => new Intl.DateTimeFormat("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(iso));
 const dma = (d: string | null) => (d ? d.split("-").reverse() : ["", "", ""]);
 
-export function Orden({ viaje, estibas, materiales, origen, destino, verificador }: {
-  viaje: Viaje; estibas: Estiba[]; materiales: Material[]; origen: string; destino: string; verificador: string;
+export function Orden({ viaje, estibas, materiales, origen, destino, verificador, fotos }: {
+  viaje: Viaje; estibas: Estiba[]; materiales: Material[]; origen: string; destino: string; verificador: string; fotos: FotoRecibo[];
 }) {
   /* Lo recibido sumado por material (y aparte lo que llegó como canasta con envase: el boom). */
   const suma = useMemo(() => {
@@ -110,7 +110,7 @@ export function Orden({ viaje, estibas, materiales, origen, destino, verificador
       <section className="or-hoja">
         <Cabeza />
         <div className="or-datos">
-          {[["CD ORIGEN", origen], ["FECHA", fecha(viaje.cerrado_en ?? viaje.llego_en)], ["PLACA", viaje.placa], ["No. DOCUMENTO", viaje.documento], ["TRANSPORTADORA", viaje.transportadora ?? ""], ["CD DESTINO", destino]].map(([t, v]) => (
+          {[["CD ORIGEN", origen], ["FECHA", fecha(viaje.cerrado_en ?? viaje.llego_en)], ["PLACA", viaje.placa], ["No. DOCUMENTO", viaje.documento], ["CD DESTINO", destino]].map(([t, v]) => (
             <div key={t}><b>{t}</b><span>{v}</span></div>
           ))}
         </div>
@@ -147,6 +147,19 @@ export function Orden({ viaje, estibas, materiales, origen, destino, verificador
           </tbody>
         </table>
       </section>
+
+      {/* EL SOPORTE FOTOGRÁFICO: seis fotos por hoja, cada una con lo que muestra. */}
+      {Array.from({ length: Math.ceil(fotos.length / 6) }, (_, h) => (
+        <section key={"f" + h} className="or-hoja">
+          <Cabeza />
+          <div className="or-fotos-t">SOPORTE FOTOGRÁFICO · {viaje.placa} · {viaje.documento}{fotos.length > 6 ? ` · ${h + 1}/${Math.ceil(fotos.length / 6)}` : ""}</div>
+          <div className="or-fotos">
+            {fotos.slice(h * 6, h * 6 + 6).map((f) => (
+              <figure key={f.id}>{f.url && <img src={f.url} alt={f.etiqueta} />}<figcaption>{f.etiqueta}</figcaption></figure>
+            ))}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }

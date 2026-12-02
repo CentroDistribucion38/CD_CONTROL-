@@ -15,7 +15,7 @@ function Tarjeta({ v, yo }: { v: Viaje; yo: string | null }) {
       <span className={"rc-e " + (v.estado === "cerrado" && v.novedades ? "mal" : v.estado)}>
         {v.estado === "verificando" ? `Verificando ${v.estibas}/${total}` : v.estado === "cerrado" && v.novedades ? `Con novedad · ${v.novedades}` : ESTADOS[v.estado]}
       </span>
-      <span className="d">{v.origen} · {v.transportadora || "sin transportadora"} · doc. <span className="mono">{v.documento}</span> · llegó {hora(v.llego_en)}
+      <span className="d">{v.origen}{v.destino ? ` → ${v.destino}` : ""} · doc. <span className="mono">{v.documento}</span> · llegó {hora(v.llego_en)}
         {mio ? " · asignado a ti" : v.verificador_nombre ? ` · ${v.verificador_nombre}` : ""}</span>
       {v.estado === "verificando" && <span className="bar"><i style={{ width: `${pct}%` }} /></span>}
     </Link>

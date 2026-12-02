@@ -3,7 +3,7 @@
  * Si las tablas no existen todavía (falta correr supabase/modulos/recibo.sql), se dice en vez de romper.
  */
 import { createClient } from "@/lib/supabase/server";
-import type { Estiba, Material, Origen, Placa, TipoVh, Transportadora, Viaje } from "./comun";
+import type { Estiba, FotoRecibo, Material, Origen, Placa, TipoVh, Transportadora, Viaje } from "./comun";
 import { novedadDe } from "./comun";
 
 export * from "./comun";
@@ -95,4 +95,16 @@ export async function verificadores() {
   const supabase = await createClient();
   const { data } = await supabase.from("perfiles").select("id, nombre").eq("activo", true).order("nombre").limit(1000);
   return (data ?? []).filter((p) => (p.nombre as string)?.trim()).map((p) => ({ id: p.id as string, nombre: p.nombre as string }));
+}
+
+/** Las fotos del soporte de un camión, con enlaces firmados. Si falta el SQL de fotos, lista vacía (no rompe). */
+export async function fotosRecibo(viajeId: string): Promise<{ fotos: FotoRecibo[]; falta: boolean }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("recibo_fotos").select("id, ruta, etiqueta, tomada_en").eq("viaje_id", viajeId).order("creado_en");
+  if (error) return { fotos: [], falta: falta(error.message) };
+  const lista = data ?? [];
+  if (!lista.length) return { fotos: [], falta: false };
+  const { data: firmadas } = await supabase.storage.from("recibo").createSignedUrls(lista.map((f) => f.ruta as string), 3600);
+  const url = new Map((firmadas ?? []).map((x) => [x.path, x.signedUrl]));
+  return { fotos: lista.map((f) => ({ ...(f as Omit<FotoRecibo, "url">), url: url.get(f.ruta as string) ?? null })), falta: false };
 }

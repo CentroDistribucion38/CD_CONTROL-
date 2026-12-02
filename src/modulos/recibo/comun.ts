@@ -48,6 +48,11 @@ export type Estiba = {
   vence: string | null; fuera_maestro: boolean;
 };
 
+/** Una foto del soporte del vehículo, con su enlace firmado (dura una hora). */
+export type FotoRecibo = { id: string; ruta: string; etiqueta: string; tomada_en: string | null; url: string | null };
+/** Qué se le toma al vehículo: con eso la foto dice sola qué muestra. */
+export const ETIQUETAS_FOTO = ["Placa", "Vehículo", "Carga", "Novedad", "Documento"] as const;
+
 export const ESTADOS: Record<EstadoViaje, string> = {
   por_verificar: "Por verificar", verificando: "Verificando", cerrado: "Verificado", anulado: "Anulado",
 };
@@ -73,6 +78,18 @@ export const plano = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").t
 
 /** La placa como se guarda: mayúsculas y sin espacios ni guiones («xke-636» → «XKE636»). */
 export const limpiarPlaca = (t: string) => t.toUpperCase().replace(/[^A-Z0-9]/g, "");
+/** Una placa de vehículo de carga: tres letras y tres números, siempre (XKE636). */
+export const PLACA_OK = /^[A-Z]{3}\d{3}$/;
+/** Mientras se escribe: las tres primeras solo letras, las tres últimas solo números, máximo 6. */
+export function teclearPlaca(t: string) {
+  const s = t.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  let out = "";
+  for (const ch of s) {
+    if (out.length < 3 ? /[A-Z]/.test(ch) : /\d/.test(ch)) out += ch;
+    if (out.length === 6) break;
+  }
+  return out;
+}
 /** La placa como se lee: «XKE 636». */
 export const verPlaca = (p: string) => (/^[A-Z]{3}\d{3}$/.test(p) ? `${p.slice(0, 3)} ${p.slice(3)}` : p);
 

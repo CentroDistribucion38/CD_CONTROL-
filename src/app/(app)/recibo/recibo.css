@@ -170,3 +170,29 @@
 .rc .rc-fila-ed td { background: #fffaeb }
 .rc .rc-fila-ed input, .rc .rc-fila-ed select { min-height: 38px; font-size: 13.5px; padding: 0 8px }
 .rc .rc-lnk { border: 0; background: none; padding: 0; color: var(--fe-gris); text-decoration: underline; font: 600 12px var(--fe-texto) }
+
+/* ============ SOPORTE FOTOGRÁFICO ============ */
+.rc .rc-fotos { background: #fff; border: 1px solid var(--rc-borde); padding: 10px; display: flex; flex-direction: column; gap: 10px }
+.rc .rc-fotos h3 { margin: 0; display: flex; justify-content: space-between; align-items: baseline; font: 800 12px var(--fe-titulo); letter-spacing: .08em; text-transform: uppercase; color: var(--fe-gris) }
+.rc .rc-fotos h3 small { font: 600 11.5px var(--fe-texto); letter-spacing: 0; text-transform: none }
+.rc .rc-fotos-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px }
+.rc .rc-fotos-g figure { margin: 0; border: 1px solid var(--rc-borde); display: flex; flex-direction: column }
+.rc .rc-fotos-g .ver { border: 0; padding: 0; background: #f2f2f0; aspect-ratio: 4 / 3; display: block }
+.rc .rc-fotos-g img { width: 100%; height: 100%; object-fit: cover; display: block }
+.rc .rc-fotos-g figcaption { display: flex; justify-content: space-between; align-items: center; min-height: 30px; padding: 0 0 0 8px; font: 700 11.5px var(--fe-texto) }
+.rc .rc-fotos-g figcaption button { width: 34px; height: 30px; border: 0; background: none; font: 900 18px var(--fe-titulo); color: var(--rc-mal) }
+.rc .rc-etq { display: flex; gap: 6px; flex-wrap: wrap }
+.rc .rc-etq button { min-height: 38px; padding: 0 12px; border: 1px solid var(--rc-borde); background: #fff; font: 700 13px var(--fe-texto) }
+.rc .rc-etq button[aria-pressed="true"] { background: #fff4c7; border-color: var(--rc-marca) }
+.rc .rc-foto-bt { width: 100% }
+.rc-visor { align-items: center; padding: 12px; cursor: zoom-out }
+.rc-visor img { max-width: 100%; max-height: 92dvh; object-fit: contain; background: #fff }
+
+/* Buscador de centro de distribución (origen / destino) */
+.rc .rc-busca-cd { position: relative }
+.rc .rc-cd-lista { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 2px); max-height: 300px; overflow-y: auto; margin: 0; padding: 0; list-style: none; background: #fff; border: 1px solid var(--rc-borde); box-shadow: 0 8px 24px rgba(0, 0, 0, .12); min-width: 240px }
+.rc .rc-cd-lista li + li { border-top: 1px solid #eef1f5 }
+.rc .rc-cd-lista button { width: 100%; display: grid; grid-template-columns: 52px 1fr; gap: 8px; align-items: center; min-height: 40px; padding: 0 10px; border: 0; background: #fff; text-align: left; font: 600 13.5px var(--fe-texto) }
+.rc .rc-cd-lista button b { font-family: var(--fe-mono, monospace) }
+.rc .rc-cd-lista button.on, .rc .rc-cd-lista button:hover { background: #fff6d6 }
+.rc .rc-cd-lista .nada { padding: 12px; font-size: 13px; color: var(--fe-gris) }

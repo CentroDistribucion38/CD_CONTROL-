@@ -11,16 +11,18 @@
  * El material SE ESCOGE, no se inventa: lo que no está en el área de trabajo se dice en rojo y solo entra si el
  * verificador lo confirma («usarlo igual»), marcado como fuera del maestro.
  */
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAvisos } from "@/components/Aviso";
 import { useConfirmar } from "@/components/Confirmar";
+import { createClient } from "@/lib/supabase/client";
+import { sellar } from "@/lib/evidencia";
 import {
-  FAMILIAS, LLEVA_VENCE, llave, nf, novedadDe, numero, plano, verPlaca,
-  type Estiba, type Lado, type Material, type Nivel, type Viaje,
+  ETIQUETAS_FOTO, FAMILIAS, LLEVA_VENCE, llave, nf, novedadDe, numero, plano, verPlaca,
+  type Estiba, type FotoRecibo, type Lado, type Material, type Nivel, type Viaje,
 } from "@/modulos/recibo/comun";
-import { borrarEstibas, cambiarColumnas, cerrarRecibo, guardarEstibas, type FormEstiba } from "../actions";
+import { borrarEstibas, borrarFoto, cambiarColumnas, cerrarRecibo, guardarEstibas, registrarFoto, type FormEstiba } from "../actions";
 
 type Escogido = { codigo: string; boom: boolean; descripcion: string; familia: FormEstiba["familia"]; fuera: boolean };
 type Novs = { rotura: number; falta: number; revision: number; sucio: number };
@@ -29,8 +31,9 @@ const NOVS: { k: keyof Novs; t: string }[] = [
 ];
 const famNombre = (f: string | null | undefined) => FAMILIAS.find((x) => x.k === f)?.nombre ?? "";
 
-export function Camion({ viaje, estibasIniciales, materiales, origenNombre, tipoNombre, puedeEditar }: {
+export function Camion({ viaje, estibasIniciales, materiales, origenNombre, tipoNombre, puedeEditar, fotos, faltaFotos }: {
   viaje: Viaje; estibasIniciales: Estiba[]; materiales: Material[]; origenNombre: string; tipoNombre: string; puedeEditar: boolean;
+  fotos: FotoRecibo[]; faltaFotos: boolean;
 }) {
   const router = useRouter();
   const [avisar, avisos] = useAvisos();
@@ -46,6 +49,42 @@ export function Camion({ viaje, estibasIniciales, materiales, origenNombre, tipo
   const [cierre, setCierre] = useState(false);
   const [anterior, setAnterior] = useState<(Escogido & { cajas: number }) | null>(null);
   const abierto = viaje.estado === "por_verificar" || viaje.estado === "verificando";
+
+  /* SOPORTE FOTOGRÁFICO DEL VEHÍCULO: la foto se sella en el celular (placa, qué muestra, hora) y se sube de una. */
+  const camara = useRef<HTMLInputElement>(null);
+  const [etiqueta, setEtiqueta] = useState<string>(() => (fotos.some((f) => f.etiqueta === "Placa") ? "Vehículo" : "Placa"));
+  const [subiendo, setSubiendo] = useState(0);
+  const [verFoto, setVerFoto] = useState<string | null>(null);
+  const tomarFotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const archivos = [...(e.target.files ?? [])]; e.target.value = "";
+    if (!archivos.length) return;
+    const sb = createClient();
+    for (const a of archivos) {
+      setSubiendo((n) => n + 1);
+      try {
+        const f = await sellar(a, { titulo: verPlaca(viaje.placa), ubi: null, direccion: "", etiqueta: etiqueta.toUpperCase() });
+        const ruta = `${viaje.id}/${crypto.randomUUID()}.jpg`;
+        const { error } = await sb.storage.from("recibo").upload(ruta, f.blob, { contentType: "image/jpeg" });
+        URL.revokeObjectURL(f.url);
+        if (error) { avisar.mal(/bucket|not found/i.test(error.message) ? "Falta correr en Supabase el SQL de fotos de Recibo." : `No subió la foto: ${error.message}`); continue }
+        const r = await registrarFoto(viaje.id, ruta, etiqueta, f.blob.size, f.tomada);
+        if (r.error) { avisar.mal(r.error); continue }
+        avisar.bien(`Foto de ${etiqueta.toLowerCase()} guardada.`);
+        if (etiqueta === "Placa") setEtiqueta("Vehículo");
+      } catch (err) {
+        avisar.mal(err instanceof Error ? err.message : "No se pudo procesar esa foto.");
+      } finally { setSubiendo((n) => n - 1) }
+    }
+    router.refresh();
+  };
+  const quitarFoto = async (f: FotoRecibo) => {
+    if (!(await pedir({ titulo: "¿Borrar esta foto?", dice: `Foto de ${f.etiqueta.toLowerCase()} del soporte.`, confirmar: "Borrar", peligro: true }))) return;
+    start(async () => {
+      const r = await borrarFoto(f.id);
+      if (r.error) { avisar.mal(r.error); return }
+      avisar.bien("Foto borrada."); router.refresh();
+    });
+  };
   const edita = puedeEditar && abierto;
 
   /* Todos los lugares en el orden del papel (1 … 4N): para «sigue la próxima». */
@@ -160,7 +199,7 @@ export function Camion({ viaje, estibasIniciales, materiales, origenNombre, tipo
       <div className="rc-viaje">
         <div><b>Origen</b><span>{origenNombre}</span></div>
         <div><b>Documento</b><span className="mono">{viaje.documento}</span></div>
-        <div><b>Transportadora</b><span>{viaje.transportadora || "—"}</span></div>
+        <div><b>Vehículo</b><span>{tipoNombre}</span></div>
         <div><b>Estibas</b><span>{hechas} / {total}</span></div>
       </div>
 
@@ -181,6 +220,37 @@ export function Camion({ viaje, estibasIniciales, materiales, origenNombre, tipo
         {edita && <span><i style={{ background: "var(--c-oro, #F5B800)" }} />Marcadas</span>}
       </div>
 
+      <section className="rc-fotos" aria-label="Soporte fotográfico del vehículo">
+        <h3>Soporte fotográfico <small>{fotos.length ? `${fotos.length} foto${fotos.length === 1 ? "" : "s"}` : abierto ? "obligatorio para cerrar" : "sin fotos"}</small></h3>
+        {faltaFotos && <p className="rc-vacio">Falta correr en Supabase el SQL de fotos de Recibo para poder tomarlas.</p>}
+        {fotos.length > 0 && (
+          <div className="rc-fotos-g">
+            {fotos.map((f) => (
+              <figure key={f.id}>
+                <button type="button" className="ver" onClick={() => setVerFoto(f.url)} aria-label={`Ver foto de ${f.etiqueta}`}>
+                  {f.url ? <img src={f.url} alt={`Foto de ${f.etiqueta}`} loading="lazy" /> : <span>sin enlace</span>}
+                </button>
+                <figcaption>{f.etiqueta}{edita && <button type="button" onClick={() => quitarFoto(f)} aria-label="Borrar foto">×</button>}</figcaption>
+              </figure>
+            ))}
+          </div>
+        )}
+        {edita && !faltaFotos && (<>
+          <div className="rc-etq" role="group" aria-label="Qué muestra la foto">
+            {ETIQUETAS_FOTO.map((t) => <button key={t} type="button" aria-pressed={etiqueta === t} onClick={() => setEtiqueta(t)}>{t}</button>)}
+          </div>
+          <button type="button" className="rc-btn rc-foto-bt" disabled={subiendo > 0} onClick={() => camara.current?.click()}>
+            {subiendo ? `Subiendo ${subiendo}…` : `Tomar foto · ${etiqueta.toLowerCase()}`}
+          </button>
+          <input ref={camara} type="file" accept="image/*" capture="environment" multiple hidden onChange={tomarFotos} />
+        </>)}
+      </section>
+      {verFoto && (
+        <div className="rc-velo rc-visor" role="dialog" aria-modal="true" aria-label="Foto" onClick={() => setVerFoto(null)}>
+          <img src={verFoto} alt="Foto del soporte" />
+        </div>
+      )}
+
       {edita && (
         <div className="rc-largo">
           <span>Estibas a lo largo: <b>{n}</b> · {total} en total</span>
@@ -199,7 +269,7 @@ export function Camion({ viaje, estibasIniciales, materiales, origenNombre, tipo
             <button type="button" className="rc-btn" onClick={() => setHoja([...marcadas].sort((a, b) => (numDe.get(a) ?? 0) - (numDe.get(b) ?? 0)))}>Llenar las {marcadas.size} →</button>
           </div>
         </>) : (<>
-          <div><span className="n">{hechas}/{total}</span><small>estibas{conNovedad ? ` · ${conNovedad} con novedad` : ""}</small></div>
+          <div><span className="n">{hechas}/{total}</span><small>estibas{conNovedad ? ` · ${conNovedad} con novedad` : ""} · {fotos.length} foto{fotos.length === 1 ? "" : "s"}</small></div>
           <div className="der">
             {edita ? <button type="button" className="rc-btn" disabled={!hechas} onClick={() => setCierre(true)}>Revisar y cerrar</button>
               : <>{hechas > 0 && <a href={`/recibo/${viaje.id}/imprimir`} className="rc-btn" target="_blank" rel="noopener">Imprimir</a>}<Link href="/recibo" className="rc-btn plano">Volver</Link></>}
@@ -216,7 +286,7 @@ export function Camion({ viaje, estibasIniciales, materiales, origenNombre, tipo
           }}
           cerrar={() => setHoja(null)} />
       )}
-      {cierre && <Cierre viaje={viaje} materiales={materiales} estibas={[...estibas.values()].filter((e) => numDe.has(llave(e.lado, e.nivel, e.columna)))} total={total} pend={pend}
+      {cierre && <Cierre viaje={viaje} materiales={materiales} nFotos={fotos.length} estibas={[...estibas.values()].filter((e) => numDe.has(llave(e.lado, e.nivel, e.columna)))} total={total} pend={pend}
         cerrar={() => setCierre(false)}
         confirmar={(obs) => start(async () => {
           const r = await cerrarRecibo(viaje.id, obs);
@@ -365,8 +435,8 @@ function Hoja({ lugares, numDe, estibas, materiales, recientes, anterior, edita,
 /* =====================================================================================================
    EL CIERRE: resumen por material y novedades, observación y cerrar
    ===================================================================================================== */
-function Cierre({ viaje, materiales, estibas, total, pend, cerrar, confirmar }: {
-  viaje: Viaje; materiales: Material[]; estibas: Estiba[]; total: number; pend: boolean; cerrar: () => void; confirmar: (obs: string) => void;
+function Cierre({ viaje, materiales, nFotos, estibas, total, pend, cerrar, confirmar }: {
+  viaje: Viaje; materiales: Material[]; nFotos: number; estibas: Estiba[]; total: number; pend: boolean; cerrar: () => void; confirmar: (obs: string) => void;
 }) {
   const [obs, setObs] = useState(viaje.observacion ?? "");
   const grupos = useMemo(() => {
@@ -398,11 +468,12 @@ function Cierre({ viaje, materiales, estibas, total, pend, cerrar, confirmar }: 
             );
           })}
         </div>
+        {nFotos === 0 && <p className="fuera"><b>Falta el soporte fotográfico.</b> Toma al menos una foto del vehículo (placa, carga) antes de cerrar.</p>}
         {faltan > 0 && <p className="fuera">Quedan <b>{faltan}</b> posiciones sin verificar. Si el camión no venía lleno, ciérralo igual.</p>}
         <label><span className="lbl">Observaciones</span><textarea value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Opcional" /></label>
         <div className="acc">
           <button type="button" className="rc-btn plano" onClick={cerrar}>Seguir verificando</button>
-          <button type="button" className="rc-btn" disabled={pend} onClick={() => confirmar(obs)}>{pend ? "Cerrando…" : "Cerrar recibo"}</button>
+          <button type="button" className="rc-btn" disabled={pend || nFotos === 0} title={nFotos === 0 ? "Falta el soporte fotográfico" : undefined} onClick={() => confirmar(obs)}>{pend ? "Cerrando…" : "Cerrar recibo"}</button>
         </div>
       </div>
     </div>

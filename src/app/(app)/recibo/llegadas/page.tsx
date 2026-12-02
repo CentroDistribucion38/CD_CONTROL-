@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 const DIAS = [1, 7, 30];
 
 /**
- * RECIBO · TORRE DE CONTROL — carga el camión que llega (placa, CD origen, documento, transportadora, tipo de
+ * RECIBO · TORRE DE CONTROL — carga el camión que llega (placa, CD origen y destino, documento, tipo de
  * vehículo y, si quiere, a quién le toca verificarlo). Al verificador le aparece de una en su lista.
  */
 export default async function LlegadasPage({ searchParams }: { searchParams: Promise<{ dias?: string }> }) {
@@ -27,7 +27,7 @@ export default async function LlegadasPage({ searchParams }: { searchParams: Pro
           <p className="sub">Carga el camión al llegar. El verificador solo escoge la placa en su celular y llena el camión.</p>
         </div>
       </section>
-      <Llegadas viajes={d.viajes} dias={dias} origenes={m.origenes} transportadoras={m.transportadoras} tipos={m.tipos}
+      <Llegadas viajes={d.viajes} dias={dias} origenes={m.origenes} tipos={m.tipos}
         placas={m.placas} gente={gente} puedeEditar={permisos.puedeEditar("/recibo/llegadas")} />
     </div>
   );
