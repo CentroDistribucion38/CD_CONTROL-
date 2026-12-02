@@ -7,6 +7,7 @@ import { useConfirmar } from "@/components/Confirmar";
 import { useAvisos } from "@/components/Aviso";
 import { Agregar } from "./Agregar";
 import { Selector } from "@/components/Selector";
+import { leerCantidad } from "@/modulos/transitos/numero";
 
 /**
  * INVENTARIO · TRÁNSITOS · DATOS — LAS TRES TRANSACCIONES COMO HOJAS DE EXCEL.
@@ -88,11 +89,9 @@ function leer(entrada: string, col: ColD): { ok: true; v: string | null } | { ok
   const s = entrada.trim();
   if (!s) return col.nn ? (col.tipo === "num" ? { ok: true, v: "0" } : { ok: false, msg: `${col.t} no puede quedar vacío` }) : { ok: true, v: null };
   if (col.tipo === "num") {
-    /* 1.234,5 (como en Colombia) o 1234.5: si trae coma, la coma es el decimal. */
-    const limpio = s.replace(/\s/g, "");
-    const miles = /^-?\d{1,3}(\.\d{3})+$/.test(limpio);   // «1.234» es mil doscientos treinta y cuatro, no 1,234
-    const n = Number(limpio.includes(",") || miles ? limpio.replace(/\./g, "").replace(",", ".") : limpio);
-    return Number.isFinite(n) ? { ok: true, v: String(n) } : { ok: false, msg: `«${s}» no es un número` };
+    /* Como venga: 3,520,000 copiado de SAP, 73.872 o 1.234,5 de Excel, 1,5 a mano (ver leerCantidad). */
+    const n = leerCantidad(s);
+    return n != null ? { ok: true, v: String(n) } : { ok: false, msg: `«${s}» no es un número` };
   }
   if (col.tipo === "fecha") {
     let m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/.exec(s);
@@ -126,8 +125,7 @@ function pasaFiltro(v: unknown, filtro: string, col: ColD): boolean {
     const m = /^(<=|>=|<>|!=|=|<|>)?\s*(-?[\d.,]+)$/.exec(f);
     if (m) {
       if (vacio) return false;
-      const t = m[2].includes(",") ? m[2].replace(/\./g, "").replace(",", ".") : m[2];
-      const x = Number(v), y = Number(t);
+      const x = Number(v), y = leerCantidad(m[2]) ?? NaN;
       switch (m[1] ?? "=") {
         case "<": return x < y; case ">": return x > y; case "<=": return x <= y; case ">=": return x >= y;
         case "<>": case "!=": return x !== y; default: return x === y;

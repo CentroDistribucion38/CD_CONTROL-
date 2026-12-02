@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { leerCantidad } from "@/modulos/transitos/numero";
 
 /**
  * AGREGAR FILAS A LA ZLTIC, PEGANDO DE EXCEL.
@@ -22,13 +23,8 @@ const VACIO: Renglon = { material: "", descripcion: "", cantidad: "", destino: "
 const nf = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 3 });
 const pelar = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z]/g, "");
 
-function leerNum(s: string): number | null {
-  const t = s.trim().replace(/\s/g, "");
-  if (!t) return null;
-  const miles = /^-?\d{1,3}(\.\d{3})+$/.test(t);
-  const n = Number(t.includes(",") || miles ? t.replace(/\./g, "").replace(",", ".") : t);
-  return Number.isFinite(n) ? n : null;
-}
+/** La cantidad como venga: 3,520,000 de SAP, 73.872 o 1.234,5 de Excel, 1,5 a mano. */
+const leerNum = (s: string): number | null => leerCantidad(s);
 /** ¿Qué campo es este título? */
 function campoDe(titulo: string): keyof Renglon | null {
   const t = pelar(titulo);
