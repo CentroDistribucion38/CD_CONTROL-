@@ -133,6 +133,16 @@ function Novedades({ tipos, causales, usados, puedeEditar }: { tipos: TipoNov[];
                     ))}
                   </div>
                 </div>
+                <div className="fila"><span>Sale en el correo</span>
+                  <div className="tr-seg">
+                    {([true, false] as const).map((v) => (
+                      <button key={String(v)} type="button" className={(t.en_correo !== false) === v ? "on" : ""} disabled={!puedeEditar || ocupado}
+                              onClick={() => (t.en_correo !== false) !== v && hacer(supabase.from("tr_tipos").update({ en_correo: v }).eq("id", t.id), v ? `${t.nombre} vuelve a salir en el correo` : `${t.nombre} ya no sale en el correo`)}>
+                        {v ? "Sí" : "No"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <div className="fila arriba"><span>Avisar a</span>
                   <div className="tr-correos">
                     {(t.correos ?? []).length === 0 && <em>Nadie</em>}
@@ -356,8 +366,8 @@ function Correo({ correo, puedeEditar }: { correo: CorreoTr; puedeEditar: boolea
   const router = useRouter();
   const [avisar, avisos] = useAvisos();
   const [c, setC] = useState<CorreoTr>(correo);
-  type Campo = "para" | "cc" | "correos_pt";
-  const [nuevo, setNuevo] = useState<Record<Campo, string>>({ para: "", cc: "", correos_pt: "" });
+  type Campo = "para" | "cc" | "correos_pt" | "para_zexi" | "cc_zexi";
+  const [nuevo, setNuevo] = useState<Record<Campo, string>>({ para: "", cc: "", correos_pt: "", para_zexi: "", cc_zexi: "" });
   const [ocupado, setOcupado] = useState(false);
   const cambio = JSON.stringify(c) !== JSON.stringify(correo);
   const valido = (t: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(t);
@@ -366,7 +376,7 @@ function Correo({ correo, puedeEditar }: { correo: CorreoTr; puedeEditar: boolea
     const malos = lista.filter((x) => !valido(x));
     if (malos.length) { avisar.mal(`No está bien escrito: ${malos.join(", ")}`); return }
     /* Para y CC no se repiten entre sí; «Avisar a» del producto en tránsito es otra lista (puede repetir a alguien del Para). */
-    const ya = new Set((campo === "correos_pt" ? c.correos_pt : [...c.para, ...c.cc]).map((x) => x.toLowerCase()));
+    const ya = new Set((campo === "correos_pt" ? c.correos_pt : campo === "para_zexi" || campo === "cc_zexi" ? [...c.para_zexi, ...c.cc_zexi] : [...c.para, ...c.cc]).map((x) => x.toLowerCase()));
     setC((x) => ({ ...x, [campo]: [...x[campo], ...lista.filter((m) => !ya.has(m.toLowerCase()))] }));
     setNuevo((x) => ({ ...x, [campo]: "" }));
   }
@@ -412,6 +422,16 @@ function Correo({ correo, puedeEditar }: { correo: CorreoTr; puedeEditar: boolea
           <input className="tr-campo" value={c.texto_pt} disabled={!puedeEditar} onChange={(e) => setC((x) => ({ ...x, texto_pt: e.target.value }))} /></label>
       </section>
       {lista("correos_pt", "Avisar a · producto en tránsito", "A quién se le asigna la tabla de producto en tránsito: salen con su @ antes del texto (como en cada novedad) y se suman al Para.")}
+      <h3 className="tr-correo-2">2.º correo · Relación de inventario ZLTIC contra AG40</h3>
+      <p className="tr-ayuda">El ícono del sobre con el 2 en el Resumen abre este correo con esta gente y deja copiada la relación del cruce ZEXI.</p>
+      <div className="tr-correo-dos">
+        {lista("para_zexi", "Para")}
+        {lista("cc_zexi", "CC")}
+      </div>
+      <section className="tr-caja tr-correo-caja">
+        <label className="tr-correo-campo"><span>Texto de la relación (se le agrega solo «, sin novedades» o «, con N novedades»)</span>
+          <input className="tr-campo" value={c.texto_zexi} disabled={!puedeEditar} onChange={(e) => setC((x) => ({ ...x, texto_zexi: e.target.value }))} /></label>
+      </section>
       {puedeEditar && cambio && (
         <div className="tr-guardar-barra">
           <span>Cambios sin guardar en el correo</span>

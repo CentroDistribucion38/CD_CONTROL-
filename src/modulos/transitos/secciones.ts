@@ -43,6 +43,7 @@ export type SeccionCorreo = { id: string; tipo: TipoNov; filas: Transito[] };
 export function seccionesCorreo(tipos: TipoNov[], causales: CausalNov[], filas: Transito[]): SeccionCorreo[] {
   const out: SeccionCorreo[] = [];
   for (const t of [...tipos].sort((a, b) => a.orden - b.orden)) {
+    if (t.en_correo === false) continue;                       // «Sale en el correo: No» (p. ej. San Andrés, Cerrado)
     const base: TipoNov = { ...t, correos: t.correos ?? [], detalle: t.detalle ?? "entrega" };
     const fs = filas.filter((f) => f.tipo_id === t.id);
     const propias = causales.filter((c) => c.tipo_id === t.id && (c.correos ?? []).length > 0).sort((a, b) => a.orden - b.orden);

@@ -508,3 +508,8 @@
 .tr-toolbox .tr-cc-ayuda b { color: var(--c-04203f) }
 .tr-toolbox .tr-cc-mal { margin: 0; font-size: 12.5px; font-weight: 700; color: #C8102E }
 .tr-toolbox textarea.tr-campo { height: auto; padding: 8px 10px; resize: vertical; font: 500 13px "IBM Plex Sans", system-ui, sans-serif }
+
+/* Resumen · el sobre del 2.º correo (relación ZLTIC contra ZEXI AG40): el mismo sobre con un 2 */
+.fe.tr .tr-ico.tr-ico-2 { position: relative }
+.fe.tr .tr-ico.tr-ico-2 b { position: absolute; right: 3px; bottom: 2px; min-width: 14px; height: 14px; padding: 0 2px; background: #111; color: #FFC300; font: 800 10px/14px "IBM Plex Sans", system-ui, sans-serif; text-align: center }
+.fe.tr h3.tr-correo-2 { margin: 26px 0 4px; font: 800 15px var(--fe-texto); color: var(--fe-tinta); padding-top: 18px; border-top: 2px solid var(--fe-linea) }

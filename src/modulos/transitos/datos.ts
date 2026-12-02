@@ -16,10 +16,13 @@ export type Transito = {
   tipo_id: string | null; tipo: string | null; causal_id: string | null; causal: string | null; observacion: string | null;
   actualizado_por_nombre: string | null; actualizado_en: string | null;
 };
-export type TipoNov = { id: string; nombre: string; orden: number; activo: boolean; correos?: string[]; detalle?: "entrega" | "item"; texto?: string };
+export type TipoNov = { id: string; nombre: string; orden: number; activo: boolean; correos?: string[]; detalle?: "entrega" | "item"; texto?: string;
+  /** false = esta novedad no sale en el correo (sí en Tránsitos y en las barras del Resumen). */ en_correo?: boolean };
 /** `correos_pt`: a quién se le asigna la tabla de producto en tránsito (sus @ en el correo y van al Para). */
-export type CorreoTr = { para: string[]; cc: string[]; saludo: string; texto_pt: string; correos_pt: string[] };
-export const CORREO_VACIO: CorreoTr = { para: [], cc: [], saludo: "Buen día,", texto_pt: "Producto en tránsito.", correos_pt: [] };
+/** `*_zexi`: el 2.º correo, la relación ZLTIC contra ZEXI AG40 (sus Para, CC y texto). */
+export type CorreoTr = { para: string[]; cc: string[]; saludo: string; texto_pt: string; correos_pt: string[]; para_zexi: string[]; cc_zexi: string[]; texto_zexi: string };
+export const CORREO_VACIO: CorreoTr = { para: [], cc: [], saludo: "Buen día,", texto_pt: "Producto en tránsito.", correos_pt: [], para_zexi: [], cc_zexi: [],
+  texto_zexi: "Resultado de relación de materiales en tránsito contra ZEXI AG40 del día de hoy" };
 /** Para y CC, saludo y texto del producto en tránsito del correo de «Tránsitos abiertos» (si no se ha corrido el SQL, vacío). */
 export async function leerCorreo(): Promise<CorreoTr> {
   const sb = await createClient();
@@ -27,7 +30,7 @@ export async function leerCorreo(): Promise<CorreoTr> {
   const { data } = await sb.from("tr_correo").select("*").eq("id", 1).maybeSingle();
   const d = (data ?? {}) as Partial<CorreoTr> & { id?: number };
   delete d.id;
-  return data ? { ...CORREO_VACIO, ...d, correos_pt: d.correos_pt ?? [] } : CORREO_VACIO;
+  return data ? { ...CORREO_VACIO, ...d, correos_pt: d.correos_pt ?? [], para_zexi: d.para_zexi ?? [], cc_zexi: d.cc_zexi ?? [], texto_zexi: d.texto_zexi ?? CORREO_VACIO.texto_zexi } : CORREO_VACIO;
 }
 /** `correos` y `texto`: si la causal tiene su propio «Avisar a», sus renglones salen en su propia tabla del correo. */
 export type CausalNov = { id: string; tipo_id: string; nombre: string; orden: number; activo: boolean; correos?: string[]; texto?: string | null };

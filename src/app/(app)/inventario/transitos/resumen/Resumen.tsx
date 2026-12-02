@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import Link from "next/link";
 import { useAvisos } from "@/components/Aviso";
-import type { CargaTr, CausalNov, CorreoTr, TipoNov, Transito } from "@/modulos/transitos/datos";
+import type { CargaTr, CausalNov, CorreoTr, CruceZexi, TipoNov, Transito } from "@/modulos/transitos/datos";
 import { seccionesCorreo, textoSeccion } from "@/modulos/transitos/secciones";
 import { ordenTransito, posNum } from "@/modulos/transitos/orden";
 
@@ -82,18 +82,45 @@ function tituloHtml(t: string, sub: string) {
 }
 /** El fondo de una celda también como bgcolor (Outlook de escritorio lee eso aunque ignore parte del CSS). */
 const bg = (css?: string) => { const m = /background:(#[0-9A-Fa-f]{6})/.exec(css ?? ""); return m ? ` bgcolor="${m[1]}"` : "" };
-function tablaHtml(cab: [string, Celda["al"]?][], filas: Celda[][], pie?: { texto: string; valor: string; span: number }) {
+function tablaHtml(cab: [string, Celda["al"]?][], filas: Celda[][], pie?: { texto: string; valor: string; span: number; despues?: number }) {
   const th = ([h, al]: [string, Celda["al"]?]) =>
     `<th bgcolor="${AMB}" style="background:${AMB};color:${NEG};padding:6px 11px;${FUENTE};font-size:9.5pt;font-weight:bold;text-align:${al ?? "center"};border:1px solid ${NEG};white-space:nowrap">${esc(h)}</th>`;
   const td = (c: Celda) =>
     `<td${c.span ? ` colspan="${c.span}"` : ""}${bg(c.css)} style="padding:5px 11px;${FUENTE};text-align:${c.al ?? "center"};border:1px solid #CFCFCF;white-space:nowrap;color:${NEG}${c.b ? ";font-weight:bold" : ""};${c.css ?? ""}">${esc(c.v)}</td>`;
   const total = pie
     ? `<tr><td colspan="${pie.span}" bgcolor="${AMB}" style="padding:6px 11px;${FUENTE};font-weight:bold;background:${AMB};color:${NEG};border:1px solid ${NEG}">${esc(pie.texto)}</td>`
-      + `<td bgcolor="${AMB}" style="padding:6px 11px;${FUENTE};font-weight:bold;text-align:right;background:${AMB};color:${NEG};border:1px solid ${NEG}">${esc(pie.valor)}</td></tr>`
+      + `<td bgcolor="${AMB}" style="padding:6px 11px;${FUENTE};font-weight:bold;text-align:right;background:${AMB};color:${NEG};border:1px solid ${NEG}">${esc(pie.valor)}</td>`
+      + `<td bgcolor="${AMB}" style="background:${AMB};border:1px solid ${NEG}"></td>`.repeat(pie.despues ?? 0) + `</tr>`
     : "";
   return `<table style="border-collapse:collapse;border:1.5px solid ${NEG};margin:0 0 4px">`
     + `<tr>${cab.map(th).join("")}</tr>` + filas.map((f) => `<tr>${f.map(td).join("")}</tr>`).join("") + total + `</table>`;
 }
+/* ---------- EL 2.º CORREO: «Relación de inventario ZLTIC contra AG40» (el cruce ZEXI, un material por renglón) ---------- */
+const nf3 = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 3 });
+const ESTILO_CHECK: Record<string, string> = { CUADRA: "background:#DDF2E5;color:#0B6B3A" };
+const MAL_CHECK = "background:#FBDDE0;color:#B0001E";
+function resumenRelacion(cruce: CruceZexi[]) {
+  const malos = cruce.filter((c) => c.estado !== "CUADRA").length;
+  return { malos, total: cruce.length, texto: malos ? `con ${malos} ${malos === 1 ? "novedad" : "novedades"}` : "sin novedades" };
+}
+function htmlRelacion(cruce: CruceZexi[], texto: string) {
+  const r = resumenRelacion(cruce);
+  const dif = cruce.reduce((a, c) => a + c.diferencia, 0);
+  const filas: Celda[][] = cruce.map((c) => {
+    const ok = c.estado === "CUADRA";
+    return [C(c.material, "right", true), C(c.descripcion, "left", true), C(c.centro), C(c.almacen),
+      C(nf3.format(c.libre), "right"), C(nf3.format(c.control_cal), "right"), C(nf3.format(c.bloqueado), "right"),
+      C(nf3.format(c.zexi), "right", true), C(c.umb), C(nf3.format(c.transitos), "right", true),
+      C(nf3.format(c.diferencia), "right", true, ok ? ESTILO_CHECK.CUADRA : MAL_CHECK), C(c.estado, "center", true, ok ? ESTILO_CHECK.CUADRA : MAL_CHECK)];
+  });
+  const frase = (texto.trim() || "Resultado de relación de materiales en tránsito contra ZEXI AG40 del día de hoy").replace(/[.,\s]+$/, "");
+  return tituloHtml("RELACIÓN ZLTIC CONTRA ZEXI AG40", `${r.total} ${r.total === 1 ? "material" : "materiales"} · ${r.texto}`)
+    + textoHtml(`${frase}, ${r.texto}.`)
+    + tablaHtml([["MATERIAL", "right"], ["DESCRIPCIÓN", "left"], ["CE."], ["ALM."], ["LIBRE UTILIZ.", "right"], ["CONTROL CAL.", "right"], ["BLOQUEADO", "right"],
+      ["TOTAL ZEXI", "right"], ["UMB"], ["TRÁNSITOS", "right"], ["DIFERENCIA", "right"], ["CHECK"]], filas,
+      { texto: `TOTAL · ${r.total} materiales · ${r.total - r.malos} cuadran · ${r.malos} con diferencia`, valor: nf3.format(dif), span: 10, despues: 1 });
+}
+
 const subSeccion = (s: Seccion) => s.tipo.detalle === "item"
   ? `${s.filas.length} ${s.filas.length === 1 ? "ítem" : "ítems"} · ${s.entregas.length} ${s.entregas.length === 1 ? "entrega" : "entregas"}`
   : `${s.entregas.length} ${s.entregas.length === 1 ? "entrega" : "entregas"}${s.atrasadas ? ` · ${s.atrasadas} ${s.atrasadas === 1 ? "atrasada" : "atrasadas"}` : ""}`;
@@ -184,7 +211,7 @@ function copiarHtml(html: string): boolean {
   return ok;
 }
 
-export function Resumen({ filas: crudas, tipos, causales, hoy, ultima, correo }: { filas: Transito[]; tipos: TipoNov[]; causales: CausalNov[]; hoy: string; ultima: CargaTr | null; correo: CorreoTr }) {
+export function Resumen({ filas: crudas, tipos, causales, cruce, hoy, ultima, correo }: { filas: Transito[]; tipos: TipoNov[]; causales: CausalNov[]; cruce: CruceZexi[]; hoy: string; ultima: CargaTr | null; correo: CorreoTr }) {
   const [avisar, avisos] = useAvisos();
   const filas = useMemo(() => [...crudas].sort(ordenTransito), [crudas]);
 
@@ -329,6 +356,23 @@ export function Resumen({ filas: crudas, tipos, causales, hoy, ultima, correo }:
       : "Correo abierto y Excel descargado. No se pudieron copiar las tablas: usa el ícono de copiar todo y pega con Ctrl+V.");
   }
 
+  /* EL 2.º CORREO: la relación ZLTIC contra ZEXI AG40. Mismo truco: copia el correo entero y abre Outlook con sus Para/CC. */
+  const para2 = correo.para_zexi ?? [], cc2 = (correo.cc_zexi ?? []).filter((x) => !para2.some((y) => y.toLowerCase() === x.toLowerCase()));
+  const asunto2 = `Relación de inventario ZLTIC contra AG40 - ${dmy(hoy).slice(0, 5)}`;
+  const correo2Html = () => {
+    const saludo = correo.saludo?.trim() ? `<p style="margin:0 0 6px;${FUENTE};font-size:11pt">${esc(correo.saludo.trim())}</p>` : "";
+    return saludo + htmlRelacion(cruce, correo.texto_zexi ?? "");
+  };
+  function copiarRelacion() { copiar(correo2Html(), "relacion", "Relación ZLTIC contra ZEXI AG40 copiada") }
+  function abrirCorreo2() {
+    if (!cruce.length) { avisar.mal("No hay cruce ZEXI: sube la ZEXI y la ZLTIC en Cargar."); return }
+    const copio = copiarHtml(`<div style="font-family:Calibri,'Segoe UI',Arial,sans-serif;color:#111">${correo2Html()}</div>` + DESPUES);
+    const q = [cc2.length ? `cc=${cc2.map(encodeURIComponent).join(";")}` : "", `subject=${encodeURIComponent(asunto2)}`].filter(Boolean).join("&");
+    window.location.href = `mailto:${para2.map(encodeURIComponent).join(";")}?${q}`;
+    if (copio) { marcar("relacion"); avisar.bien(`Correo de la relación abierto y la tabla copiada (${cruce.length} materiales): clic en el cuerpo y Ctrl+V.`) }
+    else avisar.mal("Se abrió el correo pero no se pudo copiar la relación: usa el ícono de copiar de la relación, abajo.");
+  }
+
   const maxTipo = Math.max(1, ...secciones.map((s) => s.entregas.length));
 
   if (!filas.length) {
@@ -358,6 +402,11 @@ export function Resumen({ filas: crudas, tipos, causales, hoy, ultima, correo }:
           </button>
           <button type="button" className="tr-ico" onClick={abrirOutlook} title={`Abrir el correo (Para, CC y asunto), copiar todas las tablas y bajar el Excel: en el correo, Ctrl+V y adjuntar · Para: ${para.join("; ")}${cc.length ? ` · CC: ${cc.join("; ")}` : ""}`} aria-label="Abrir el correo con las tablas copiadas y el Excel descargado">
             <svg viewBox="0 0 24 24" aria-hidden><rect x="3" y="5" width="18" height="14" /><path d="M3 6l9 7 9-7" /></svg>
+          </button>
+          <button type="button" className={"tr-ico tr-ico-2" + (copiado === "relacion" ? " hecho" : "")} onClick={abrirCorreo2} disabled={!cruce.length}
+                  title={`2.º correo · Relación ZLTIC contra ZEXI AG40: abre el correo y copia la relación (Ctrl+V) · Para: ${para2.join("; ") || "— (ponlo en Maestro › Correo)"}${cc2.length ? ` · CC: ${cc2.join("; ")}` : ""}`}
+                  aria-label="Abrir el 2.º correo: relación ZLTIC contra ZEXI AG40, con la tabla copiada">
+            <svg viewBox="0 0 24 24" aria-hidden><rect x="3" y="5" width="18" height="14" /><path d="M3 6l9 7 9-7" /></svg><b aria-hidden>2</b>
           </button>
         </div>
       </section>
@@ -405,6 +454,23 @@ export function Resumen({ filas: crudas, tipos, causales, hoy, ultima, correo }:
         {pt.length === 0
           ? <p className="fe-vacio" style={{ margin: "0 18px 16px" }}>No hay producto terminado en tránsito.</p>
           : <div className="tr-rs-vista" dangerouslySetInnerHTML={{ __html: tablaPT(pt, totalPT) }} />}
+      </section>
+
+      {/* ---------- El 2.º correo: relación ZLTIC contra ZEXI AG40 (su tabla, plegada: es larga) ---------- */}
+      <section className="tr-caja tr-rs-sec" id="relacion">
+        <div className="tr-rs-cab">
+          <div className="tr-rs-titulo" dangerouslySetInnerHTML={{ __html: tituloHtml("2.º CORREO · RELACIÓN ZLTIC CONTRA ZEXI AG40", cruce.length ? `${cruce.length} materiales · ${resumenRelacion(cruce).texto}` : "sin cruce") }} />
+          {cruce.length > 0 && <BotonCopiar hecho={copiado === "relacion"} onClick={copiarRelacion} titulo="Copiar el 2.º correo (relación ZLTIC contra ZEXI AG40)" />}
+        </div>
+        <p className="tr-rs-texto">Para: {para2.length ? para2.join("; ") : <em>nadie (ponlo en Maestro › Correo)</em>}{cc2.length > 0 && <> · CC: {cc2.join("; ")}</>} · Asunto: {asunto2}</p>
+        {cruce.length === 0
+          ? <p className="fe-vacio" style={{ margin: "0 18px 16px" }}>No hay cruce: sube la ZEXI y la ZLTIC en Cargar.</p>
+          : (
+            <details className="tr-plegable" style={{ margin: "0 18px 16px" }}>
+              <summary>Ver la relación <em>{nf0.format(cruce.length)} materiales · {resumenRelacion(cruce).texto}</em></summary>
+              <div className="tr-rs-vista" dangerouslySetInnerHTML={{ __html: htmlRelacion(cruce, correo.texto_zexi ?? "") }} />
+            </details>
+          )}
       </section>
 
       {/* ---------- Lo que falta antes de enviar (al final y cerrado) ---------- */}
