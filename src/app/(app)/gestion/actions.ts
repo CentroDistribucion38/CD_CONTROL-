@@ -405,3 +405,46 @@ export async function unirIndicadores(queda: string, salen: string[]) {
   refrescar();
   return { ok: true, ...(data as { unidos?: number; resultados?: number; pis?: number } ?? {}) };
 }
+
+/**
+ * ELIMINAR VARIOS (Maestro, con casillas). Sin `conHistoria` solo borra los que no tienen nada capturado y devuelve
+ * cuáles tienen historia, para que la pantalla pregunte. Con `conHistoria` borra también sus resultados y disparadores.
+ * Un KPI que se borra deja a sus PI no escogidos sin KPI (no los borra).
+ */
+export async function eliminarIndicadores(ids: string[], conHistoria = false) {
+  if (!(await puedeMaestro())) return { error: "No tienes permiso para eliminar indicadores (hace falta Maestro de Gestión en editar)." };
+  const lista = [...new Set(ids.map((x) => partirId(x).id).filter(Boolean))];
+  if (!lista.length) return { ok: true, borrados: 0 };
+  const supabase = await createClient();
+  const [ind, res, dis] = await Promise.all([
+    supabase.from("gestion_indicadores").select("id, codigo").in("id", lista),
+    supabase.from("gestion_resultados").select("indicador_id").in("indicador_id", lista).limit(50000),
+    supabase.from("gestion_disparadores").select("indicador_id").in("indicador_id", lista).limit(50000),
+  ]);
+  const e0 = ind.error ?? res.error ?? dis.error;
+  if (e0) return { error: msj(e0.message) };
+  const cuenta = new Map<string, { r: number; d: number }>();
+  for (const x of res.data ?? []) { const c = cuenta.get(x.indicador_id) ?? { r: 0, d: 0 }; c.r++; cuenta.set(x.indicador_id, c) }
+  for (const x of dis.data ?? []) { const c = cuenta.get(x.indicador_id) ?? { r: 0, d: 0 }; c.d++; cuenta.set(x.indicador_id, c) }
+  const historia = (ind.data ?? []).filter((i) => cuenta.has(i.id))
+    .map((i) => ({ codigo: i.codigo as string, resultados: cuenta.get(i.id)!.r, disparadores: cuenta.get(i.id)!.d }));
+  if (historia.length && !conHistoria) return { ok: false, historia };
+  for (let k = 0; k < lista.length; k += 150) {
+    const { error } = await supabase.from("gestion_indicadores").delete().in("id", lista.slice(k, k + 150));
+    if (error) return { error: msj(error.message) };
+  }
+  refrescar();
+  return { ok: true, borrados: (ind.data ?? []).length };
+}
+
+/** Activar o desactivar varios de una vez (Maestro, con casillas). */
+export async function activarIndicadores(ids: string[], activo: boolean) {
+  if (!(await puedeMaestro())) return { error: "No tienes permiso para editar el Maestro." };
+  const lista = [...new Set(ids.map((x) => partirId(x).id).filter(Boolean))];
+  if (!lista.length) return { ok: true };
+  const supabase = await createClient();
+  const { error } = await supabase.from("gestion_indicadores").update({ activo }).in("id", lista);
+  if (error) return { error: msj(error.message) };
+  refrescar();
+  return { ok: true };
+}

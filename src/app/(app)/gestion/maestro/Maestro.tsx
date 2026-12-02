@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAvisos } from "@/components/Aviso";
 import { useConfirmar } from "@/components/Confirmar";
 import { FRECUENCIAS, fmt, nombreComparable, textoDisparo, textoMeta, type Indicador, type Proceso, type Turno } from "@/modulos/gestion/semaforo";
-import { activarIndicador, eliminarArea, guardarProceso, guardarTurno, unirIndicadores } from "../actions";
+import { activarIndicador, activarIndicadores, eliminarArea, eliminarIndicadores, guardarProceso, guardarTurno, unirIndicadores } from "../actions";
 import { SoloVer } from "../comunes";
 import { FichaIndicador, deIndicador, nuevoIndicador } from "../FichaIndicador";
 
@@ -33,6 +33,60 @@ export function Maestro({ turnos, procesos, indicadores, puedeEditar }: {
     return [...kpis.flatMap((k) => [k, ...indicadores.filter((i) => i.tipo === "pi" && i.padre_id === k.id).sort(o)]),
       ...indicadores.filter((i) => i.tipo === "pi" && (!i.padre_id || !ids.has(i.padre_id))).sort(o)];
   }, [indicadores]);
+
+  /* FILTROS: por KPI, por proceso (el dueño o uno que también lo usa) y por nombre/código. */
+  const [fKpi, setFKpi] = useState("");
+  const [fPro, setFPro] = useState("");
+  const [fBusca, setFBusca] = useState("");
+  const visibles = useMemo(() => {
+    const ok = (i: Indicador) => i.tipo === "pi"
+      && (!fKpi || (fKpi === "-" ? !i.padre_id : i.padre_id === fKpi))
+      && (!fPro || (fPro === "-" ? !i.proceso_id : i.proceso_id === fPro || (i.procesos ?? []).includes(fPro)))
+      && (!fBusca.trim() || nombreComparable(`${i.codigo} ${i.nombre}`).includes(nombreComparable(fBusca)));
+    if (!fKpi && !fPro && !fBusca.trim()) return ordenados;
+    const pis = new Set(ordenados.filter(ok).map((i) => i.id));
+    const kpisCon = new Set(ordenados.filter((i) => pis.has(i.id) && i.padre_id).map((i) => i.padre_id!));
+    const kpiSolo = (i: Indicador) => i.tipo === "kpi" && (fKpi ? i.id === fKpi : !fPro && !!fBusca.trim() && nombreComparable(`${i.codigo} ${i.nombre}`).includes(nombreComparable(fBusca)));
+    return ordenados.filter((i) => pis.has(i.id) || kpisCon.has(i.id) || kpiSolo(i));
+  }, [ordenados, fKpi, fPro, fBusca]);
+  const hayFiltro = !!(fKpi || fPro || fBusca.trim());
+
+  /* SELECCIÓN PARA ACCIONES EN BLOQUE: marcar un KPI marca también sus PI (los que se ven con el filtro). */
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const hijos = (k: Indicador) => visibles.filter((x) => x.padre_id === k.id).map((x) => x.id);
+  const marcar = (i: Indicador, si: boolean) => setSel((s0) => {
+    const n = new Set(s0);
+    for (const id of [i.id, ...(i.tipo === "kpi" ? hijos(i) : [])]) { if (si) n.add(id); else n.delete(id) }
+    return n;
+  });
+  const todos = visibles.length > 0 && visibles.every((i) => sel.has(i.id));
+  const elegidos = indicadores.filter((i) => sel.has(i.id));
+  const enBloque = (activo: boolean) => start(async () => {
+    const r = await activarIndicadores([...sel], activo);
+    fin(r, `${sel.size} ${activo ? "activado" : "desactivado"}${sel.size === 1 ? "" : "s"}.`, () => setSel(new Set()));
+  });
+  const eliminarSel = async () => {
+    const ids = [...sel];
+    const lista = elegidos.slice(0, 12).map((i) => i.codigo).join(", ") + (elegidos.length > 12 ? ` y ${elegidos.length - 12} más` : "");
+    if (!(await pedir({ titulo: `¿Eliminar ${ids.length} indicador${ids.length === 1 ? "" : "es"}?`,
+      dice: <><p>{lista}</p><p>Se borran de Supabase. No se puede deshacer.</p></>, confirmar: "Eliminar", peligro: true }))) return;
+    start(async () => {
+      let r = await eliminarIndicadores(ids, false);
+      if (r.error) { avisar.mal(r.error); return }
+      if ("historia" in r && r.historia?.length) {
+        const h = r.historia;
+        const nr = h.reduce((a, x) => a + x.resultados, 0), nd = h.reduce((a, x) => a + x.disparadores, 0);
+        const sigue = await pedir({ titulo: `${h.length} tiene${h.length === 1 ? "" : "n"} datos capturados`,
+          dice: <><p>{h.slice(0, 12).map((x) => `${x.codigo} (${x.resultados} resultado${x.resultados === 1 ? "" : "s"}${x.disparadores ? `, ${x.disparadores} disparador${x.disparadores === 1 ? "" : "es"}` : ""})`).join(" · ")}{h.length > 12 ? ` y ${h.length - 12} más` : ""}</p>
+            <p>Si sigues, se borran también {nr} resultado{nr === 1 ? "" : "s"}{nd ? ` y ${nd} disparador${nd === 1 ? "" : "es"} con su 5 por qué y plan` : ""}. Para conservarlos, mejor desactívalos.</p></>,
+          confirmar: "Eliminar todo", peligro: true });
+        if (!sigue) return;
+        r = await eliminarIndicadores(ids, true);
+        if (r.error) { avisar.mal(r.error); return }
+      }
+      fin(r, `${ids.length} eliminado${ids.length === 1 ? "" : "s"}.`, () => setSel(new Set()));
+    });
+  };
 
   /* REPETIDOS: indicadores del mismo tipo con el mismo nombre (sin contar mayúsculas, tildes ni signos). Se unen en
      uno: queda el activo de código más bajo; los demás pasan a ser «el mismo PI en su área», con lo que capturaron. */
@@ -115,12 +169,36 @@ export function Maestro({ turnos, procesos, indicadores, puedeEditar }: {
           </div>
         )}
 
+        <div className="gs-filtros">
+          <label><span>KPI</span>
+            <select value={fKpi} onChange={(e) => setFKpi(e.target.value)}>
+              <option value="">Todos los KPI</option>
+              {indicadores.filter((i) => i.tipo === "kpi").sort((a, b) => a.codigo.localeCompare(b.codigo, "es", { numeric: true }))
+                .map((k) => <option key={k.id} value={k.id}>{k.codigo} · {k.nombre}{k.activo ? "" : " (inactivo)"}</option>)}
+              <option value="-">PI sin KPI</option>
+            </select>
+          </label>
+          <label><span>Proceso</span>
+            <select value={fPro} onChange={(e) => setFPro(e.target.value)}>
+              <option value="">Todos los procesos</option>
+              {procesos.map((p) => <option key={p.id} value={p.id}>{p.nombre}{p.activo ? "" : " (inactivo)"}</option>)}
+              <option value="-">Sin proceso</option>
+            </select>
+          </label>
+          <label className="ancho"><span>Buscar</span>
+            <input value={fBusca} onChange={(e) => setFBusca(e.target.value)} placeholder="Nombre o código" /></label>
+          {hayFiltro && <button type="button" className="btn plano" onClick={() => { setFKpi(""); setFPro(""); setFBusca("") }}>Quitar filtros</button>}
+          <small>{visibles.filter((i) => i.tipo === "pi").length} PI{hayFiltro ? ` de ${indicadores.filter((i) => i.tipo === "pi").length}` : ""}</small>
+        </div>
+
         <div className="gs-scroll">
           <table className="gs-t">
-            <thead><tr><th>Código</th><th>Indicador</th><th>Proceso</th><th>Meta</th><th>Frecuencia</th><th>Disparador</th><th>Estado</th><th /></tr></thead>
+            <thead><tr>{puedeEditar && <th className="gs-sel"><input type="checkbox" aria-label="Marcar todos" checked={todos}
+              ref={(el) => { if (el) el.indeterminate = sel.size > 0 && !todos }} onChange={(e) => setSel(e.target.checked ? new Set(visibles.map((i) => i.id)) : new Set())} /></th>}<th>Código</th><th>Indicador</th><th>Proceso</th><th>Meta</th><th>Frecuencia</th><th>Disparador</th><th>Estado</th><th /></tr></thead>
             <tbody>
-              {ordenados.map((i) => i.tipo === "kpi" ? (
-                <tr key={i.id} className={"gs-kpi" + (i.activo ? "" : " off")}>
+              {visibles.map((i) => i.tipo === "kpi" ? (
+                <tr key={i.id} className={"gs-kpi" + (i.activo ? "" : " off") + (sel.has(i.id) ? " sel" : "")}>
+                  {puedeEditar && <td className="gs-sel"><input type="checkbox" aria-label={`Marcar ${i.codigo}`} checked={sel.has(i.id)} onChange={(e) => marcar(i, e.target.checked)} /></td>}
                   <td className="mono">{i.codigo}</td>
                   <td colSpan={5}><span className="gs-tipo kpi">KPI</span><span className="gs-nom">{i.nombre}</span>
                     <small className="gs-sub">{indicadores.filter((x) => x.padre_id === i.id).length} PI · todas las áreas</small></td>
@@ -133,7 +211,8 @@ export function Maestro({ turnos, procesos, indicadores, puedeEditar }: {
                   </td>
                 </tr>
               ) : (
-                <tr key={i.id} className={i.activo ? "" : "off"}>
+                <tr key={i.id} className={(i.activo ? "" : "off") + (sel.has(i.id) ? " sel" : "")}>
+                  {puedeEditar && <td className="gs-sel"><input type="checkbox" aria-label={`Marcar ${i.codigo}`} checked={sel.has(i.id)} onChange={(e) => marcar(i, e.target.checked)} /></td>}
                   <td className="mono">{i.codigo}</td>
                   <td><span className="gs-tipo pi">PI</span><span className="gs-nom">{i.nombre}</span>
                     <small className="gs-sub">{i.padre_id ? `de ${indicadores.find((k) => k.id === i.padre_id)?.nombre ?? "—"}` : "sin KPI"}</small></td>
@@ -150,10 +229,22 @@ export function Maestro({ turnos, procesos, indicadores, puedeEditar }: {
                   </td>
                 </tr>
               ))}
-              {!indicadores.length && <tr><td colSpan={8} className="gs-vacio">Todavía no hay indicadores. Crea primero el KPI (solo su nombre) y después sus PI.</td></tr>}
+              {indicadores.length > 0 && !visibles.length && <tr><td colSpan={puedeEditar ? 9 : 8} className="gs-vacio">Ningún indicador con ese filtro.</td></tr>}
+              {!indicadores.length && <tr><td colSpan={puedeEditar ? 9 : 8} className="gs-vacio">Todavía no hay indicadores. Crea primero el KPI (solo su nombre) y después sus PI.</td></tr>}
             </tbody>
           </table>
         </div>
+        {puedeEditar && sel.size > 0 && (
+          <div className="gs-guardar gs-bloque" role="region" aria-label="Acciones con los marcados">
+            <span><b>{sel.size}</b> marcado{sel.size === 1 ? "" : "s"}</span>
+            <span className="gs-acc">
+              <button type="button" className="btn plano" disabled={pend} onClick={() => setSel(new Set())}>Quitar marcas</button>
+              <button type="button" className="btn plano" disabled={pend} onClick={() => enBloque(true)}>Activar</button>
+              <button type="button" className="btn plano" disabled={pend} onClick={() => enBloque(false)}>Desactivar</button>
+              <button type="button" className="btn gs-borrar" disabled={pend} onClick={eliminarSel}>{pend ? "Trabajando…" : `Eliminar (${sel.size})`}</button>
+            </span>
+          </div>
+        )}
       </>)}
 
       {pestana === "indicadores" && repetidos.length > 0 && (
