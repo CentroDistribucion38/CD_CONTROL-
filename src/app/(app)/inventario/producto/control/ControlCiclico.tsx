@@ -590,10 +590,12 @@ export function ControlCiclico({ personas, ciclicos, cerradasIniciales, ahora, p
       { v: est.filter((e) => e.clase === "una-termino").length, et: "coinciden · falta enviar" },
       { v: est.filter((e) => e.texto === "Conteo enviado").length, et: "conteos enviados", tono: "ok" },
     ];
-    const equipo = (id: string, et: string, renglones: number | undefined) => (
+    /* En el cíclico una hoja puede ir con UNA sola persona: el otro lado no «falta», no aplica (igual que en el Plan cíclico). */
+    const equipo = (id: string, et: string, renglones: number | undefined, sola = false) => (
       <div className="fi-eq">
         <span className="fi-eq-et">{et}</span>
         {id ? <><span className="fi-quien">{nombre.get(id) ?? "—"}</span><small className="fi-sub">{renglones ?? 0} {renglones === 1 ? "renglón" : "renglones"}</small></>
+          : sola ? <em className="fi-nadie">No aplica · la hoja la cuenta una sola persona</em>
           : <em className="fi-falta">Falta asignar</em>}
       </div>
     );
@@ -637,8 +639,8 @@ export function ControlCiclico({ personas, ciclicos, cerradasIniciales, ahora, p
                 <li key={h.numero} className="cy-hoja">
                   <div className={"fi-fila " + e.clase}>
                     <div className="fi-num"><small>Hoja</small><b>{h.numero}</b>{(h.familias?.length ?? 0) > 0 && <span className="fi-calle fi-fams-ver">{h.familias!.join(" + ")}</span>}</div>
-                    {equipo(h.ol, "Operador logístico", avance[h.numero]?.olRenglones)}
-                    {equipo(h.bavaria, "Bavaria", avance[h.numero]?.bavariaRenglones)}
+                    {equipo(h.ol, "Operador logístico", avance[h.numero]?.olRenglones, !!h.bavaria)}
+                    {equipo(h.bavaria, "Bavaria", avance[h.numero]?.bavariaRenglones, !!h.ol)}
                     <div className="cy-acc">
                       <i className={"fi-av " + e.clase}>{e.texto}</i>
                       <span className="cy-bts">
