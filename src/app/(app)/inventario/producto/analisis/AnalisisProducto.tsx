@@ -82,7 +82,18 @@ export function AnalisisProducto({ datos, puedeEditar, guardadoEn, enProduccion 
   const [errores, setErrores] = useState<string[]>([]);
   const [abierta, setAbierta] = useState<string | null>(null);
   const [soloDif, setSoloDif] = useState(true);
-  const { filas, ciclico } = datos;
+  const { filas: todasFilas, ciclico } = datos;
+  /* QUÉ FAMILIA SE ANALIZA: arriba de la tabla, una pastilla por familia (con cuántos códigos trae). Ninguna escogida =
+     todas. Lo escogido manda en la tabla, las cifras de arriba, el Excel y lo que se guarda para los ajustes. */
+  const [famSel, setFamSel] = useState<Set<string>>(new Set());
+  const familiasTodas = useMemo(() => {
+    const m = new Map<string, { n: number; conDif: number }>();
+    for (const f of todasFilas) { const x = m.get(f.familia) ?? { n: 0, conDif: 0 }; x.n++; if (f.diferencia !== 0) x.conDif++; m.set(f.familia, x) }
+    return [...m];
+  }, [todasFilas]);
+  const filas = useMemo(() => famSel.size ? todasFilas.filter((f) => famSel.has(f.familia)) : todasFilas, [todasFilas, famSel]);
+  const alternarFam = (fam: string) => setFamSel((s0) => { const n0 = new Set(s0); if (n0.has(fam)) n0.delete(fam); else n0.add(fam); return n0.size === familiasTodas.length ? new Set() : n0 });
+  const textoFam = famSel.size ? [...famSel].join(", ") : "";
 
   const familias = useMemo(() => {
     const m = new Map<string, FilaProducto[]>();
@@ -171,7 +182,7 @@ export function AnalisisProducto({ datos, puedeEditar, guardadoEn, enProduccion 
       });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
-      a.download = `analisis-diferencia-producto-${ciclico.fecha}.xlsx`; document.body.appendChild(a); a.click(); a.remove();
+      a.download = `analisis-diferencia-producto-${ciclico.fecha}${famSel.size ? `-${[...famSel].join("-")}` : ""}.xlsx`; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     } catch { setMsg({ mal: true, t: "No se pudo armar el Excel. Vuelve a intentar." }) }
     finally { setArmando(false) }
@@ -275,10 +286,23 @@ export function AnalisisProducto({ datos, puedeEditar, guardadoEn, enProduccion 
           {filas.length > 0 && puedeEditar && (
             <button type="button" className="ad-bt" disabled={pend || !!datos.falta} onClick={guardarYSeguir}
                     title={guardadoEn ? `Ya se guardó el ${new Date(guardadoEn).toLocaleString("es-CO", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}: guardar de nuevo lo reemplaza` : "Guarda la foto de este análisis y abre los ajustes"}>
-              {pend ? "Guardando…" : guardadoEn ? "Guardar de nuevo y ver ajustes →" : "Guardar y pasar a ajustes →"}
+              {pend ? "Guardando…" : `${guardadoEn ? "Guardar de nuevo" : "Guardar"}${famSel.size ? ` (${textoFam})` : ""} y ${guardadoEn ? "ver" : "pasar a"} ajustes →`}
             </button>
           )}
         </div>
+        {familiasTodas.length > 1 && (
+          <div className="ad-fams" role="group" aria-label="Familia a analizar">
+            <span>Familia</span>
+            <button type="button" className={famSel.size === 0 ? "on" : ""} aria-pressed={famSel.size === 0} onClick={() => setFamSel(new Set())}>Todas <em>{todasFilas.length}</em></button>
+            {familiasTodas.map(([fam, x]) => (
+              <button key={fam} type="button" className={famSel.has(fam) ? "on" : ""} aria-pressed={famSel.has(fam)} onClick={() => alternarFam(fam)}
+                      title={`${x.n} códigos · ${x.conDif} con diferencia${famSel.size ? " · clic para sumarla o quitarla" : ""}`}>
+                {fam} <em>{x.n}</em>
+              </button>
+            ))}
+            {famSel.size > 0 && <small>Solo {textoFam}: la tabla, las cifras, el Excel y lo que se guarda para ajustes.</small>}
+          </div>
+        )}
         {filas.length === 0 ? <p className="ad-vacio">Todavía no hay nada: falta que Bavaria cuente su hoja o subir la ZEXI.</p> : (
           <div className="ad-tabla-caja">
             <table className="ad-t ad-piv">
