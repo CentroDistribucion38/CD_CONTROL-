@@ -53,8 +53,10 @@ function parecido(a: string, b: string): boolean {
  * cómo se captura (diaria por turno —en qué turnos—, valor único, semanal o mensual); el disparador; el orden;
  * y al final activar / desactivar o eliminar (eliminar solo si no tiene historia).
  */
-export function FichaIndicador({ inicial, indicadores, procesos, turnos, cerrar }: {
+export function FichaIndicador({ inicial, indicadores, procesos, turnos, cerrar, abrirBolsa }: {
   inicial: Form; indicadores: Indicador[]; procesos: Proceso[]; turnos: Turno[]; cerrar: () => void;
+  /** Desde el tablero: abrir la bolsa de un KPI en un área (meter los PI que ya existen). */
+  abrirBolsa?: (kpi: Indicador, area: string) => void;
 }) {
   const router = useRouter();
   const [avisar, avisos] = useAvisos();
@@ -110,6 +112,7 @@ export function FichaIndicador({ inicial, indicadores, procesos, turnos, cerrar 
   const areaPedida = inicial.proceso_id || f.proceso_id;
   const usarEste = (i: Indicador) => {
     const base = deIndicador(i, turnos);
+    if (i.tipo === "kpi" && abrirBolsa && areaPedida) { abrirBolsa(i, areaPedida); return }
     if (i.tipo === "kpi") setLigar(new Set(pis.filter((x) => x.padre_id === i.id).map((x) => x.id)));
     else if (areaPedida && areaPedida !== i.proceso_id && !base.procesos.includes(areaPedida)) base.procesos = [...base.procesos, areaPedida];
     setF(base);
@@ -197,6 +200,21 @@ export function FichaIndicador({ inicial, indicadores, procesos, turnos, cerrar 
             </div>
           )}
           </div>
+          {!f.id && abrirBolsa && areaPedida && kpis.length > 0 && (<>
+            <h3>¿El KPI ya existe? Mete sus PI en {nomArea(areaPedida)}</h3>
+            <div className="fb-lista">
+              {kpis.filter((k) => k.activo).sort((a, b) => a.codigo.localeCompare(b.codigo, "es", { numeric: true })).map((k) => {
+                const n = reales.filter((x) => x.padre_id === k.id && x.tipo === "pi" && (x.proceso_id === areaPedida || (x.procesos ?? []).includes(areaPedida))).length;
+                return (
+                  <div key={k.id} className="fb-pi">
+                    <span className="fb-nom"><b>{k.nombre}</b><small><span className="mono">{k.codigo}</span> · {reales.filter((x) => x.padre_id === k.id).length} PI · {n} en {nomArea(areaPedida)}</small></span>
+                    <button type="button" className="fb-btn meter" onClick={() => abrirBolsa(k, areaPedida)}>Abrir bolsa</button>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="fi-previa">Si no está, escribe arriba el nombre y créalo.</p>
+          </>)}
           <h3>La bolsa · PI de este KPI <small className="fi-cuenta">{ligar.size}</small></h3>
           {porArea.length === 0
             ? <p className="fb-vacia">La bolsa está vacía. Mete abajo los PI que ya existen o crea uno nuevo.</p>

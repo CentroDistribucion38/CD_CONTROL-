@@ -9,6 +9,7 @@ import {
 import { Areas } from "./Areas";
 import { Capturar } from "./Capturar";
 import { FichaIndicador, deIndicador, nuevoIndicador } from "./FichaIndicador";
+import { BolsaArea } from "./BolsaArea";
 import { Turnos } from "./Turnos";
 import { Hoja5W } from "./Hoja5W";
 import { PlanAccion } from "./PlanAccion";
@@ -53,6 +54,7 @@ export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, res
   const [area, setArea] = useState<string>("todas");
   const [ficha, setFicha] = useState<ReturnType<typeof deIndicador> | null>(null);
   const [verAreas, setVerAreas] = useState(false);
+  const [bolsa, setBolsa] = useState<{ kpi: Indicador; area: string | null } | null>(null);
   const [verTurnos, setVerTurnos] = useState(false);
   const [inactivos, setInactivos] = useState(false);
   const [celda, setCelda] = useState<{ i: Indicador; f: string; t?: Turno; r?: Resultado } | null>(null);
@@ -304,7 +306,7 @@ export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, res
                           <span className="nom">{x.i.nombre}</span>
                           <small className="kpi-n">{x.n ?? 0} PI</small>
                         </button>
-                        {puedeIndicador && x.i.activo && <button type="button" className="tb-mas" onClick={() => crear(x.en ?? areaNueva, x.i)} title={`Nuevo PI de ${x.i.nombre}`}>+ PI</button>}
+                        {puedeIndicador && x.i.activo && <button type="button" className="tb-mas" onClick={() => { setAbre(null); setBolsa({ kpi: x.i, area: x.en ?? areaNueva }) }} title={`PI de ${x.i.nombre}: meter los que ya existen o crear uno`}>+ PI</button>}
                       </td>
                       <td colSpan={dias.length * nT} className="kpi-res" />
                     </tr>
@@ -366,7 +368,10 @@ export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, res
       )}
 
       {verAreas && <Areas procesos={procesos} indicadores={indicadores} deRoturas={areasRoturas} cerrar={() => setVerAreas(false)} />}
-      {ficha && <FichaIndicador key={ficha.id ?? "nuevo"} inicial={ficha} indicadores={indicadores} procesos={procesos} turnos={turnos} cerrar={() => setFicha(null)} />}
+      {bolsa && <BolsaArea kpi={bolsa.kpi} area={bolsa.area} indicadores={indicadores} procesos={procesos} cerrar={() => setBolsa(null)}
+        crearNuevo={(a) => { const k = bolsa.kpi; setBolsa(null); crear(a, k) }} />}
+      {ficha && <FichaIndicador key={ficha.id ?? "nuevo"} inicial={ficha} indicadores={indicadores} procesos={procesos} turnos={turnos} cerrar={() => setFicha(null)}
+        abrirBolsa={(kpi, a) => { setFicha(null); setBolsa({ kpi, area: a }) }} />}
       {verTurnos && <Turnos turnos={turnos} cerrar={() => setVerTurnos(false)} />}
       {celda && <Capturar i={celda.i} fecha={celda.f} turno={celda.t} r={celda.r} cerrar={() => setCelda(null)} />}
       {disp && (
