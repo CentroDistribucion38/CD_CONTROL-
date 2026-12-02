@@ -135,12 +135,34 @@ export async function armarAnalisisProducto(c: Ciclico | null, rDesde?: string, 
   }
   const deUnaPersona = (hoja: number) => !mie.error && (equiposPorHoja.get(hoja)?.size ?? 0) === 1;
 
+  /* LOS BARRILES SE CUENTAN POR UNIDAD Y SAP LOS TIENE EN LITROS. El conteo sigue siendo por barril; aquí se pasa a
+     litros con el factor que trae la descripción («BBC LAGER BR 29.7L X1» → 29,7; «BBC CAJICÁ MIEL BARRIL 29.7» → 29,7;
+     «STELLA ARTOIS BARRIL 30L X1» → 30). Solo para la familia Barril (o lo que se llame barril); si la descripción no
+     trae el factor, se deja como se contó. Vale para el conteo, lo del operador, las ubicaciones y las roturas. */
+  const litrosCache = new Map<string, number | null>();
+  const litrosDe = (sku: string): number | null => {
+    if (litrosCache.has(sku)) return litrosCache.get(sku)!;
+    const p = productos.get(sku);
+    const nombre = p?.nombre ?? "";
+    const esBarril = mismaFamilia("Barril", p?.familia) || /\bBARRIL\b|\bBRRL\b|\bBRR\b/i.test(nombre);
+    let f: number | null = null;
+    if (esBarril) {
+      const m = /(\d+(?:[.,]\d+)?)\s*(?:L|LT|LTS|LITROS?)\b/i.exec(nombre) ?? /BAR+IL+\s+(\d+(?:[.,]\d+)?)/i.exec(nombre);
+      const x = m ? Number(m[1].replace(",", ".")) : NaN;
+      f = Number.isFinite(x) && x > 1 && x < 1000 ? x : null;
+    }
+    litrosCache.set(sku, f);
+    return f;
+  };
+  const enLitros = (sku: string, u: number) => { const f = litrosDe(sku); return f ? Math.round(u * f * 100) / 100 : u };
+  const nombreConteo = (base: string, sku: string) => { const f = litrosDe(sku); return f ? `${base} · en litros (barriles × ${String(f).replace(".", ",")} L)` : base };
+
   const tot = { bavaria: { codigos: new Set<string>(), unidades: 0 }, ol: { codigos: new Set<string>(), unidades: 0 } };
   for (const r of contado) {
-    const u = Number(r.unidades) || 0, sku = String(r.sku);
+    const sku = String(r.sku), u = enLitros(sku, Number(r.unidades) || 0);
     if (r.equipo === "BAVARIA" || deUnaPersona(Number(r.hoja))) {
       const a = acum(sku);
-      suma(a.conteo, r.equipo === "BAVARIA" ? CONTEO_BAVARIA : CONTEO_UNA_PERSONA, u);
+      suma(a.conteo, nombreConteo(r.equipo === "BAVARIA" ? CONTEO_BAVARIA : CONTEO_UNA_PERSONA, sku), u);
       suma(a.ubic, r.ubicacion, u);
       tot.bavaria.codigos.add(sku); tot.bavaria.unidades += u;
     } else if (r.equipo === "OL") {
@@ -201,7 +223,7 @@ export async function armarAnalisisProducto(c: Ciclico | null, rDesde?: string, 
       if (!productos.has(k) && !sobre.has(k)) continue;                   // sin maestro no hay unidades por caja
       const a = calc.get(k), o = sobre.get(k);
       const upc = Number(productos.get(k)?.unidades_por_caja) || 1;
-      const cu = Math.round(((a?.rotas ?? 0) + (a?.contaminadas ?? 0)) * upc);
+      const cu = Math.round(enLitros(k, ((a?.rotas ?? 0) + (a?.contaminadas ?? 0)) * upc));
       const val = o ? Number(o.unidades) || 0 : cu;
       roturas.porCodigo[k] = { rotas: a?.rotas ?? 0, contaminadas: a?.contaminadas ?? 0, unidades: val, calculado: cu, editado: !!o, nota: o?.nota ?? null, n: a?.n ?? 0 };
       roturas.total += val;
