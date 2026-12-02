@@ -451,3 +451,18 @@
 .tr-agregar .tr-ag-pie b { color: var(--c-04203f); font-variant-numeric: tabular-nums }
 .tr-agregar .tr-ag-pie em { font-style: normal; color: #C8102E; font-weight: 700 }
 .tr-agregar .tr-ag-tabla td input::placeholder { color: #A3ACB8 }
+
+/* Datos · agrupar (segregar) por factura, entrega, placa… */
+.fe.tr .tr-dt-agrupar { display: inline-flex; align-items: center; gap: 8px; font: 700 10.5px var(--fe-texto); letter-spacing: .1em; text-transform: uppercase; color: var(--fe-gris) }
+.fe.tr .tr-dt-agrupar > span { white-space: nowrap }
+.fe.tr .tr-dt-agrupar .sel-campo, .fe.tr .tr-dt-agrupar button { min-width: 150px; text-transform: none; letter-spacing: 0 }
+.fe.tr .tr-hoja tbody tr.tr-dt-grupo td {
+  padding: 9px 12px 7px; background: #FFF6D6; border-top: 2px solid #111; border-bottom: 1px solid #E8D48A;
+  font: 500 12px var(--fe-texto); color: var(--fe-tinta); cursor: default;
+}
+.fe.tr .tr-hoja tbody tr.tr-dt-grupo:first-child td { border-top: 0 }
+.fe.tr .tr-hoja tbody tr.tr-dt-grupo td > b { font-size: 10.5px; letter-spacing: .12em; margin-right: 6px }
+.fe.tr .tr-hoja tbody tr.tr-dt-grupo td em { font-style: normal; color: var(--fe-gris) }
+.fe.tr .tr-hoja tbody tr.tr-dt-grupo td > span { margin-left: 14px; color: var(--fe-gris) }
+.fe.tr .tr-hoja tbody tr.tr-dt-grupo td > span b { color: var(--fe-tinta); font-variant-numeric: tabular-nums }
+.fe.tr .tr-hoja tbody tr.tr-dt-grupo .tr-mini { margin-left: 14px; padding: 2px 8px; font-size: 11px }

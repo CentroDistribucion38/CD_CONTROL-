@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { useConfirmar } from "@/components/Confirmar";
 import { useAvisos } from "@/components/Aviso";
 import { Agregar } from "./Agregar";
+import { Selector } from "@/components/Selector";
 
 /**
  * INVENTARIO · TRÁNSITOS · DATOS — LAS TRES TRANSACCIONES COMO HOJAS DE EXCEL.
@@ -29,9 +30,11 @@ type ColD = { k: string; t: string; tipo: Tipo; nn?: boolean };
 type HojaId = "zltic" | "zcr1" | "zexi";
 type Fila = Record<string, string | number | null> & { id: number };
 
-const HOJAS: Record<HojaId, { tabla: string; nombre: string; ayuda: string; suma?: string; cols: ColD[] }> = {
+const HOJAS: Record<HojaId, { tabla: string; nombre: string; ayuda: string; suma?: string; cols: ColD[];
+  /** Por qué se puede agrupar (segregar) la hoja; la primera es la de siempre. */
+  grupos: string[] }> = {
   zltic: {
-    tabla: "tr_zltic", nombre: "ZLTIC", suma: "cantidad",
+    tabla: "tr_zltic", nombre: "ZLTIC", suma: "cantidad", grupos: ["factura", "entrega", "placa", "material", "fecha_sm", "origen"],
     ayuda: "Los tránsitos abiertos del día. Se REEMPLAZA en cada carga: lo que corrijas vale hasta que vuelvas a subir la ZLTIC.",
     cols: [
       { k: "material", t: "MATERIAL", tipo: "txt", nn: true }, { k: "descripcion", t: "DESCRIPCIÓN", tipo: "txt" },
@@ -44,7 +47,7 @@ const HOJAS: Record<HojaId, { tabla: string; nombre: string; ayuda: string; suma
     ],
   },
   zcr1: {
-    tabla: "tr_zcr1", nombre: "ZCR1", suma: "caj_ent",
+    tabla: "tr_zcr1", nombre: "ZCR1", suma: "caj_ent", grupos: ["placa", "documento", "f_entrada", "supervisor"],
     ayuda: "Portería: se va ACUMULANDO carga tras carga. Un renglón con la misma entrada, documentos y placa que otro no se puede repetir.",
     cols: [
       { k: "placa", t: "PLACA", tipo: "txt" }, { k: "f_entrada", t: "F. ENTRADA", tipo: "fecha" }, { k: "doc_exter", t: "DOC.EXTER", tipo: "txt" },
@@ -56,7 +59,7 @@ const HOJAS: Record<HojaId, { tabla: string; nombre: string; ayuda: string; suma
     ],
   },
   zexi: {
-    tabla: "tr_zexi", nombre: "ZEXI", suma: "total",
+    tabla: "tr_zexi", nombre: "ZEXI", suma: "total", grupos: ["material", "almacen", "centro"],
     ayuda: "El stock del almacén de tránsito. Se REEMPLAZA en cada carga. El total no se recalcula solo: si corriges libre, control o bloqueado, corrige también el total.",
     cols: [
       { k: "material", t: "MATERIAL", tipo: "txt", nn: true }, { k: "descripcion", t: "DESCRIPCIÓN", tipo: "txt" },
@@ -185,6 +188,18 @@ export function Datos({ hojaInicial, cuentas, puedeEditar }: {
   const [malos, setMalos] = useState<Map<string, string>>(new Map());
   const [guardado, setGuardado] = useState<"listo" | "espera" | "guardando" | "error">("listo");
   const [agregando, setAgregando] = useState(false);
+  /* SEGREGAR: agrupar la hoja por una columna (factura, entrega, placa…), con un renglón de título y subtotal por
+     grupo. Se recuerda por hoja; en la ZLTIC arranca por factura. */
+  const [agrupar, setAgrupar] = useState<string>("");
+  useEffect(() => {
+    let g = hojaId === "zltic" ? "factura" : "";
+    try { const v = localStorage.getItem(`tr-dt-agrupar-${hojaId}`); if (v !== null) g = v } catch { /* nada */ }
+    setAgrupar(HOJAS[hojaId].grupos.includes(g) ? g : "");
+  }, [hojaId]);
+  function cambiarAgrupar(g: string) {
+    setAgrupar(g); setAncla(null); setPunta(null); setCuantas(PASO);
+    try { localStorage.setItem(`tr-dt-agrupar-${hojaId}`, g) } catch { /* nada */ }
+  }
   const hoja = useRef<HTMLDivElement>(null);
   const arrastre = useRef(false);
   const anclaFila = useRef<number | null>(null);
@@ -240,8 +255,30 @@ export function Datos({ hojaInicial, cuentas, puedeEditar }: {
         return r * orden.dir;
       });
     }
+    /* Agrupado: primero por el grupo (los sin dato al final), y dentro del grupo el orden escogido. sort es estable. */
+    if (agrupar) {
+      const vacio = (x: unknown) => x === null || x === undefined || x === "";
+      v = v.sort((a, b) => {
+        const x = a[agrupar], y = b[agrupar];
+        if (vacio(x)) return vacio(y) ? 0 : 1;
+        if (vacio(y)) return -1;
+        return String(x).localeCompare(String(y), "es", { numeric: true });
+      });
+    }
     return v;
-  }, [filas, filtros, orden, COLS]);
+  }, [filas, filtros, orden, COLS, agrupar]);
+  /** Cuántas filas y cuánto suma cada grupo (sobre todo lo filtrado, no solo lo que se ve). */
+  const grupos = useMemo(() => {
+    const m = new Map<string, { n: number; suma: number }>();
+    if (!agrupar) return m;
+    for (const f of vista) {
+      const k = String(f[agrupar] ?? "");
+      const g = m.get(k) ?? { n: 0, suma: 0 };
+      g.n++; g.suma += H.suma ? Number(f[H.suma]) || 0 : 0;
+      m.set(k, g);
+    }
+    return m;
+  }, [vista, agrupar, H.suma]);
   const enPantalla = vista.slice(0, cuantas);
   const nR = enPantalla.length, nC = COLS.length;
   const hayFiltro = Object.values(filtros).some((x) => x.trim());
@@ -563,6 +600,11 @@ export function Datos({ hojaInicial, cuentas, puedeEditar }: {
         <div className="tr-dt-barra">
           <p className="tr-ayuda">{H.ayuda}</p>
           <div className="tr-dt-acciones">
+            <span className="tr-dt-agrupar">
+              <span>Agrupar por</span>
+              <Selector valor={agrupar} onCambiar={cambiarAgrupar} ariaLabel="Agrupar por" buscar={false} vacio="Sin agrupar"
+                        opciones={[{ valor: "", etiqueta: "Sin agrupar" }, ...H.grupos.map((k) => ({ valor: k, etiqueta: COLS.find((c) => c.k === k)?.t ?? k }))]} />
+            </span>
             {hayFiltro && <button type="button" className="tr-mini" onClick={() => setFiltros({})}>Quitar filtros</button>}
             {hojaId === "zltic" && puedeEditar && (
               <button type="button" className="tr-ico" onClick={() => { void vaciar(); setAgregando(true) }} disabled={cargando || !!errorCarga}
@@ -609,8 +651,28 @@ export function Datos({ hojaInicial, cuentas, puedeEditar }: {
               </thead>
               <tbody>
                 {enPantalla.length === 0 && <tr><td className="nada" colSpan={nC + (puedeEditar ? 1 : 0)}>{filas.length ? "Nada con esos filtros." : `La ${H.nombre} está vacía: súbela en Cargar.`}</td></tr>}
-                {enPantalla.map((f, r) => (
-                  <tr key={f.id} className={[sel.has(f.id) && "sel", corregidas.has(`${f.id}|(fila)`) && "agregada"].filter(Boolean).join(" ")}
+                {enPantalla.map((f, r) => {
+                  const colG = agrupar ? COLS.find((c) => c.k === agrupar) : undefined;
+                  const kG = agrupar ? String(f[agrupar] ?? "") : "";
+                  const nuevoG = !!colG && (r === 0 || String(enPantalla[r - 1][agrupar] ?? "") !== kG);
+                  const g = nuevoG ? grupos.get(kG) : undefined;
+                  return (
+                  <Fragment key={f.id}>
+                  {nuevoG && colG && (
+                    <tr className="tr-dt-grupo">
+                      <td colSpan={nC + (puedeEditar ? 1 : 0)}>
+                        <b>{colG.t}</b> {kG ? ver(f[agrupar], colG.tipo) : <em>(sin {colG.t.toLowerCase()})</em>}
+                        <span>{nf0.format(g?.n ?? 0)} {g?.n === 1 ? "fila" : "filas"}{H.suma && colSuma && <> · {colSuma.t.toLowerCase()} <b>{nf.format(g?.suma ?? 0)}</b></>}</span>
+                        {puedeEditar && (
+                          <button type="button" className="tr-mini" onClick={() => {
+                            const ids = vista.filter((x) => String(x[agrupar] ?? "") === kG).map((x) => x.id);
+                            setSel((s0) => { const n = new Set(s0); const todas = ids.every((i) => n.has(i)); for (const i of ids) { if (todas) n.delete(i); else n.add(i) } return n });
+                          }}>Escoger el grupo</button>
+                        )}
+                      </td>
+                    </tr>
+                  )}
+                  <tr className={[sel.has(f.id) && "sel", corregidas.has(`${f.id}|(fila)`) && "agregada"].filter(Boolean).join(" ")}
                       title={corregidas.has(`${f.id}|(fila)`) ? "Fila agregada a mano" : undefined}>
                     {puedeEditar && (
                       <td className="c"><input type="checkbox" aria-label={`Escoger la fila ${r + 1}`} checked={sel.has(f.id)}
@@ -642,7 +704,9 @@ export function Datos({ hojaInicial, cuentas, puedeEditar }: {
                       );
                     })}
                   </tr>
-                ))}
+                  </Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>
