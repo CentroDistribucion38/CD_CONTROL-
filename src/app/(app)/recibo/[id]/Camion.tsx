@@ -217,7 +217,7 @@ export function Camion({ viaje, estibasIniciales, materiales, origenNombre, tipo
         <span><i style={{ border: "1px solid #c9b05a" }} />Verificada</span>
         <span><i style={{ background: "#fdf0f1", border: "1px solid #C8102E" }} />Novedad</span>
         <span><i style={{ border: "1px dashed #999" }} />Falta</span>
-        {edita && <span><i style={{ background: "var(--c-oro, #F5B800)" }} />Marcadas</span>}
+        {edita && <span><i style={{ background: "#F5B800" }} />Marcadas</span>}
       </div>
 
       <section className="rc-fotos" aria-label="Soporte fotográfico del vehículo">
