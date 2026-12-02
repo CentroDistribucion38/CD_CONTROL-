@@ -109,7 +109,7 @@ function htmlRelacion(cruce: CruceZexi[], texto: string) {
   const filas: Celda[][] = cruce.map((c) => {
     const ok = c.estado === "CUADRA";
     return [C(c.material, "right", true), C(c.descripcion, "left", true), C(c.centro), C(c.almacen),
-      C(nf3.format(c.libre), "right"), C(nf3.format(c.control_cal), "right"), C(nf3.format(c.bloqueado), "right"),
+      C(nf3.format(c.libre + (c.manual_zexi || 0)), "right"), C(nf3.format(c.control_cal), "right"), C(nf3.format(c.bloqueado), "right"),
       C(nf3.format(c.zexi), "right", true), C(c.umb), C(nf3.format(c.transitos), "right", true),
       C(nf3.format(c.diferencia), "right", true, ok ? ESTILO_CHECK.CUADRA : MAL_CHECK), C(c.estado, "center", true, ok ? ESTILO_CHECK.CUADRA : MAL_CHECK)];
   });

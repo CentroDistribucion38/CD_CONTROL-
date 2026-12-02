@@ -285,18 +285,20 @@ export async function armarLibroTransitos(d: DatosLibro): Promise<ArrayBuffer> {
     { col: 23, f: (r) => `IF(OR(B${r}="",R${r}=""),"SIN ETA",IF(B${r}+R${r}>=TODAY(),"A TIEMPO","ATRASADO"))` },
   ] });
 
-  /* 4. ZEXI — el stock del almacén de tránsito contra la ZLTIC */
+  /* 4. ZEXI — el stock del almacén de tránsito contra la ZLTIC. Este archivo se ENVÍA: lo agregado a mano no se ve como
+     tal —ni columnas «a mano» ni hoja aparte—; ya va sumado en el total ZEXI (y en libre utilización) y en los tránsitos,
+     igual que en el cruce de la app, así que la diferencia es simplemente TOTAL ZEXI − TRÁNSITOS. */
   hojaTabla(libro, "ZEXI", [
     { t: "MATERIAL", w: 11, al: "center" }, { t: "DESCRIPCIÓN", w: 36 }, { t: "CE.", w: 7, al: "center" }, { t: "ALM.", w: 7, al: "center" }, { t: "LIBRE UTILIZ.", w: 12, f: "#,##0" },
     { t: "CONTROL CAL.", w: 11, f: "#,##0" }, { t: "BLOQUEADO", w: 11, f: "#,##0" }, { t: "TOTAL ZEXI", w: 12, f: "#,##0" }, { t: "UMB", w: 6, al: "center" },
-    { t: "TRÁNSITOS (ZLTIC)", w: 14, f: "#,##0" }, { t: "A MANO ZEXI", w: 11, f: "#,##0" }, { t: "A MANO ZLTIC", w: 11, f: "#,##0" }, { t: "RENGLONES", w: 10, f: "0" },
+    { t: "TRÁNSITOS (ZLTIC)", w: 14, f: "#,##0" }, { t: "RENGLONES", w: 10, f: "0" },
     { t: "DIFERENCIA", w: 12, f: "#,##0;[Red]-#,##0" }, { t: "ESTADO", w: 13, al: "center" }, { t: "GRUPO", w: 8, al: "center" }, { t: "FAMILIA", w: 10 },
   ], [...d.cruce].sort((a, b) => Math.abs(b.diferencia) - Math.abs(a.diferencia) || a.material.localeCompare(b.material)).map((c) => [
-    Number(c.material) || c.material, c.descripcion ?? "", c.centro ?? "", c.almacen ?? "", c.libre, c.control_cal, c.bloqueado, c.zexi, c.umb ?? "",
-    c.transitos, c.manual_zexi || null, c.manual_zltic || null, c.renglones, c.diferencia, c.estado, c.grupo ?? "", c.familia ?? "",
-  ]), { estadoCol: 14, tabla: "Zexi", formulas: [
-    /* DIFERENCIA = (ZEXI + a mano ZEXI) − (ZLTIC + a mano ZLTIC), como en el cruce de la app. */
-    { col: 13, f: (r) => `(H${r}+N(K${r}))-(J${r}+N(L${r}))` },
+    Number(c.material) || c.material, c.descripcion ?? "", c.centro ?? "", c.almacen ?? "", c.libre + (c.manual_zexi || 0), c.control_cal, c.bloqueado, c.zexi, c.umb ?? "",
+    c.transitos, c.renglones, c.diferencia, c.estado, c.grupo ?? "", c.familia ?? "",
+  ]), { estadoCol: 12, tabla: "Zexi", formulas: [
+    /* DIFERENCIA = TOTAL ZEXI − TRÁNSITOS (los dos ya traen lo agregado a mano, como en el cruce de la app). */
+    { col: 11, f: (r) => `H${r}-J${r}` },
   ] });
 
   /* 5. DATOS ZLTIC — la transacción tal como se cargó */
@@ -321,12 +323,8 @@ export async function armarLibroTransitos(d: DatosLibro): Promise<ArrayBuffer> {
   ]), { tabla: "EntradaZcr1", pestaña: "FF8A8E8A" });
 
   /* 7. Lo agregado a mano en el cruce ZEXI */
-  if (d.manual.length) {
-    hojaTabla(libro, "AGREGADO A MANO", [
-      { t: "MATERIAL", w: 11, al: "center" }, { t: "DESCRIPCIÓN", w: 36 }, { t: "SUMA A", w: 16 }, { t: "CANTIDAD", w: 12, f: "#,##0;[Red]-#,##0" }, { t: "OBSERVACIÓN", w: 36 }, { t: "QUIÉN", w: 18 }, { t: "CUÁNDO", w: 16, f: "dd/mm/yyyy hh:mm" },
-    ], d.manual.map((m) => [Number(m.material) || m.material, m.descripcion ?? "", m.lado === "zexi" ? "Stock (ZEXI)" : "Tránsito (ZLTIC)", m.cantidad, m.observacion ?? "", m.creado_por_nombre ?? "", new Date(m.creado_en)]),
-    { tabla: "AgregadoMano", pestaña: "FF8A8E8A" });
-  }
+  /* Lo agregado a mano NO va en hoja aparte: este archivo se envía (ya va sumado en la ZEXI y los tránsitos). */
+
 
   /* 8. Los maestros */
   hojaTabla(libro, "ETA", [{ t: "CENTRO", w: 10, al: "center" }, { t: "CENTRO DE DISTRIBUCIÓN", w: 26 }, { t: "ETA (DÍAS)", w: 10, f: "0" }],
