@@ -1305,3 +1305,5 @@ begin
 end $$;
 grant execute on function public.tr_agregar_zltic(jsonb) to authenticated;
 notify pgrst, 'reload schema';
+alter table public.tr_causales add column if not exists correos text[] not null default '{}';
+alter table public.tr_causales add column if not exists texto text;

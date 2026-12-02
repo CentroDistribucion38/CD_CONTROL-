@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import Link from "next/link";
 import { useAvisos } from "@/components/Aviso";
-import type { CargaTr, CorreoTr, TipoNov, Transito } from "@/modulos/transitos/datos";
+import type { CargaTr, CausalNov, CorreoTr, TipoNov, Transito } from "@/modulos/transitos/datos";
+import { seccionesCorreo, textoSeccion } from "@/modulos/transitos/secciones";
 import { ordenTransito, posNum } from "@/modulos/transitos/orden";
 
 /**
@@ -21,7 +22,7 @@ type FilaEntrega = {
   entrega: string; factura: string | null; placa: string | null; fecha_sm: string | null; cd: string | null; dias: number | null;
   observacion: string; estado: Transito["estado"]; items: number; estibas: number;
 };
-type Seccion = { tipo: TipoNov; filas: Transito[]; entregas: FilaEntrega[]; atrasadas: number };
+type Seccion = { id: string; tipo: TipoNov; filas: Transito[]; entregas: FilaEntrega[]; atrasadas: number };
 
 const nf0 = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 });
 const nf2 = new Intl.NumberFormat("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -120,27 +121,6 @@ function tablaSeccion(s: Seccion) {
 }
 /** El texto de la sección en el correo (con sus @menciones), como un párrafo normal justo encima de la tabla. */
 const textoHtml = (t?: string) => t?.trim() ? `<p style="margin:2px 0 8px;${FUENTE};font-size:11pt">${esc(t.trim())}</p>` : "";
-/** «Janyjav.Ochoa.O@ab-inbev.com» → «Janyjav Ochoa»: las partes del usuario del correo, sin las iniciales sueltas.
- *  null si el correo no es de una persona con nombre y apellido: un buzón («EntradaInsumos.BasculaBarranquilla») o
- *  un usuario pegado («cruedapr») no se pueden nombrar con @ sin inventar el nombre. */
-function nombreDeCorreo(correo: string): string | null {
-  const partes = correo.split("@")[0].split(/[._-]+/).filter((p) => p.length > 1);
-  if (partes.length < 2 || partes.some((p) => !/^[A-Za-zÁÉÍÓÚÑáéíóúñ][a-záéíóúñ]+$/.test(p))) return null;
-  return partes.map((p) => p[0].toUpperCase() + p.slice(1).toLowerCase()).join(" ");
-}
-/**
- * EL TEXTO DE CADA TABLA CON SU PERSONA. Lo que se escribió en «Texto en el correo» manda tal cual. Las personas de
- * «Avisar a» que el texto todavía no nombra se ponen adelante con su @ («@Jessica Prada @Laura Gonzalez …»), así cada
- * tabla sale dirigida a quien le toca aunque el tipo no tenga texto escrito.
- */
-function textoSeccion(t: Pick<TipoNov, "texto" | "correos">) {
-  const texto = (t.texto ?? "").trim();
-  const sinVocales = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const yaDice = sinVocales(texto);
-  const faltan = [...new Set((t.correos ?? []).map(nombreDeCorreo).filter((n): n is string => !!n))]
-    .filter((n) => !yaDice.includes(sinVocales(n.split(" ")[0])));
-  return [faltan.map((n) => `@${n}`).join(" "), texto].filter(Boolean).join(" ");
-}
 function htmlSeccion(s: Seccion, conTitulo = true) {
   return (conTitulo ? tituloHtml(s.tipo.nombre.toUpperCase(), subSeccion(s)) + textoHtml(textoSeccion(s.tipo)) : "") + tablaSeccion(s);
 }
@@ -204,16 +184,20 @@ function copiarHtml(html: string): boolean {
   return ok;
 }
 
-export function Resumen({ filas: crudas, tipos, hoy, ultima, correo }: { filas: Transito[]; tipos: TipoNov[]; hoy: string; ultima: CargaTr | null; correo: CorreoTr }) {
+export function Resumen({ filas: crudas, tipos, causales, hoy, ultima, correo }: { filas: Transito[]; tipos: TipoNov[]; causales: CausalNov[]; hoy: string; ultima: CargaTr | null; correo: CorreoTr }) {
   const [avisar, avisos] = useAvisos();
   const filas = useMemo(() => [...crudas].sort(ordenTransito), [crudas]);
 
   const secciones: Seccion[] = useMemo(() => tipos.map((t) => {
     const fs = filas.filter((f) => f.tipo_id === t.id);
     const entregas = porEntrega(fs);
-    return { tipo: { ...t, correos: t.correos ?? [], detalle: t.detalle ?? "entrega" }, filas: fs, entregas, atrasadas: entregas.filter((e) => e.estado === "ATRASADO").length };
+    return { id: t.id, tipo: { ...t, correos: t.correos ?? [], detalle: t.detalle ?? "entrega" }, filas: fs, entregas, atrasadas: entregas.filter((e) => e.estado === "ATRASADO").length };
   }), [filas, tipos]);
-  const conDatos = secciones.filter((s) => s.filas.length);
+  /* Las tablas del correo: una por tipo, y aparte las causales que tienen su propio «Avisar a» (Revisión › Maquila → Frideth). */
+  const conDatos: Seccion[] = useMemo(() => seccionesCorreo(tipos, causales, filas).map((s) => {
+    const entregas = porEntrega(s.filas);
+    return { ...s, entregas, atrasadas: entregas.filter((e) => e.estado === "ATRASADO").length };
+  }), [tipos, causales, filas]);
 
   const todas = useMemo(() => porEntrega(filas), [filas]);
   const atrasadas = todas.filter((e) => e.estado === "ATRASADO").length;
@@ -278,7 +262,7 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima, correo }: { filas: 
     const c = correoEntero();
     if (c) copiar(c.html, "todo", `Correo copiado: ${c.tablas} tablas, cada una con su texto`);
   }
-  const copiarSeccion = (s: Seccion) => copiar(htmlSeccion(s, true), s.tipo.id, `Tabla de ${s.tipo.nombre} copiada`);
+  const copiarSeccion = (s: Seccion) => copiar(htmlSeccion(s, true), s.id, `Tabla de ${s.tipo.nombre} copiada`);
   const copiarPT = () => copiar(htmlPT(pt, totalPT, true, correo.texto_pt, correo.correos_pt), "pt", "Tabla de producto en tránsito copiada");
   /**
    * EL EXCEL DE TRÁNSITOS (el TRANSITOS.xlsm de siempre, ya cruzado): RESUMEN y PT como el correo, el cruce completo,
@@ -305,7 +289,7 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima, correo }: { filas: 
         todas<Record<string, unknown>>("tr_manual", "creado_en").catch(() => []), import("@/modulos/transitos/libro"),
       ]);
       const buf = await armarLibroTransitos({
-        hoy, transitos: filas, tipos, correo,
+        hoy, transitos: filas, tipos, causales, correo,
         cruce: cruce.map((c) => ({ ...c, libre: N(c.libre), control_cal: N(c.control_cal), bloqueado: N(c.bloqueado), zexi: N(c.zexi), transitos: N(c.transitos), diferencia: N(c.diferencia),
           manual_zexi: N(c.manual_zexi), manual_zltic: N(c.manual_zltic), manuales: N(c.manuales), renglones: N(c.renglones), facturas: N(c.facturas) })) as never,
         zcr1: zcr1.map((z) => ({ ...z, caj_ent: z.caj_ent == null ? null : N(z.caj_ent), caj_sal: z.caj_sal == null ? null : N(z.caj_sal) })) as never,
@@ -401,10 +385,10 @@ export function Resumen({ filas: crudas, tipos, hoy, ultima, correo }: { filas: 
       {/* ---------- Una tabla por tipo de novedad: lo que se ve es exactamente lo que se copia ---------- */}
       {conDatos.length === 0 && <p className="fe-vacio">Todavía no hay novedades puestas. Ponlas en <Link href="/inventario/transitos">Tránsitos</Link>.</p>}
       {conDatos.map((s) => (
-        <section key={s.tipo.id} id={`tipo-${s.tipo.id}`} className="tr-caja tr-rs-sec">
+        <section key={s.id} id={`tipo-${s.id}`} className="tr-caja tr-rs-sec">
           <div className="tr-rs-cab">
             <div className="tr-rs-titulo" dangerouslySetInnerHTML={{ __html: tituloHtml(s.tipo.nombre.toUpperCase(), subSeccion(s)) }} />
-            <BotonCopiar hecho={copiado === s.tipo.id} onClick={() => copiarSeccion(s)} titulo={`Copiar la tabla de ${s.tipo.nombre}`} />
+            <BotonCopiar hecho={copiado === s.id} onClick={() => copiarSeccion(s)} titulo={`Copiar la tabla de ${s.tipo.nombre}`} />
           </div>
           {textoSeccion(s.tipo) ? <p className="tr-rs-texto">{textoSeccion(s.tipo)}</p> : null}
           <div className="tr-rs-vista" dangerouslySetInnerHTML={{ __html: tablaSeccion(s) }} />

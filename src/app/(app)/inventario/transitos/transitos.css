@@ -501,3 +501,10 @@
 .tr-fx .tr-fx-bot button { height: 34px; min-width: 88px; padding: 0 14px; border: 1px solid #C9CFD8; border-radius: 0; background: #fff; font: 700 13px "IBM Plex Sans", system-ui, sans-serif; color: #04203f; cursor: pointer }
 .tr-fx .tr-fx-bot button.si { background: #FFC300; border-color: #FFC300; color: #111 }
 .tr-fx .tr-fx-bot button:disabled { opacity: .5; cursor: default }
+
+/* Maestro · «Avisar a» propio de una causal (tabla aparte en el correo) */
+.fe.tr .tr-causal-quien { display: block; margin-top: 2px; font: 600 11px var(--fe-texto); color: #0F7A4A }
+.tr-toolbox .tr-cc-ayuda { margin: 8px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--c-5b6b7f) }
+.tr-toolbox .tr-cc-ayuda b { color: var(--c-04203f) }
+.tr-toolbox .tr-cc-mal { margin: 0; font-size: 12.5px; font-weight: 700; color: #C8102E }
+.tr-toolbox textarea.tr-campo { height: auto; padding: 8px 10px; resize: vertical; font: 500 13px "IBM Plex Sans", system-ui, sans-serif }

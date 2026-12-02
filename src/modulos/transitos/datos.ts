@@ -29,7 +29,8 @@ export async function leerCorreo(): Promise<CorreoTr> {
   delete d.id;
   return data ? { ...CORREO_VACIO, ...d, correos_pt: d.correos_pt ?? [] } : CORREO_VACIO;
 }
-export type CausalNov = { id: string; tipo_id: string; nombre: string; orden: number; activo: boolean };
+/** `correos` y `texto`: si la causal tiene su propio «Avisar a», sus renglones salen en su propia tabla del correo. */
+export type CausalNov = { id: string; tipo_id: string; nombre: string; orden: number; activo: boolean; correos?: string[]; texto?: string | null };
 export type CargaTr = { id: string; tipo: "zltic" | "zcr1" | "zexi"; archivo: string | null; filas: number; nuevas: number; creado_en: string; quien: string };
 export type CentroTr = { centro: string; cd: string; eta_dias: number };
 export type MaterialTr = { material: string; descripcion: string | null; unidades_estiba: number | null; familia: string | null; grupo: string | null };
@@ -41,7 +42,7 @@ export async function leerListas(): Promise<{ falta: boolean; tipos: TipoNov[]; 
   const sb = await createClient();
   const [t, c] = await Promise.all([
     sb.from("tr_tipos").select("*").order("orden").order("nombre"),
-    sb.from("tr_causales").select("id, tipo_id, nombre, orden, activo").order("orden").order("nombre"),
+    sb.from("tr_causales").select("*").order("orden").order("nombre"),
   ]);
   return { falta: falta(t.error?.message) || falta(c.error?.message), tipos: (t.data ?? []) as TipoNov[], causales: (c.data ?? []) as CausalNov[] };
 }

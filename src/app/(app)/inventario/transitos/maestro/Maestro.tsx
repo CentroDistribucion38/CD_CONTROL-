@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useConfirmar } from "@/components/Confirmar";
@@ -57,6 +57,8 @@ function Novedades({ tipos, causales, usados, puedeEditar }: { tipos: TipoNov[];
   const [nuevas, setNuevas] = useState<Record<string, string>>({});
   const [correoNuevo, setCorreoNuevo] = useState<Record<string, string>>({});
   const [ocupado, setOcupado] = useState(false);
+  /** La causal cuyo «Avisar a» propio se está editando (toolbox). */
+  const [causalCorreo, setCausalCorreo] = useState<{ c: CausalNov; t: TipoNov } | null>(null);
 
   async function hacer(p: PromiseLike<{ error: { message: string } | null }>, bien: string) {
     setOcupado(true);
@@ -85,6 +87,11 @@ function Novedades({ tipos, causales, usados, puedeEditar }: { tipos: TipoNov[];
   return (
     <>
       {avisos}{ventana}
+      {causalCorreo && (
+        <CorreosCausal causal={causalCorreo.c} tipo={causalCorreo.t} cerrar={() => setCausalCorreo(null)}
+                       guardar={(correos, texto) => hacer(supabase.from("tr_causales").update({ correos, texto: texto || null }).eq("id", causalCorreo.c.id),
+                         correos.length ? `${causalCorreo.t.nombre} › ${causalCorreo.c.nombre}: tabla aparte para ${correos.length} ${correos.length === 1 ? "persona" : "personas"}` : `${causalCorreo.c.nombre} vuelve a la tabla de ${causalCorreo.t.nombre}`)} />
+      )}
       <div className="tr-tipos">
         {tipos.map((t) => {
           const cs = causales.filter((c) => c.tipo_id === t.id);
@@ -101,7 +108,11 @@ function Novedades({ tipos, causales, usados, puedeEditar }: { tipos: TipoNov[];
                 {cs.length === 0 && <li className="vacio">Sin causales: se puede poner el tipo solo.</li>}
                 {cs.map((c) => (
                   <li key={c.id} className={c.activo ? "" : "apagado"}>
-                    <span>{c.nombre}</span>
+                    <span>{c.nombre}
+                      {(c.correos ?? []).length > 0 && <small className="tr-causal-quien" title={(c.correos ?? []).join(", ")}>✉ {(c.correos ?? []).length === 1 ? c.correos![0].split("@")[0] : `${c.correos!.length} correos`} · tabla aparte</small>}
+                    </span>
+                    {puedeEditar && <button type="button" className="tr-mini" disabled={ocupado} onClick={() => setCausalCorreo({ c, t })}
+                                            title="A quién va esta causal en el correo: si tiene sus propias personas, sale en su propia tabla">Avisar a</button>}
                     {puedeEditar && <>
                       <button type="button" className="tr-mini" disabled={ocupado} onClick={() => renombrar("tr_causales", c.id, c.nombre)}>Renombrar</button>
                       <button type="button" className="tr-mini" disabled={ocupado} onClick={() => prender("tr_causales", c.id, !c.activo, c.nombre)}>{c.activo ? "Apagar" : "Prender"}</button>
@@ -409,5 +420,72 @@ function Correo({ correo, puedeEditar }: { correo: CorreoTr; puedeEditar: boolea
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * «AVISAR A» DE UNA CAUSAL (toolbox). «Maquila es con Frideth»: si una causal tiene sus propias personas, sus renglones
+ * salen en el correo en su PROPIA tabla («REVISIÓN · MAQUILA») dirigida a ellas, y el resto del tipo sigue con las del
+ * tipo. Sin personas, la causal vuelve a la tabla de su tipo. El texto es opcional: si se deja vacío, se usa el del
+ * tipo sin sus @menciones.
+ */
+function CorreosCausal({ causal, tipo, cerrar, guardar }: {
+  causal: CausalNov; tipo: TipoNov; cerrar: () => void;
+  guardar: (correos: string[], texto: string) => Promise<boolean>;
+}) {
+  const [correos, setCorreos] = useState<string[]>(causal.correos ?? []);
+  const [nuevo, setNuevo] = useState("");
+  const [texto, setTexto] = useState(causal.texto ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [guardando, setGuardando] = useState(false);
+  useEffect(() => {
+    const t = (e: KeyboardEvent) => { if (e.key === "Escape") cerrar() };
+    window.addEventListener("keydown", t);
+    return () => window.removeEventListener("keydown", t);
+  }, [cerrar]);
+  function agregar() {
+    const lista = nuevo.split(/[;,\s]+/).map((x) => x.trim()).filter(Boolean);
+    if (!lista.length) return;
+    const malos = lista.filter((x) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+    if (malos.length) { setError(`No está bien escrito: ${malos.join(", ")}`); return }
+    const ya = new Set(correos.map((x) => x.toLowerCase()));
+    setCorreos([...correos, ...lista.filter((x) => !ya.has(x.toLowerCase()))]);
+    setNuevo(""); setError(null);
+  }
+  async function listo() {
+    setGuardando(true);
+    const ok = await guardar(correos, texto.trim());
+    setGuardando(false);
+    if (ok) cerrar();
+  }
+  return (
+    <div className="cf-velo" role="dialog" aria-modal="true" aria-labelledby="tr-cc-titulo" onClick={(e) => { if (e.target === e.currentTarget) cerrar() }}>
+      <div className="cf-caja tr-toolbox">
+        <p className="tr-tb-ojo">{tipo.nombre.toUpperCase()} › {causal.nombre.toUpperCase()}</p>
+        <h2 id="tr-cc-titulo">Avisar a</h2>
+        <p className="tr-cc-ayuda">Con personas aquí, los renglones de <b>{causal.nombre}</b> salen en el correo en su <b>propia tabla</b> («{tipo.nombre.toUpperCase()} · {causal.nombre.toUpperCase()}») dirigida a ellas, y van al Para. Sin nadie, siguen en la tabla de {tipo.nombre}.</p>
+        <form onSubmit={(e) => { e.preventDefault(); if (nuevo.trim()) agregar(); else void listo() }}>
+          <div className="tr-tb-campo"><span>Correos</span>
+            <div className="tr-correos">
+              {correos.length === 0 && <em>Nadie · va con {tipo.nombre}</em>}
+              {correos.map((c) => <span key={c} className="tr-correo">{c}<button type="button" aria-label={`Quitar ${c}`} onClick={() => setCorreos(correos.filter((x) => x !== c))}>×</button></span>)}
+            </div>
+          </div>
+          <div className="tr-tb-dos" style={{ gridTemplateColumns: "1fr auto" }}>
+            <input className="tr-campo" type="text" value={nuevo} onChange={(e) => setNuevo(e.target.value)} placeholder="frideth.garcia@ab-inbev.com" aria-label="Correo nuevo" />
+            <button type="button" className="tr-mini" onClick={agregar} disabled={!nuevo.trim()}>Agregar</button>
+          </div>
+          {error && <p className="tr-cc-mal" role="alert">{error}</p>}
+          <label className="tr-tb-campo"><span>Texto en el correo (opcional)</span>
+            <textarea className="tr-campo" rows={3} value={texto} onChange={(e) => setTexto(e.target.value)}
+                      placeholder={`Si lo dejas vacío: el de ${tipo.nombre} sin sus @menciones. Las personas de arriba se ponen solas con su @.`} />
+          </label>
+          <div className="cf-botones">
+            <button type="button" className="cf-btn plano" onClick={cerrar}>Cancelar</button>
+            <button type="submit" className="cf-btn" disabled={guardando}>{guardando ? "Guardando…" : "Guardar"}</button>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 }

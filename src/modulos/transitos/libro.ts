@@ -9,7 +9,8 @@
  * Es puro: recibe los datos ya leídos y devuelve el archivo. Se arma en el navegador (exceljs se carga al pedirlo).
  */
 import ExcelJS from "exceljs";
-import type { CruceZexi, ManualTr, MaterialTr, CentroTr, TipoNov, Transito } from "./datos";
+import type { CausalNov, CruceZexi, ManualTr, MaterialTr, CentroTr, TipoNov, Transito } from "./datos";
+import { seccionesCorreo, textoSeccion } from "./secciones";
 import { ordenTransito, posNum } from "./orden";
 
 export type FilaZcr1Base = {
@@ -19,7 +20,7 @@ export type FilaZcr1Base = {
 };
 export type FilaZexiBase = { material: string; descripcion: string | null; centro: string | null; almacen: string | null; libre: number; control_cal: number; bloqueado: number; total: number; umb: string | null };
 export type DatosLibro = {
-  hoy: string; transitos: Transito[]; tipos: TipoNov[]; cruce: CruceZexi[]; zcr1: FilaZcr1Base[]; zexi: FilaZexiBase[];
+  hoy: string; transitos: Transito[]; tipos: TipoNov[]; causales?: CausalNov[]; cruce: CruceZexi[]; zcr1: FilaZcr1Base[]; zexi: FilaZexiBase[];
   centros: CentroTr[]; materiales: MaterialTr[]; manual: ManualTr[]; correo: { saludo: string; texto_pt: string };
 };
 
@@ -201,7 +202,7 @@ function seccion(p: Pizarra, s: Seccion) {
   const atr = ents.filter((e) => e.estado === "ATRASADO").length;
   if (s.tipo.detalle === "item") {
     p.titulo(s.tipo.nombre.toUpperCase(), `${s.filas.length} ítems · ${ents.length} entregas`);
-    p.texto(s.tipo.texto ?? "");
+    p.texto(textoSeccion(s.tipo));
     p.cabecera(["MATERIAL", "DESCRIPCIÓN", "NoENTREGA", "POS", "FACTURA", "ALM", "ORIGEN", "CANTIDAD", "NoPEDIDO", "NOVEDAD", "ESTADO"]);
     let total = 0;
     for (let i = 0; i < s.filas.length;) {
@@ -217,7 +218,7 @@ function seccion(p: Pizarra, s: Seccion) {
     return;
   }
   p.titulo(s.tipo.nombre.toUpperCase(), `${ents.length} ${ents.length === 1 ? "entrega" : "entregas"}${atr ? ` · ${atr} ${atr === 1 ? "atrasada" : "atrasadas"}` : ""}`);
-  p.texto(s.tipo.texto ?? "");
+  p.texto(textoSeccion(s.tipo));
   p.cabecera(["S.M.", "FACTURA", "NoENTREGA", "PLACA", "CD", "DÍAS", "NOVEDAD", "ESTADO"]);
   for (const e of ents) p.fila([{ v: fecha(e.fecha_sm), b: true, f: "dd/mm/yyyy" }, { v: Number(e.factura) || e.factura }, { v: Number(e.entrega) || e.entrega, b: true }, { v: e.placa || "(en blanco)" },
     { v: e.cd, b: true }, { v: e.dias, b: true }, { v: e.obs, al: "left", b: true }, { v: e.estado, estado: e.estado }]);
@@ -227,8 +228,8 @@ export async function armarLibroTransitos(d: DatosLibro): Promise<ArrayBuffer> {
   const libro = new ExcelJS.Workbook();
   libro.creator = "CONTROL · CD38"; libro.created = new Date();
   const ts = [...d.transitos].sort(ordenTransito);
-  const tipos = [...d.tipos].sort((a, b) => a.orden - b.orden);
-  const secciones = tipos.map((t) => ({ tipo: t, filas: ts.filter((f) => f.tipo_id === t.id) })).filter((s) => s.filas.length);
+  /* Las mismas tablas del correo: una por tipo y aparte las causales con su propio «Avisar a». */
+  const secciones = seccionesCorreo(d.tipos, d.causales ?? [], ts);
 
   /* 1. RESUMEN — el correo */
   {
