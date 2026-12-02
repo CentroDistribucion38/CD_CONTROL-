@@ -46,13 +46,17 @@ export function seccionesCorreo(tipos: TipoNov[], causales: CausalNov[], filas: 
     const base: TipoNov = { ...t, correos: t.correos ?? [], detalle: t.detalle ?? "entrega" };
     const fs = filas.filter((f) => f.tipo_id === t.id);
     const propias = causales.filter((c) => c.tipo_id === t.id && (c.correos ?? []).length > 0).sort((a, b) => a.orden - b.orden);
-    const aparte = new Set(propias.map((c) => c.id));
-    out.push({ id: t.id, tipo: base, filas: fs.filter((f) => !f.causal_id || !aparte.has(f.causal_id)) });
+    /* El renglón es de la causal por su id o, si no, por el NOMBRE de la causal (sin tildes ni mayúsculas): así no se
+       escapa uno que quedó con otra causal del mismo nombre (una repetida o una de antes de renombrar). */
+    const n = (x: string | null | undefined) => (x ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+    const deCausal = (f: Transito, c: CausalNov) => f.causal_id === c.id || (!!f.causal && n(f.causal) === n(c.nombre));
+    const aparte = (f: Transito) => propias.some((c) => deCausal(f, c));
+    out.push({ id: t.id, tipo: base, filas: fs.filter((f) => !aparte(f)) });
     for (const c of propias) {
       out.push({
         id: `${t.id}:${c.id}`,
         tipo: { ...base, id: `${t.id}:${c.id}`, nombre: `${t.nombre} · ${c.nombre}`, correos: c.correos ?? [], texto: (c.texto ?? "").trim() || sinMenciones(t.texto ?? "") },
-        filas: fs.filter((f) => f.causal_id === c.id),
+        filas: fs.filter((f) => deCausal(f, c) && propias.find((x) => deCausal(f, x)) === c),
       });
     }
   }
