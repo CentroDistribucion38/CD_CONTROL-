@@ -343,7 +343,7 @@ export function AnalisisProducto({ datos, puedeEditar, guardadoEn, enProduccion 
         </p>
         {datos.noEntran.length > 0 && (
           <details className="ad-nota">
-            <summary>No entran: {datos.noEntran.length} {datos.noEntran.length === 1 ? "código" : "códigos"} de la plantilla (envase u otra familia)</summary>
+            <summary>No entran: {datos.noEntran.length} {datos.noEntran.length === 1 ? "código" : "códigos"} de la plantilla (no se contaron, envase u otra familia)</summary>
             <p>{datos.noEntran.map((x) => `${x.codigo} (${x.tipo} · ${x.motivo})`).join(" · ")}</p>
           </details>
         )}

@@ -150,19 +150,28 @@ export async function armarAnalisisProducto(c: Ciclico | null, rDesde?: string, 
     }
   }
 
+  /* QUÉ CÓDIGOS ENTRAN AL ANÁLISIS: los que se CONTARON en el cíclico (y los que traiga una novedad del lado conteo,
+     si son de sus familias). La ZEXI y las demás novedades del lado SAP, y las roturas, entran SOLO para esos códigos:
+     «aquí solo debe mostrarme la rotura de los SKU que conté, y la ZEXI». Lo de SAP de un código que no se contó no es
+     una diferencia del cíclico: va a «no entran» con su motivo. */
   const noEntran: AnalisisProducto["noEntran"] = [];
+  const enAnalisis = new Set(tot.bavaria.codigos);
+  const motivoFuera = (sku: string) => {
+    const p = productos.get(sku);
+    return p && (p.tipo_material ?? "PRODUCTO") !== "PRODUCTO" ? "envase" : !esDelCiclico(sku) ? `familia ${p?.familia ?? "—"}` : "no se contó";
+  };
   for (const x of novedades) {
-    if (x.lado === "NO SUMA") continue;
+    if (x.lado !== "CONTEO") continue;
     const sku = String(x.codigo);
-    /* Lo que Bavaria contó entra siempre; lo demás, si es producto de las familias del cíclico. */
-    if (!tot.bavaria.codigos.has(sku) && !esDelCiclico(sku)) {
-      const p = productos.get(sku);
-      noEntran.push({ codigo: sku, tipo: x.tipo, motivo: p && (p.tipo_material ?? "PRODUCTO") !== "PRODUCTO" ? "envase" : `familia ${p?.familia ?? "—"}` });
-      continue;
-    }
-    const a = acum(sku);
-    const nombre = x.documento ? `${x.tipo} · ${x.documento}` : x.tipo;
-    suma(x.lado === "SAP" ? a.sap : a.conteo, nombre, x.unidades);
+    if (!enAnalisis.has(sku) && !esDelCiclico(sku)) { noEntran.push({ codigo: sku, tipo: x.tipo, motivo: motivoFuera(sku) }); continue }
+    enAnalisis.add(sku);
+    suma(acum(sku).conteo, x.documento ? `${x.tipo} · ${x.documento}` : x.tipo, x.unidades);
+  }
+  for (const x of novedades) {
+    if (x.lado !== "SAP") continue;
+    const sku = String(x.codigo);
+    if (!enAnalisis.has(sku)) { noEntran.push({ codigo: sku, tipo: x.tipo, motivo: motivoFuera(sku) }); continue }
+    suma(acum(sku).sap, x.documento ? `${x.tipo} · ${x.documento}` : x.tipo, x.unidades);
   }
 
   /* LAS ROTURAS DE PRODUCTO TERMINADO (Quiebra en sitio): lo que se rompió o se contaminó ya no está en la bodega y SAP todavía
@@ -188,7 +197,7 @@ export async function armarAnalisisProducto(c: Ciclico | null, rDesde?: string, 
       calc.set(String(r.codigo).trim(), { rotas: Number(r.rotas) || 0, contaminadas: Number(r.contaminadas) || 0, n: Number(r.reportes) || 0 });
     }
     for (const k of new Set([...calc.keys(), ...sobre.keys()])) {
-      if (!tot.bavaria.codigos.has(k) && !esDelCiclico(k)) continue;     // solo el producto del cíclico (o lo que Bavaria contó)
+      if (!enAnalisis.has(k)) continue;                                   // solo los códigos que se contaron
       if (!productos.has(k) && !sobre.has(k)) continue;                   // sin maestro no hay unidades por caja
       const a = calc.get(k), o = sobre.get(k);
       const upc = Number(productos.get(k)?.unidades_por_caja) || 1;
