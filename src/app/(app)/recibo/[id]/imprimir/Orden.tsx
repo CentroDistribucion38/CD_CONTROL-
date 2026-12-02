@@ -3,7 +3,8 @@
 /**
  * LA ORDEN DE RECIBO IMPRESA. Es el formato de papel (FORMATO ORDEN RECIBO T1) ya lleno:
  *   hoja 1 · encabezado con el logo de Bavaria, las tablas por familia con TODOS los materiales del área de trabajo
- *            (lo recibido lleno, lo demás en blanco, como el papel), el sider con sus 36 estibas, observaciones y firmas;
+ *            (lo recibido lleno, lo demás en blanco, como el papel), el sider con sus 36 estibas, observaciones y la firma
+ *            del funcionario (sin la del conductor);
  *   hoja 2 · lo que hay que bloquear: SKU, FV, cantidad y novedad.
  * Carta, sin márgenes del navegador; se imprime o se guarda como PDF desde el botón.
  */
@@ -132,7 +133,6 @@ export function Orden({ viaje, estibas, materiales, origen, destino, verificador
         </div>
         <div className="or-obs"><b>Observaciones:</b> {viaje.observacion ?? ""}</div>
         <div className="or-firmas">
-          <div><span /><b>NOMBRE CONDUCTOR</b></div>
           <div><span>{verificador}</span><b>FUNCIONARIO O.L. / AUXILIAR DEPÓSITO</b></div>
         </div>
       </section>

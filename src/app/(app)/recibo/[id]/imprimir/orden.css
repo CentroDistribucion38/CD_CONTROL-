@@ -41,7 +41,7 @@
 .or-sv.inv .or-tipo { left: 2px }
 .or-cuenta { text-align: right; font-size: 8px }
 .or-obs { border: 1.2px solid var(--or-l); min-height: .45in; padding: 3px 5px; font-size: 8px }
-.or-firmas { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2in; padding: .25in .3in 0; margin-top: auto }
+.or-firmas { display: grid; grid-template-columns: 3.4in; justify-content: center; padding: .25in .3in 0; margin-top: auto }
 .or-firmas div { display: flex; flex-direction: column; align-items: center }
 .or-firmas span { width: 100%; min-height: 14px; border-bottom: 1px solid var(--or-l); text-align: center; font-size: 9px; padding-bottom: 2px }
 .or-firmas b { font-size: 7.5px; margin-top: 3px }
