@@ -9,6 +9,7 @@ import { useAvisos } from "@/components/Aviso";
 import { Selector, type OpcionSel } from "@/components/Selector";
 import type { CargaTr, CausalNov, TipoNov, Transito } from "@/modulos/transitos/datos";
 import { ordenTransito, posNum } from "@/modulos/transitos/orden";
+import { FiltroExcel, type ValorFiltro } from "./FiltroExcel";
 
 /**
  * TRÁNSITOS · LA TABLA DE LA ZLTIC Y SUS NOVEDADES, QUE SE USA COMO EXCEL.
@@ -89,6 +90,14 @@ function comparar(niveles: Nivel[]) {
     return ordenTransito(a, b);
   };
 }
+/* LO QUE SE VE EN CADA COLUMNA, para su filtro tipo Excel (la lista de valores con «(Vacías)»). */
+const VALOR_FILTRO: Record<string, (f: Transito) => string> = {
+  pla: (f) => f.placa ?? "", ent: (f) => f.entrega, fac: (f) => f.factura ?? "",
+  mat: (f) => `${f.material}${f.descripcion ? ` · ${f.descripcion}` : ""}`,
+  can: (f) => f.cantidad == null ? "" : String(f.cantidad), est: (f) => f.estibas == null ? "" : String(f.estibas),
+  ori: (f) => `${f.alm_origen ?? ""}${f.cd ? ` · ${f.cd}` : ""}`, arr: (f) => dmy(f.arribo), eta: (f) => f.estado,
+  por: (f) => dmy(f.f_entrada), tipo: (f) => f.tipo ?? "", causal: (f) => f.causal ?? "", obs: (f) => f.observacion ?? "",
+};
 const NOMBRE_COL = (id: string) => COLS.find((c) => c.id === id)?.titulo.replace(" · salida", "").replace(" · pos", "") ?? id;
 
 /* El portapapeles de Excel: tabuladores y saltos de línea, con comillas cuando una celda los trae dentro. */
@@ -152,9 +161,17 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
     for (const f of filas) c[f.estado]++;
     return c;
   }, [filas]);
+  /* FILTROS DE COLUMNA, COMO EN EXCEL: por cada columna, los valores que se dejan ver (sin la columna = todo). */
+  const [colFiltros, setColFiltros] = useState<Record<string, Set<string>>>({});
+  const [filtroAbierto, setFiltroAbierto] = useState<{ col: string; ancla: HTMLElement } | null>(null);
+  const pasaColumnas = (f: Transito, salvo?: string) => {
+    for (const [col, ok] of Object.entries(colFiltros)) if (col !== salvo && !ok.has(VALOR_FILTRO[col](f).trim())) return false;
+    return true;
+  };
   const visibles = useMemo(() => {
     const t = sinTilde(q.trim());
     return filas.filter((f) => {
+      if (!pasaColumnas(f)) return false;
       if (estado !== "todos" && f.estado !== estado) return false;
       if (cd && (f.cd ?? "Sin centro") !== cd) return false;
       if (nov === "sin" && f.tipo_id) return false;
@@ -163,7 +180,32 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
       if (t && !sinTilde(`${f.factura ?? ""} ${f.entrega} ${f.material} ${f.descripcion ?? ""} ${f.placa ?? ""} ${f.centro_destino ?? ""} ${f.alm_origen ?? ""} ${f.pedido ?? ""} ${f.causal ?? ""} ${f.observacion ?? ""}`).includes(t)) return false;
       return true;
     });
-  }, [filas, estado, cd, nov, q]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filas, estado, cd, nov, q, colFiltros]);
+  /** La lista del filtro de una columna: sus valores entre lo que dejan los demás filtros (como Excel), con cuántos hay. */
+  const valoresDe = (col: string): ValorFiltro[] => {
+    const t = sinTilde(q.trim());
+    const m = new Map<string, { n: number; k: string | number | null }>();
+    for (const f of filas) {
+      if (estado !== "todos" && f.estado !== estado) continue;
+      if (cd && (f.cd ?? "Sin centro") !== cd) continue;
+      if (nov === "sin" && f.tipo_id) continue;
+      if (nov === "con" && !f.tipo_id) continue;
+      if (nov && nov !== "sin" && nov !== "con" && f.tipo_id !== nov) continue;
+      if (t && !sinTilde(`${f.factura ?? ""} ${f.entrega} ${f.material} ${f.descripcion ?? ""} ${f.placa ?? ""} ${f.centro_destino ?? ""} ${f.alm_origen ?? ""} ${f.pedido ?? ""} ${f.causal ?? ""} ${f.observacion ?? ""}`).includes(t)) continue;
+      if (!pasaColumnas(f, col)) continue;
+      const v = VALOR_FILTRO[col](f).trim();
+      const x = m.get(v) ?? { n: 0, k: CLAVE[col]?.(f) ?? v };
+      x.n++; m.set(v, x);
+    }
+    /* Los que ya estaban marcados y ahora no salen con los otros filtros, igual se listan (en 0) para poder quitarlos. */
+    for (const v of colFiltros[col] ?? []) if (!m.has(v)) m.set(v, { n: 0, k: v });
+    return [...m].sort(([, a], [, b]) => {
+      if (a.k == null || b.k == null) return a.k == null ? 1 : -1;
+      return typeof a.k === "number" && typeof b.k === "number" ? a.k - b.k : String(a.k).localeCompare(String(b.k), "es", { numeric: true });
+    }).map(([v, x]) => ({ v, n: x.n }));
+  };
+  const nColFiltros = Object.keys(colFiltros).length;
   const [orden, setOrden] = useState<Nivel[]>([]);
   /* El orden escogido se recuerda en este navegador para la próxima vez. */
   useEffect(() => { try { const o = JSON.parse(localStorage.getItem("tr-orden") ?? "[]"); if (Array.isArray(o)) setOrden(o.filter((n: Nivel) => CLAVE[n.col])) } catch { /* sin memoria */ } }, []);
@@ -762,7 +804,23 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
                       opciones={COLS.filter((c) => !orden.some((n) => n.col === c.id)).map((c) => ({ valor: c.id, etiqueta: NOMBRE_COL(c.id) }))} className="tr-orden-sel" />
           )}
           {orden.length > 0 && <button type="button" className="tr-mini" onClick={() => setOrden([])}>Volver al de siempre</button>}
+          {nColFiltros > 0 && (
+            <span className="tr-fx-activos">
+              <span className="rot">Filtros</span>
+              {Object.entries(colFiltros).map(([col, ok]) => (
+                <button key={col} type="button" className="tr-chip" onClick={() => setColFiltros((x) => { const n = { ...x }; delete n[col]; return n })}
+                        title="Quitar este filtro">{NOMBRE_COL(col)}: {ok.size === 1 ? ([...ok][0] || "(Vacías)") : `${ok.size} valores`} ×</button>
+              ))}
+              {nColFiltros > 1 && <button type="button" className="tr-mini" onClick={() => setColFiltros({})}>Quitar filtros</button>}
+            </span>
+          )}
         </div>
+        {filtroAbierto && (
+          <FiltroExcel key={filtroAbierto.col} titulo={NOMBRE_COL(filtroAbierto.col)} valores={valoresDe(filtroAbierto.col)} elegidos={colFiltros[filtroAbierto.col] ?? null}
+                       ancla={filtroAbierto.ancla} cerrar={() => setFiltroAbierto(null)}
+                       ordenar={(dir) => setOrden([{ col: filtroAbierto.col, dir }])}
+                       aplicar={(sel2) => { const col = filtroAbierto.col; setColFiltros((x) => { const n = { ...x }; if (sel2) n[col] = sel2; else delete n[col]; return n }) }} />
+        )}
         <div className="tr-tabla tr-hoja" ref={hoja} tabIndex={0} onKeyDown={tecla} aria-label="Tabla de tránsitos. Flechas para moverse, Ctrl+C y Ctrl+V para copiar y pegar.">
           <table>
             <thead>
@@ -772,6 +830,12 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
                   <th key={col.id} className={(col.n ? "n " : "") + (col.edita && puedeEditar ? "ed " : "") + (rango && c >= rango.c1 && c <= rango.c2 ? "en" : "")}
                       onMouseDown={(e) => bajarEnTitulo(e, c)} title="Clic: toma la columna">
                     {col.titulo}{col.edita && puedeEditar && <i aria-hidden>✎</i>}
+                    <button type="button" className={"tr-fx-bt" + (colFiltros[col.id] ? " on" : "")} onMouseDown={(e) => e.stopPropagation()}
+                            onClick={(e) => { e.stopPropagation(); const a = e.currentTarget; setFiltroAbierto((x) => x?.col === col.id ? null : { col: col.id, ancla: a }) }}
+                            title={colFiltros[col.id] ? `Filtrado: ${colFiltros[col.id].size} ${colFiltros[col.id].size === 1 ? "valor" : "valores"}` : `Filtrar ${NOMBRE_COL(col.id)}`}
+                            aria-label={`Filtrar ${NOMBRE_COL(col.id)}`} aria-expanded={filtroAbierto?.col === col.id}>
+                      {colFiltros[col.id] ? <svg viewBox="0 0 12 12" aria-hidden><path d="M1 2h10L7 6.5V11L5 10V6.5z" /></svg> : "▾"}
+                    </button>
                     {(() => {
                       const i = orden.findIndex((n) => n.col === col.id), n = orden[i];
                       return (

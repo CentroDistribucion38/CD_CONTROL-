@@ -466,3 +466,38 @@
 .fe.tr .tr-hoja tbody tr.tr-dt-grupo td > span { margin-left: 14px; color: var(--fe-gris) }
 .fe.tr .tr-hoja tbody tr.tr-dt-grupo td > span b { color: var(--fe-tinta); font-variant-numeric: tabular-nums }
 .fe.tr .tr-hoja tbody tr.tr-dt-grupo .tr-mini { margin-left: 14px; padding: 2px 8px; font-size: 11px }
+
+/* ---------- Filtro de columna como en Excel (▾ en cada título) ---------- */
+.fe.tr .tr-fx-bt {
+  display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-left: 4px; padding: 0;
+  border: 1px solid transparent; border-radius: 0; background: transparent; color: var(--fe-gris); font-size: 10px; cursor: pointer; vertical-align: middle;
+}
+.fe.tr .tr-fx-bt:hover { border-color: var(--fe-linea); background: #fff; color: var(--fe-tinta) }
+.fe.tr .tr-fx-bt.on { background: #111; border-color: #111; color: #FFC300 }
+.fe.tr .tr-fx-bt svg { width: 10px; height: 10px; fill: currentColor }
+.fe.tr .tr-fx-activos { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: 10px; padding-left: 12px; border-left: 1px solid var(--fe-linea) }
+.tr-fx, .tr-fx * { box-sizing: border-box }
+.tr-fx {
+  position: fixed; z-index: 80; width: 300px; background: #fff; border: 1px solid #C9CFD8; border-top: 3px solid #FFC300;
+  box-shadow: 0 12px 32px rgba(4, 32, 63, .18); font: 500 13px "IBM Plex Sans", system-ui, sans-serif; color: #04203f;
+  text-transform: none; letter-spacing: 0; text-align: left; cursor: default;
+}
+.tr-fx .tr-fx-ord { display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding: 0 12px; border: 0; border-bottom: 1px solid #EEF1F5; background: #fff; font: inherit; color: inherit; text-align: left; cursor: pointer }
+.tr-fx .tr-fx-ord b { display: inline-block; width: 30px; font: 800 10.5px "IBM Plex Sans", system-ui, sans-serif; color: #2340a0 }
+.tr-fx .tr-fx-ord:hover:not(:disabled) { background: #FFF6D6 }
+.tr-fx .tr-fx-ord:disabled { color: #A3ACB8; cursor: default }
+.tr-fx .tr-fx-buscar { display: block; width: calc(100% - 24px); height: 32px; margin: 10px 12px 6px; padding: 0 9px; border: 1px solid #C9CFD8; border-radius: 0; font: inherit; color: inherit }
+.tr-fx .tr-fx-buscar:focus { outline: none; border-color: #111 }
+.tr-fx .tr-fx-lista { max-height: 250px; overflow: auto; margin: 0 12px; border: 1px solid #E1E6EC; padding: 4px 0 }
+.tr-fx .tr-fx-lista label { display: flex; align-items: center; gap: 8px; padding: 4px 9px; cursor: pointer; line-height: 1.3 }
+.tr-fx .tr-fx-lista label:hover { background: #F4F6F9 }
+.tr-fx .tr-fx-lista label span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.tr-fx .tr-fx-lista label em { font-style: normal; font-size: 11px; color: #8A94A3; font-variant-numeric: tabular-nums }
+.tr-fx .tr-fx-lista label.todo { font-weight: 700; border-bottom: 1px solid #EEF1F5; margin-bottom: 2px }
+.tr-fx .tr-fx-lista label.vacias span { font-style: italic; color: #5b6b7f }
+.tr-fx .tr-fx-lista input { width: 15px; height: 15px; margin: 0; accent-color: #111; flex: none }
+.tr-fx .tr-fx-lista p { margin: 8px 10px; color: #5b6b7f }
+.tr-fx .tr-fx-bot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px }
+.tr-fx .tr-fx-bot button { height: 34px; min-width: 88px; padding: 0 14px; border: 1px solid #C9CFD8; border-radius: 0; background: #fff; font: 700 13px "IBM Plex Sans", system-ui, sans-serif; color: #04203f; cursor: pointer }
+.tr-fx .tr-fx-bot button.si { background: #FFC300; border-color: #FFC300; color: #111 }
+.tr-fx .tr-fx-bot button:disabled { opacity: .5; cursor: default }
