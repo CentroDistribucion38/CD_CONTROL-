@@ -27,6 +27,8 @@ export { ROTURA_PT };
 
 export const ZEXI_PRODUCTO = "ZEXI PRODUCTO";
 export const CONTEO_BAVARIA = "CONTEO BAVARIA (cíclico)";
+/** El conteo de una hoja que contó UNA sola persona del operador (sin pareja): suma igual que el de Bavaria. */
+export const CONTEO_UNA_PERSONA = "CONTEO (hoja de una persona)";
 
 /** Por código: las cajas rotas y contaminadas del período, lo calculado en unidades y lo que vale (corregido o no). */
 export type RoturaPT = { rotas: number; contaminadas: number; unidades: number; calculado: number; editado: boolean; nota: string | null; n: number };
@@ -94,9 +96,10 @@ export async function armarAnalisisProducto(c: Ciclico | null, rDesde?: string, 
   for (const p of productos.values()) maestroSistema[p.sku] = { upc: Number(p.unidades_por_caja) || 1, cpe: Number(p.cajas_por_estiba) || 0, caja: null };
   if (!c) return { ...vacio, maestroSistema };
 
-  const [cnt, nov] = await Promise.all([
+  const [cnt, nov, mie] = await Promise.all([
     supabase.rpc("inv_ciclico_conteo", { p_fiscal: c.id }),
     supabase.from("prod_dif_novedades").select("tipo, lado, documento, codigo, unidades, archivo, subido_en").eq("fiscal_id", c.id).order("id").limit(20000),
+    supabase.from("inv_fiscal_miembros").select("hoja_id, equipo, inv_fiscal_hojas!inner(numero)").eq("fiscal_id", c.id).limit(5000),
   ]);
   if (cnt.error || nov.error) {
     const m = (cnt.error ?? nov.error)!.message;
@@ -119,12 +122,25 @@ export async function armarAnalisisProducto(c: Ciclico | null, rDesde?: string, 
   const acum = (sku: string) => por.get(sku) ?? por.set(sku, { conteo: new Map(), sap: new Map(), ubic: new Map(), ol: null }).get(sku)!;
   const suma = (m: Map<string, number>, k: string, v: number) => m.set(k, (m.get(k) ?? 0) + v);
 
+  /* LAS HOJAS DE UNA SOLA PERSONA. En el cíclico una hoja puede ir con una sola persona («No aplica · la hoja la cuenta
+     una sola persona»): no hay cruce y ESE conteo es el conteo, sea quien sea que la contó. Sin esto, una hoja contada
+     solo por el operador quedaba como «no suma» y el análisis salía con el conteo en cero. Las hojas con pareja siguen
+     igual: suma Bavaria y el operador es para comparar. */
+  const equiposPorHoja = new Map<number, Set<string>>();
+  for (const m of (mie.data ?? []) as unknown as { equipo: string; inv_fiscal_hojas: { numero: number } | { numero: number }[] }[]) {
+    const h = Array.isArray(m.inv_fiscal_hojas) ? m.inv_fiscal_hojas[0] : m.inv_fiscal_hojas;
+    if (!h) continue;
+    if (!equiposPorHoja.has(h.numero)) equiposPorHoja.set(h.numero, new Set());
+    equiposPorHoja.get(h.numero)!.add(m.equipo);
+  }
+  const deUnaPersona = (hoja: number) => !mie.error && (equiposPorHoja.get(hoja)?.size ?? 0) === 1;
+
   const tot = { bavaria: { codigos: new Set<string>(), unidades: 0 }, ol: { codigos: new Set<string>(), unidades: 0 } };
   for (const r of contado) {
     const u = Number(r.unidades) || 0, sku = String(r.sku);
-    if (r.equipo === "BAVARIA") {
+    if (r.equipo === "BAVARIA" || deUnaPersona(Number(r.hoja))) {
       const a = acum(sku);
-      suma(a.conteo, CONTEO_BAVARIA, u);
+      suma(a.conteo, r.equipo === "BAVARIA" ? CONTEO_BAVARIA : CONTEO_UNA_PERSONA, u);
       suma(a.ubic, r.ubicacion, u);
       tot.bavaria.codigos.add(sku); tot.bavaria.unidades += u;
     } else if (r.equipo === "OL") {

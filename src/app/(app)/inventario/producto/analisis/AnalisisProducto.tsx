@@ -260,7 +260,7 @@ export function AnalisisProducto({ datos, puedeEditar, guardadoEn, enProduccion 
 
       <div className="ad-k ad-k4">
         <div><span>SAP</span><b>{n(tot.sap)}</b><small>unidades · ZEXI y novedades</small></div>
-        <div><span>CONTEO BAVARIA</span><b>{n(tot.conteo)}</b><small>unidades · {n(datos.contado.bavaria.codigos)} códigos contados</small></div>
+        <div title="Lo que cuenta para la diferencia: lo de Bavaria y el de las hojas que contó una sola persona (más las novedades del lado conteo)"><span>CONTEO</span><b>{n(tot.conteo)}</b><small>unidades · {n(datos.contado.bavaria.codigos)} códigos contados</small></div>
         <div className="skus" title="Lo que contó el operador logístico: no suma, sirve para ver si la pareja coincidió">
           <span>CONTÓ EL OPERADOR</span><b>{n(datos.contado.ol.unidades)}</b><small>{n(datos.contado.ol.codigos)} códigos · no suma</small>
         </div>
