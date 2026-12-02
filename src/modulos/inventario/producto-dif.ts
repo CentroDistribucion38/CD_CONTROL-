@@ -182,10 +182,9 @@ export async function armarAnalisisProducto(c: Ciclico | null, rDesde?: string, 
     }
   }
 
-  /* QUÉ CÓDIGOS ENTRAN AL ANÁLISIS: los que se CONTARON en el cíclico (y los que traiga una novedad del lado conteo,
-     si son de sus familias). La ZEXI y las demás novedades del lado SAP, y las roturas, entran SOLO para esos códigos:
-     «aquí solo debe mostrarme la rotura de los SKU que conté, y la ZEXI». Lo de SAP de un código que no se contó no es
-     una diferencia del cíclico: va a «no entran» con su motivo. */
+  /* QUÉ CÓDIGOS ENTRAN AL ANÁLISIS: los que se CONTARON en el cíclico, los que traiga una novedad del lado conteo (si
+     son de sus familias) y TODO lo que traiga SAP (la ZEXI), para ver también lo que está en SAP y nadie contó; la tabla
+     se filtra por familia. Las roturas suman solo a los que se contaron. */
   const noEntran: AnalisisProducto["noEntran"] = [];
   const enAnalisis = new Set(tot.bavaria.codigos);
   const motivoFuera = (sku: string) => {
@@ -199,10 +198,16 @@ export async function armarAnalisisProducto(c: Ciclico | null, rDesde?: string, 
     enAnalisis.add(sku);
     suma(acum(sku).conteo, x.documento ? `${x.tipo} · ${x.documento}` : x.tipo, x.unidades);
   }
+  /* LO DE SAP ENTRA TODO (la ZEXI y las novedades del lado SAP), de cualquier familia: así se ve lo que SAP tiene y nadie
+     contó, y se filtra por familia arriba de la tabla. Solo queda por fuera lo que no es producto (envase). Las roturas,
+     en cambio, suman solo a los códigos que se contaron. */
+  const contados = new Set(enAnalisis);
   for (const x of novedades) {
     if (x.lado !== "SAP") continue;
     const sku = String(x.codigo);
-    if (!enAnalisis.has(sku)) { noEntran.push({ codigo: sku, tipo: x.tipo, motivo: motivoFuera(sku) }); continue }
+    const p = productos.get(sku);
+    if (p && (p.tipo_material ?? "PRODUCTO") !== "PRODUCTO") { noEntran.push({ codigo: sku, tipo: x.tipo, motivo: "envase" }); continue }
+    enAnalisis.add(sku);
     suma(acum(sku).sap, x.documento ? `${x.tipo} · ${x.documento}` : x.tipo, x.unidades);
   }
 
@@ -229,7 +234,7 @@ export async function armarAnalisisProducto(c: Ciclico | null, rDesde?: string, 
       calc.set(String(r.codigo).trim(), { rotas: Number(r.rotas) || 0, contaminadas: Number(r.contaminadas) || 0, n: Number(r.reportes) || 0 });
     }
     for (const k of new Set([...calc.keys(), ...sobre.keys()])) {
-      if (!enAnalisis.has(k)) continue;                                   // solo los códigos que se contaron
+      if (!contados.has(k)) continue;                                     // solo los códigos que se contaron
       if (!productos.has(k) && !sobre.has(k)) continue;                   // sin maestro no hay unidades por caja
       const a = calc.get(k), o = sobre.get(k);
       const upc = Number(productos.get(k)?.unidades_por_caja) || 1;
