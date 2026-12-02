@@ -340,7 +340,9 @@ export function ControlCiclico({ personas, ciclicos, cerradasIniciales, ahora, p
   const hoy = diaColombia(ahora);
   const nombre = useMemo(() => new Map(personas.map((p) => [p.id, p.nombre])), [personas]);
   const { vigentes, historial } = useMemo(() => separarHistorial(ciclicos, hoy), [ciclicos, hoy]);
-  const todos = modo === "historial" ? historial : vigentes;
+  /* El historial trae TODOS los cíclicos (el de hoy y los de los últimos días también), del más nuevo al más viejo:
+     un conteo enviado se busca aquí apenas se envía, sin esperar a que «pase» al historial. */
+  const todos = modo === "historial" ? [...ciclicos].sort((a, b) => b.fecha.localeCompare(a.fecha)) : vigentes;
   const [selId, setSelId] = useState<string | null>(null);
   const sel = todos.find((f) => f.id === selId) ?? todos[0] ?? null;
 
@@ -707,7 +709,7 @@ export function ControlCiclico({ personas, ciclicos, cerradasIniciales, ahora, p
           <h1>{modo === "historial" ? "Historial cíclico" : "Control cíclico"}</h1>
           <p className="sub">
             {modo === "historial"
-              ? "Los cíclicos que ya pasaron, con el mismo detalle: cada hoja, su cruce y el Excel de los conteos."
+              ? "Todos los cíclicos, del más reciente al más viejo, con el mismo detalle: cada hoja, su cruce y el Excel de los conteos."
               : <>Cómo va cada hoja: lo que lleva cada uno, si el cruce coincide y si ya <b>enviaron el conteo</b>. Desde aquí se exportan los conteos a Excel.</>}
           </p>
         </div>
@@ -716,9 +718,6 @@ export function ControlCiclico({ personas, ciclicos, cerradasIniciales, ahora, p
       {mal && <p className="cl-mal" role="alert">{mal}</p>}
       {ciclicos.length === 0 && (
         <p className="fe-vacio">Todavía no hay ningún inventario cíclico. Se arma en el <Link href="/inventario/producto/ciclico">Plan cíclico</Link>.</p>
-      )}
-      {modo === "historial" && ciclicos.length > 0 && historial.length === 0 && (
-        <p className="fe-vacio">Todavía no hay cíclicos anteriores. Cuando pasen unos días, el Control cíclico los manda aquí.</p>
       )}
       {(modo === "historial" ? todos.length > 0 : todos.length > 1) && (
         <SelectorInventario actual={sel?.id ?? null} escoger={setSelId}
