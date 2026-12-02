@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { misPermisos } from "@/lib/permisos";
 import {
-  OPERADORES, dispara, estadoDe, inicioPeriodo, textoDisparo, textoMeta,
+  OPERADORES, dispara, estadoDe, inicioPeriodo, partirId, textoDisparo, textoMeta,
   type Disparador, type Estado, type Indicador, type Op, type Resultado, type Turno,
 } from "@/modulos/gestion/semaforo";
 
@@ -31,7 +31,9 @@ export async function guardarResultados(fecha: string, turnoId: string | null, f
   if (!lista.length) return { error: "No hay nada que guardar." };
 
   const supabase = await createClient();
-  const ids = [...new Set(lista.map((f) => f.indicador_id))];
+  /* Un renglón puede ser el PI en OTRA área que también lo usa (id `${pi}~${area}`): se guarda en el PI de verdad,
+     marcado con esa área. En su propia área va sin área (proceso_id null), como siempre. */
+  const ids = [...new Set(lista.map((f) => partirId(f.indicador_id).id))];
   const [ind, tur] = await Promise.all([
     supabase.from("gestion_indicadores").select("*").in("id", ids),
     supabase.from("gestion_turnos").select("*"),
@@ -44,7 +46,9 @@ export async function guardarResultados(fecha: string, turnoId: string | null, f
   let guardados = 0;
   const tocados: string[] = [];
   for (const f of lista) {
-    const raw = indicadores.get(f.indicador_id);
+    const partes = partirId(f.indicador_id);
+    const raw = indicadores.get(partes.id);
+    const area = partes.area && raw && partes.area !== raw.proceso_id ? partes.area : null;
     /* Un KPI no se captura: solo agrupa a sus PI (la meta y los números van en ellos). */
     if (!raw || raw.tipo === "kpi") continue;
     const i: Indicador = {
@@ -57,16 +61,18 @@ export async function guardarResultados(fecha: string, turnoId: string | null, f
     const turno = i.captura === "turnos" && i.frecuencia === "dia" ? turnoId : null;
     if (i.captura === "turnos" && i.frecuencia === "dia" && !turno) continue;
 
-    let q = supabase.from("gestion_resultados").select("id").eq("indicador_id", i.id).eq("fecha", dia);
+    /* select("*") y el área se filtra aquí: así sigue andando aunque falte correr el SQL de áreas. */
+    let q = supabase.from("gestion_resultados").select("*").eq("indicador_id", i.id).eq("fecha", dia);
     q = turno ? q.eq("turno_id", turno) : q.is("turno_id", null);
-    const ya = await q.maybeSingle();
-    if (ya.error) return { error: msj(ya.error.message) };
+    const yaTodos = await q;
+    if (yaTodos.error) return { error: msj(yaTodos.error.message) };
+    const ya = { data: ((yaTodos.data ?? []) as { id: string; proceso_id?: string | null }[]).find((x) => (x.proceso_id ?? null) === area) ?? null };
 
     if (f.valor == null || !Number.isFinite(f.valor)) {
       if (ya.data) {
         const b = await supabase.from("gestion_resultados").delete().eq("id", ya.data.id);
         if (b.error) return { error: msj(b.error.message) };
-        guardados++; tocados.push(i.id);
+        guardados++; tocados.push(f.indicador_id);
       }
       continue;
     }
@@ -76,28 +82,30 @@ export async function guardarResultados(fecha: string, turnoId: string | null, f
     };
     const r = ya.data
       ? await supabase.from("gestion_resultados").update(fila).eq("id", ya.data.id).select("id").single()
-      : await supabase.from("gestion_resultados").insert({ indicador_id: i.id, fecha: dia, turno_id: turno, ...fila }).select("id").single();
+      : await supabase.from("gestion_resultados").insert({ indicador_id: i.id, fecha: dia, turno_id: turno, ...(area ? { proceso_id: area } : {}), ...fila }).select("id").single();
     if (r.error) return { error: msj(r.error.message) };
-    guardados++; tocados.push(i.id);
+    guardados++; tocados.push(f.indicador_id);
   }
 
   /* ¿SALTÓ ALGÚN DISPARADOR? Se miran los resultados más recientes de cada indicador tocado. */
   let disparados = 0;
-  for (const id of new Set(tocados)) {
+  for (const renglon of new Set(tocados)) {
+    const { id, area: a0 } = partirId(renglon);
     const raw = indicadores.get(id)!;
+    const area = a0 && a0 !== raw.proceso_id ? a0 : null;
     const i: Indicador = { ...raw, meta_valor: Number(raw.meta_valor), amarillo_valor: num(raw.amarillo_valor), rojo_valor: num(raw.rojo_valor),
       decimales: Number(raw.decimales), disparo_consecutivos: Number(raw.disparo_consecutivos) };
     if (!i.disparo_activo) continue;
-    const rec = await supabase.from("gestion_resultados").select("*").eq("indicador_id", id)
-      .order("fecha", { ascending: false }).limit(60);
-    if (rec.error) return { error: msj(rec.error.message) };
+    const rec0 = await supabase.from("gestion_resultados").select("*").eq("indicador_id", id).order("fecha", { ascending: false }).limit(400);
+    if (rec0.error) return { error: msj(rec0.error.message) };
+    const rec = { data: (rec0.data ?? []).filter((x) => ((x as { proceso_id?: string | null }).proceso_id ?? null) === area).slice(0, 60) };
     /* Más nuevo primero: por día y, dentro del día, por el orden del turno. */
     const orden = (r: Resultado) => (r.turno_id ? turnos.get(r.turno_id)?.orden ?? 0 : 0);
     const rs = ((rec.data ?? []) as Resultado[]).sort((a, b) => (a.fecha === b.fecha ? orden(b) - orden(a) : a.fecha < b.fecha ? 1 : -1));
     if (!dispara(i, rs.map((r) => r.estado as Estado))) continue;
     const ultimo = rs[0];
     const dis = await supabase.from("gestion_disparadores").insert({
-      indicador_id: id, resultado_id: ultimo.id, fecha: ultimo.fecha, turno_id: ultimo.turno_id, valor: ultimo.valor,
+      indicador_id: id, ...(area ? { proceso_id: area } : {}), resultado_id: ultimo.id, fecha: ultimo.fecha, turno_id: ultimo.turno_id, valor: ultimo.valor,
       meta: textoMeta(i), regla: textoDisparo(i),
     });
     /* 23505 = ya hay uno activo para este indicador: no se abre otro encima. */
@@ -165,6 +173,10 @@ export type FormIndicador = Omit<Indicador, "id" | "orden" | "activo"> & { id?: 
 
 const opOk = (o: unknown): o is Op => OPERADORES.some((x) => x.k === o);
 
+function normalNombre(t: string) {
+  return t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9%]+/g, " ").trim();
+}
+
 export async function guardarIndicador(f: FormIndicador) {
   if (!(await puedeMaestro())) return { error: "No tienes permiso para editar el Maestro." };
   const nombre = f.nombre.trim();
@@ -180,7 +192,15 @@ export async function guardarIndicador(f: FormIndicador) {
   /* Lo que no es diario no se captura por turno. */
   const captura = f.frecuencia === "dia" ? f.captura : "unico";
 
+  if (f.id) f = { ...f, id: partirId(f.id).id };
   const supabase = await createClient();
+  /* SIN DUPLICADOS: no se crea otro indicador con el mismo nombre (sin contar mayúsculas, tildes ni espacios).
+     Si ya existe, se usa ese en las áreas que lo necesiten («Áreas que usan este PI»). */
+  {
+    const { data: todos } = await supabase.from("gestion_indicadores").select("id, codigo, nombre, tipo").eq("tipo", f.tipo).limit(5000);
+    const igual = (todos ?? []).find((x) => x.id !== f.id && normalNombre(String(x.nombre)) === normalNombre(nombre));
+    if (igual) return { error: `Ya existe ${igual.codigo} «${igual.nombre}». Úsalo en tu área en vez de crear otro igual.`, existe: igual.id as string };
+  }
   if (f.tipo === "pi") {
     const { data: padre } = await supabase.from("gestion_indicadores").select("tipo").eq("id", f.padre_id!).maybeSingle();
     if (!padre || padre.tipo !== "kpi") return { error: "El padre de un PI tiene que ser un KPI." };
@@ -248,6 +268,7 @@ export async function sacarPis(kpiId: string, pis: string[]) {
 /** Desactivar no borra: sus resultados y disparadores se conservan, solo deja de pedirse. */
 export async function activarIndicador(id: string, activo: boolean) {
   if (!(await puedeMaestro())) return { error: "No tienes permiso para editar el Maestro." };
+  id = partirId(id).id;   // un PI en otra área se cambia en el PI de verdad (es uno solo)
   const supabase = await createClient();
   const { error } = await supabase.from("gestion_indicadores").update({ activo }).eq("id", id);
   if (error) return { error: msj(error.message) };
@@ -262,6 +283,16 @@ export async function activarIndicador(id: string, activo: boolean) {
 export async function eliminarIndicador(id: string) {
   if (!(await puedeMaestro())) return { error: "No tienes permiso para cambiar indicadores (hace falta Maestro de Gestión en editar)." };
   const supabase = await createClient();
+  /* «Eliminar» el PI en OTRA área que lo usa = esa área deja de usarlo (el PI y lo capturado se conservan). */
+  const partes = partirId(id);
+  if (partes.area) {
+    const { data, error: e1 } = await supabase.from("gestion_indicadores").select("procesos").eq("id", partes.id).maybeSingle();
+    if (e1) return { error: msj(e1.message) };
+    const { error: e2 } = await supabase.from("gestion_indicadores").update({ procesos: ((data?.procesos ?? []) as string[]).filter((x) => x !== partes.area) }).eq("id", partes.id);
+    if (e2) return { error: msj(e2.message) };
+    refrescar();
+    return { ok: true };
+  }
   const [r, d, h] = await Promise.all([
     supabase.from("gestion_resultados").select("id", { count: "exact", head: true }).eq("indicador_id", id),
     supabase.from("gestion_disparadores").select("id", { count: "exact", head: true }).eq("indicador_id", id),
@@ -283,6 +314,7 @@ export async function eliminarIndicador(id: string) {
  * resultado en adelante.
  */
 export async function cambiarDesdeTablero(id: string, f: { nombre: string; meta_op: Op; meta_valor: number; disparo_activo: boolean; disparo_consecutivos: number }) {
+  id = partirId(id).id;   // un PI en otra área se cambia en el PI de verdad (es uno solo)
   /* Solo Maestro en editar: es lo que deja escribir la base (RLS de gestion_indicadores). */
   if (!(await puedeMaestro())) return { error: "No tienes permiso para cambiar indicadores (hace falta Maestro de Gestión en editar)." };
   const nombre = (f.nombre ?? "").trim();
@@ -342,3 +374,21 @@ export async function eliminarArea(id: string) {
 }
 
 export type DisparadorFila = Disparador;
+
+/**
+ * LAS ÁREAS QUE USAN UN PI (sin copiarlo). «Que de los que tengo pueda usarlo para otros procesos porque ya están
+ * creados»: el PI sigue siendo uno (su código, su meta), y cada área de la lista lo ve en su tablero y captura su dato.
+ */
+export async function areasDePi(id: string, areas: string[]) {
+  if (!(await puedeMaestro())) return { error: "No tienes permiso para cambiar indicadores (hace falta Maestro de Gestión en editar)." };
+  const real = partirId(id).id;
+  const supabase = await createClient();
+  const { data, error: e0 } = await supabase.from("gestion_indicadores").select("tipo, proceso_id").eq("id", real).maybeSingle();
+  if (e0) return { error: msj(e0.message) };
+  if (!data || data.tipo !== "pi") return { error: "Solo un PI se usa en varias áreas." };
+  const lista = [...new Set(areas.filter((a) => a && a !== data.proceso_id))];
+  const { error } = await supabase.from("gestion_indicadores").update({ procesos: lista }).eq("id", real);
+  if (error) return { error: /procesos/.test(error.message) ? "Falta correr en Supabase el SQL 2026-12-gestion-pi-areas.sql." : msj(error.message) };
+  refrescar();
+  return { ok: true };
+}

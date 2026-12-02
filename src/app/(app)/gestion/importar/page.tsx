@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function ImportarPage() {
   const hoy = hoyBogota();
-  const [datos, permisos] = await Promise.all([leerGestion(hoy, hoy), misPermisos()]);
+  const [datos, permisos] = await Promise.all([leerGestion(hoy, hoy, { expandir: false }), misPermisos()]);
   if (datos.error) return <Falta ojo="GESTIÓN · IMPORTAR" falta={datos.falta} error={datos.error} />;
 
   return (

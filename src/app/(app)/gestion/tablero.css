@@ -330,3 +330,18 @@
 
 /* UNM: la unidad de medida de cada indicador, entre la meta y el disparador. */
 .gs .tb-t td.fu .tb-ed { justify-content: center; font-weight: 700 }
+
+/* SIN DUPLICADOS · los que ya existen con un nombre parecido, para usarlos en vez de crear otro */
+.gs .fi-parecidos { border: 1px solid #F5B800; background: #fffaeb; padding: 8px 0 0 }
+.gs .fi-parecidos > b { display: block; padding: 0 12px 6px; font-size: 13px; color: var(--c-04203f) }
+.gs .fi-parecidos .fb-pi { background: #fff }
+
+/* ÁREAS QUE USAN EL PI · el mismo PI en varias áreas, cada una con su dato */
+.gs .fi-areas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px }
+.gs .fi-area { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 4px 0 12px; border: 1px solid var(--c-d5dce5); background: #fff; font: 600 13px "IBM Plex Sans", system-ui, sans-serif; border-radius: 0 }
+.gs .fi-area small { font-weight: 500; color: var(--fe-gris) }
+.gs .fi-area.duena { padding-right: 12px; background: #111; color: #fff; border-color: #111 }
+.gs .fi-area.duena small { color: #F5B800 }
+.gs .fi-area.entra { background: #fff4c7 }
+.gs .fi-area button { width: 28px; height: 28px; border: 0; background: none; font-size: 18px; line-height: 1; color: #9b0d22; cursor: pointer }
+.gs .fi-areas select { min-height: 36px; border-radius: 0 }

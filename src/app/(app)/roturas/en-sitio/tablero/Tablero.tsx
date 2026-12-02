@@ -531,9 +531,7 @@ export function Tablero({ roturas, nombres, manda, correcciones, revisadas, segu
                     </td>
                     <td>{r.material_nombre}</td>
                     <td className="tb-num">{r.unidades}
-                      {manda && correcciones[r.id]?.length > 0 && (
-                        <span className="tb-corregida" title={`Corregida: antes ${correcciones[r.id][correcciones[r.id].length - 1].antes_rotas} rotas${correcciones[r.id][correcciones[r.id].length - 1].antes_contaminadas ? ` y ${correcciones[r.id][correcciones[r.id].length - 1].antes_contaminadas} contaminadas` : ""}`}>corregida</span>
-                      )}</td>
+                      {/* «Corregida» no se marca en la lista (ya está conciliado): se ve solo al abrir el caso, en su historial. */}</td>
                     {/* EN EER NO HAY CONTAMINADAS: es envase vacío, no
                         hay líquido que se pueda contaminar. Un cero ahí
                         diría «se contaminaron cero» —un dato— y lo que

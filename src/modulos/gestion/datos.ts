@@ -20,6 +20,7 @@ function indicador(r: Record<string, unknown>): Indicador {
     amarillo_valor: num(r.amarillo_valor), rojo_valor: num(r.rojo_valor),
     nivel_reunion: Number(r.nivel_reunion ?? 1) === 2 ? 2 : 1,
     turnos: Array.isArray(r.turnos) ? (r.turnos as string[]) : [],
+    procesos: Array.isArray(r.procesos) ? (r.procesos as string[]) : [],
     disparo_consecutivos: Number(r.disparo_consecutivos ?? 1),
   };
 }
@@ -28,7 +29,14 @@ function indicador(r: Record<string, unknown>): Indicador {
  * Los resultados se piden por rango de fechas (y no todos): un tablero necesita el día y la última semana.
  * Los disparadores van todos (activos y cerrados), que son pocos.
  */
-export async function leerGestion(desde: string, hasta: string): Promise<DatosGestion> {
+/**
+ * UN PI EN VARIAS ÁREAS, SIN COPIAS. Un PI es uno solo (un código, una meta), pero varias áreas lo pueden usar y cada
+ * una captura SU resultado. Para el tablero, cada área que lo usa (fuera de la suya) sale como un renglón propio con
+ * id `${id}~${area}`; sus resultados y disparadores (guardados con proceso_id = esa área) se le pegan a ese renglón.
+ * Así el tablero, la captura y los disparadores siguen trabajando renglón por renglón. Con `expandir: false` (Maestro,
+ * Importar) se ven los PI tal cual.
+ */
+export async function leerGestion(desde: string, hasta: string, op: { expandir?: boolean } = {}): Promise<DatosGestion> {
   const supabase = await createClient();
   const [t, p, i, r, d] = await Promise.all([
     supabase.from("gestion_turnos").select("*").order("orden").order("nombre"),
@@ -44,12 +52,25 @@ export async function leerGestion(desde: string, hasta: string): Promise<DatosGe
       falta: /does not exist|schema cache|Could not find/i.test(err.message), error: err.message,
     };
   }
+  const reales = (i.data ?? []).map((x) => indicador(x as Record<string, unknown>));
+  const expandir = op.expandir !== false;
+  const suya = new Map(reales.map((x) => [x.id, x.proceso_id]));
+  /* El renglón al que va un resultado / disparador: el del PI en su área, o el del PI en la otra área que lo capturó. */
+  const renglon = (indicadorId: string, area: string | null | undefined) =>
+    expandir && area && suya.has(indicadorId) && area !== suya.get(indicadorId) ? `${indicadorId}~${area}` : indicadorId;
+  const virtuales: Indicador[] = expandir
+    ? reales.filter((x) => x.tipo === "pi" && (x.procesos ?? []).length)
+        .flatMap((x) => [...new Set(x.procesos)].filter((a) => a && a !== x.proceso_id).map((a) => ({ ...x, id: `${x.id}~${a}`, proceso_id: a, base_id: x.id, procesos: [] })))
+    : [];
   return {
     turnos: (t.data ?? []) as Turno[],
     procesos: (p.data ?? []) as Proceso[],
-    indicadores: (i.data ?? []).map((x) => indicador(x as Record<string, unknown>)),
-    resultados: (r.data ?? []).map((x) => ({ ...(x as Resultado), valor: Number((x as Resultado).valor), estado: (x as Resultado).estado === "verde" ? "verde" as const : "rojo" as const })),
-    disparadores: (d.data ?? []).map((x) => ({ ...(x as Disparador), valor: Number((x as Disparador).valor) })),
+    indicadores: [...reales, ...virtuales],
+    resultados: (r.data ?? []).map((x) => {
+      const y = x as Resultado;
+      return { ...y, indicador_id: renglon(y.indicador_id, y.proceso_id), valor: Number(y.valor), estado: y.estado === "verde" ? "verde" as const : "rojo" as const };
+    }),
+    disparadores: (d.data ?? []).map((x) => { const y = x as Disparador; return { ...y, indicador_id: renglon(y.indicador_id, y.proceso_id), valor: Number(y.valor) } }),
     falta: false, error: null,
   };
 }

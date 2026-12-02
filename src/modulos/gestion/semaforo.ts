@@ -54,7 +54,16 @@ export type Indicador = {
   responsable: string | null;
   disparo_activo: boolean; disparo_en: "rojo" | "amarillo"; disparo_consecutivos: number;
   orden: number; activo: boolean;
+  /** Otras ÁREAS que también usan este PI (además de proceso_id, la suya): cada una captura su propio resultado. */
+  procesos?: string[];
+  /** En la vista por área: el PI de verdad del que sale este renglón (id = `${base_id}~${proceso_id}`). */
+  base_id?: string;
 };
+/** El id de un PI en otra área es `${idReal}~${area}`: aquí se separa en sus dos partes. */
+export function partirId(id: string): { id: string; area: string | null } {
+  const i = id.indexOf("~");
+  return i < 0 ? { id, area: null } : { id: id.slice(0, i), area: id.slice(i + 1) };
+}
 
 /** El 5 Why de un disparador (uno por disparador): responsable, los cinco por qué y la causa raíz. */
 export type Analisis = {
@@ -84,12 +93,12 @@ export const etapaDe = (d: Pick<Disparador, "estado">, tieneAnalisis: boolean): 
   d.estado === "cerrado" ? "cerrado" : d.estado === "descartado" ? "descartado" : tieneAnalisis ? "analisis" : "pendiente";
 
 export type Resultado = {
-  id: string; indicador_id: string; fecha: string; turno_id: string | null;
+  id: string; indicador_id: string; fecha: string; turno_id: string | null; proceso_id?: string | null;
   valor: number; estado: Estado; comentario: string | null; capturado_en: string;
 };
 
 export type Disparador = {
-  id: string; indicador_id: string; resultado_id: string | null; fecha: string; turno_id: string | null;
+  id: string; indicador_id: string; resultado_id: string | null; fecha: string; turno_id: string | null; proceso_id?: string | null;
   valor: number; meta: string | null; regla: string | null;
   estado: "activo" | "cerrado" | "descartado"; nota: string | null;
   creado_en: string; cerrado_en: string | null;

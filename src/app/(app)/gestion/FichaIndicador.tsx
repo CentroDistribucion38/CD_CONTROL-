@@ -4,14 +4,16 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useAvisos } from "@/components/Aviso";
 import { useConfirmar } from "@/components/Confirmar";
-import { FRECUENCIAS, OPERADORES, textoDisparo, textoMeta, type Indicador, type Op, type Proceso, type Turno } from "@/modulos/gestion/semaforo";
-import { activarIndicador, eliminarIndicador, guardarIndicador, ligarPis, sacarPis } from "./actions";
+import { FRECUENCIAS, OPERADORES, partirId, textoDisparo, textoMeta, type Indicador, type Op, type Proceso, type Turno } from "@/modulos/gestion/semaforo";
+import { activarIndicador, areasDePi, eliminarIndicador, guardarIndicador, ligarPis, sacarPis } from "./actions";
 
 /* El formulario trabaja con texto (lo que se escribe) y se convierte al guardar. */
 type Form = {
   id?: string; codigo: string; nombre: string; tipo: "kpi" | "pi"; padre_id: string; proceso_id: string; nivel_reunion: 1 | 2;
   unidad: string; decimales: string; meta_op: Op; meta_valor: string; frecuencia: "dia" | "semana" | "mes"; captura: "turnos" | "unico";
   turnos: string[]; responsable: string; disparo_activo: boolean; disparo_consecutivos: string; orden: string; activo: boolean;
+  /** Las OTRAS áreas que usan este PI (cada una captura su dato). */
+  procesos: string[];
 };
 const aNum = (t: string): number | null => { const s = t.trim().replace(/\s/g, "").replace(",", "."); return s !== "" && Number.isFinite(Number(s)) ? Number(s) : null };
 
@@ -20,7 +22,7 @@ export function nuevoIndicador(turnos: Turno[], area: string | null, padre?: Ind
   return {
     codigo: "", nombre: "", tipo: padre ? "pi" : "kpi", padre_id: padre?.id ?? "", proceso_id: area ?? "", nivel_reunion: 1,
     unidad: "%", decimales: "2", meta_op: "<=", meta_valor: "", frecuencia: "dia", captura: "turnos",
-    turnos: turnos.filter((t) => t.activo).map((t) => t.id), responsable: "", disparo_activo: true, disparo_consecutivos: "3", orden: "0", activo: true,
+    turnos: turnos.filter((t) => t.activo).map((t) => t.id), responsable: "", disparo_activo: true, disparo_consecutivos: "3", orden: "0", activo: true, procesos: [],
   };
 }
 /** «Sin turnos marcados» en la base quiere decir todos: en la ficha salen todos marcados. */
@@ -29,7 +31,22 @@ export const deIndicador = (i: Indicador, turnos: Turno[]): Form => ({
   unidad: i.unidad, decimales: String(i.decimales), meta_op: i.meta_op, meta_valor: String(i.meta_valor).replace(".", ","),
   frecuencia: i.frecuencia, captura: i.captura, turnos: i.turnos.length ? i.turnos : turnos.filter((t) => t.activo).map((t) => t.id), responsable: i.responsable ?? "",
   disparo_activo: i.disparo_activo, disparo_consecutivos: String(i.disparo_consecutivos), orden: String(i.orden), activo: i.activo,
+  procesos: i.base_id ? [] : i.procesos ?? [],
 });
+/** Nombre comparable: sin mayúsculas, tildes ni signos. */
+const normal = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9%]+/g, " ").trim();
+const PALABRAS_VACIAS = new Set(["de", "del", "la", "el", "los", "las", "por", "en", "y", "a", "al", "con", "para"]);
+/** ¿Se parecen? Comparten la mayoría de las palabras que importan (o uno contiene al otro). */
+function parecido(a: string, b: string): boolean {
+  const x = normal(a), y = normal(b);
+  if (!x || !y) return false;
+  if (x === y || (x.length >= 5 && y.includes(x)) || (y.length >= 5 && x.includes(y))) return true;
+  const px = new Set(x.split(" ").filter((w) => w.length > 2 && !PALABRAS_VACIAS.has(w)));
+  const py = new Set(y.split(" ").filter((w) => w.length > 2 && !PALABRAS_VACIAS.has(w)));
+  if (!px.size || !py.size) return false;
+  const comunes = [...px].filter((w) => py.has(w)).length;
+  return comunes >= 2 && comunes / Math.min(px.size, py.size) >= 0.6;
+}
 
 /**
  * LA FICHA DEL INDICADOR, desde el tablero: todo lo que antes solo se hacía en Maestro.
@@ -44,7 +61,13 @@ export function FichaIndicador({ inicial, indicadores, procesos, turnos, cerrar 
   const [avisar, avisos] = useAvisos();
   const [pedir, dialogo] = useConfirmar();
   const [pend, start] = useTransition();
-  const [f, setF] = useState<Form>(inicial);
+  /* En el tablero un PI que usan varias áreas sale una vez por área; la ficha abre siempre el PI de verdad (es uno solo). */
+  const reales = indicadores.filter((i) => !i.base_id);
+  const [f, setF] = useState<Form>(() => {
+    const p = partirId(inicial.id ?? "");
+    const real = p.area ? reales.find((i) => i.id === p.id) : undefined;
+    return real ? deIndicador(real, turnos) : inicial;
+  });
   useEffect(() => {
     const t = (e: KeyboardEvent) => { if (e.key === "Escape" && !dialogo) cerrar() };
     window.addEventListener("keydown", t);
@@ -52,16 +75,16 @@ export function FichaIndicador({ inicial, indicadores, procesos, turnos, cerrar 
   }, [cerrar, dialogo]);
 
   const poner = (c: Partial<Form>) => setF((x) => ({ ...x, ...c }));
-  const kpis = indicadores.filter((i) => i.tipo === "kpi" && i.activo && i.id !== f.id);
+  const kpis = reales.filter((i) => i.tipo === "kpi" && i.activo && i.id !== f.id);
   const tAct = turnos.filter((t) => t.activo).sort((a, b) => a.orden - b.orden);
   const meta = aNum(f.meta_valor), n = aNum(f.disparo_consecutivos) ?? 1, dec = aNum(f.decimales) ?? 0;
   const unidadN = f.frecuencia === "semana" ? (n === 1 ? "semana" : "semanas") : f.frecuencia === "mes" ? (n === 1 ? "mes" : "meses")
     : f.captura === "turnos" ? (n === 1 ? "turno" : "turnos") : (n === 1 ? "día" : "días");
-  const original = f.id ? indicadores.find((i) => i.id === f.id) : undefined;
+  const original = f.id ? reales.find((i) => i.id === f.id) : undefined;
   const esKpi = f.tipo === "kpi";
   /* LA BOLSA DEL KPI: el KPI es solo un nombre que agrupa PI de cualquier área. Se meten y se sacan; cada área ve en su
      tablero el KPI con SUS PI de la bolsa (0 Lesiones en Líneas con los PI de Líneas, en Bodega con los de Bodega). */
-  const pis = indicadores.filter((i) => i.tipo === "pi" && (i.activo || i.padre_id === f.id))
+  const pis = reales.filter((i) => i.tipo === "pi" && (i.activo || i.padre_id === f.id))
     .sort((a, b) => a.codigo.localeCompare(b.codigo, "es", { numeric: true }));
   const suyos = new Set(f.id ? pis.filter((i) => i.padre_id === f.id).map((i) => i.id) : []);
   const [ligar, setLigar] = useState<Set<string>>(() => new Set(suyos));
@@ -81,7 +104,22 @@ export function FichaIndicador({ inicial, indicadores, procesos, turnos, cerrar 
     && (!busca.trim() || sinTilde(`${i.codigo} ${i.nombre}`).includes(sinTilde(busca.trim()))));
   const mover = (id: string, meter: boolean) => setLigar((x) => { const n = new Set(x); if (meter) n.add(id); else n.delete(id); return n });
 
-  const falta = !f.nombre.trim() ? "Ponle nombre." : esKpi ? null : meta == null ? "Escribe la meta." : f.tipo === "pi" && !f.padre_id ? "Escoge el KPI al que explica."
+  /* SIN DUPLICADOS: al crear, los que ya existen con un nombre parecido salen para usarlos; uno igual no deja crear. */
+  const parecidos = f.id || f.nombre.trim().length < 4 ? [] : reales.filter((i) => i.tipo === f.tipo && parecido(f.nombre, i.nombre))
+    .sort((a, b) => Number(normal(b.nombre) === normal(f.nombre)) - Number(normal(a.nombre) === normal(f.nombre)) || Number(b.activo) - Number(a.activo)).slice(0, 6);
+  const igual = parecidos.find((i) => normal(i.nombre) === normal(f.nombre));
+  const areaPedida = inicial.proceso_id || f.proceso_id;
+  const usarEste = (i: Indicador) => {
+    const base = deIndicador(i, turnos);
+    if (i.tipo === "kpi") setLigar(new Set(pis.filter((x) => x.padre_id === i.id).map((x) => x.id)));
+    else if (areaPedida && areaPedida !== i.proceso_id && !base.procesos.includes(areaPedida)) base.procesos = [...base.procesos, areaPedida];
+    setF(base);
+  };
+  const areasAntes = original?.procesos ?? [];
+  const cambianAreas = f.tipo === "pi" && (f.procesos.length !== areasAntes.length || f.procesos.some((a) => !areasAntes.includes(a)));
+  const [areaMas, setAreaMas] = useState("");
+
+  const falta = !f.nombre.trim() ? "Ponle nombre." : igual ? `Ya existe ${igual.codigo} «${igual.nombre}»: úsalo en vez de crear otro.` : esKpi ? null : meta == null ? "Escribe la meta." : f.tipo === "pi" && !f.padre_id ? "Escoge el KPI al que explica."
     : f.captura === "turnos" && f.frecuencia === "dia" && tAct.length > 0 && !f.turnos.length ? "Escoge al menos un turno." : null;
 
   const guardar = () => start(async () => {
@@ -94,6 +132,10 @@ export function FichaIndicador({ inicial, indicadores, procesos, turnos, cerrar 
       disparo_activo: f.disparo_activo, disparo_en: "rojo", disparo_consecutivos: n, orden: aNum(f.orden) ?? 0, activo: f.activo,
     });
     if (r.error) { avisar.mal(r.error); return }
+    if (!esKpi && cambianAreas && r.id) {
+      const a = await areasDePi(r.id, f.procesos);
+      if (a.error) { avisar.mal(`El PI se guardó, pero no las áreas que lo usan: ${a.error}`); router.refresh(); return }
+    }
     if (esKpi && nuevosPis.length && r.id) {
       const l = await ligarPis(r.id, nuevosPis);
       if (l.error) { avisar.mal(`El KPI se guardó, pero no se pudieron meter los PI: ${l.error}`); router.refresh(); return }
@@ -105,7 +147,7 @@ export function FichaIndicador({ inicial, indicadores, procesos, turnos, cerrar 
     avisar.bien(esKpi ? (f.id ? "KPI guardado." : "KPI creado.")
         + (nuevosPis.length ? ` Entra${nuevosPis.length === 1 ? "" : "n"} ${nuevosPis.length} PI a la bolsa.` : "")
         + (salen.length ? ` Sale${salen.length === 1 ? "" : "n"} ${salen.length}.` : "")
-      : f.id ? "Indicador guardado." : "Indicador creado.");
+      : (f.id ? "Indicador guardado." : "Indicador creado.") + (cambianAreas ? ` Lo usan ${f.procesos.length + 1} área${f.procesos.length ? "s" : ""}.` : ""));
     router.refresh(); cerrar();
   });
 
@@ -142,6 +184,19 @@ export function FichaIndicador({ inicial, indicadores, procesos, turnos, cerrar 
         {esKpi ? (<>
           <div className="fi-grid">
             <label className="ancho"><span>Nombre del KPI</span><input value={f.nombre} onChange={(e) => poner({ nombre: e.target.value })} placeholder="Ej.: DCBL · 0 Lesiones" autoFocus /></label>
+            {parecidos.length > 0 && (
+            <div className="ancho fi-parecidos" role="status">
+              <b>{igual ? "Ya existe con ese nombre:" : "Ya hay parecidos · úsalo en vez de crear otro:"}</b>
+              {parecidos.map((i) => (
+                <div key={i.id} className="fb-pi">
+                  <span className="fb-nom"><b>{i.nombre}</b><small><span className="mono">{i.codigo}</span>
+                    {i.tipo === "pi" && <> · {nomArea(i.proceso_id)}{(i.procesos ?? []).length > 0 && ` + ${(i.procesos ?? []).length} área${(i.procesos ?? []).length === 1 ? "" : "s"}`}</>}
+                    {!i.activo && " · inactivo"}</small></span>
+                  <button type="button" className="fb-btn meter" onClick={() => usarEste(i)}>Usar este</button>
+                </div>
+              ))}
+            </div>
+          )}
           </div>
           <h3>La bolsa · PI de este KPI <small className="fi-cuenta">{ligar.size}</small></h3>
           {porArea.length === 0
@@ -206,6 +261,19 @@ export function FichaIndicador({ inicial, indicadores, procesos, turnos, cerrar 
         </>) : (<>
         <div className="fi-grid">
           <label className="ancho"><span>Indicador</span><input value={f.nombre} onChange={(e) => poner({ nombre: e.target.value })} placeholder="Ej.: Tiempo perdido por envase cristalizado" autoFocus /></label>
+          {parecidos.length > 0 && (
+            <div className="ancho fi-parecidos" role="status">
+              <b>{igual ? "Ya existe con ese nombre:" : "Ya hay parecidos · úsalo en vez de crear otro:"}</b>
+              {parecidos.map((i) => (
+                <div key={i.id} className="fb-pi">
+                  <span className="fb-nom"><b>{i.nombre}</b><small><span className="mono">{i.codigo}</span>
+                    {i.tipo === "pi" && <> · {nomArea(i.proceso_id)}{(i.procesos ?? []).length > 0 && ` + ${(i.procesos ?? []).length} área${(i.procesos ?? []).length === 1 ? "" : "s"}`}</>}
+                    {!i.activo && " · inactivo"}</small></span>
+                  <button type="button" className="fb-btn meter" onClick={() => usarEste(i)}>Usar este</button>
+                </div>
+              ))}
+            </div>
+          )}
           <label><span>Código</span><input value={f.codigo} onChange={(e) => poner({ codigo: e.target.value })} placeholder="Automático (KPI-002)" /></label>
           {f.tipo === "pi" && (
             <label><span>KPI al que explica</span>
@@ -228,6 +296,22 @@ export function FichaIndicador({ inicial, indicadores, procesos, turnos, cerrar 
             </select>
           </label>
         </div>
+
+        <h3>Áreas que usan este PI <small className="fi-cuenta">{1 + f.procesos.length}</small></h3>
+        <div className="fi-areas">
+          <span className="fi-area duena" title="El área dueña del PI">{nomArea(f.proceso_id || null)} <small>dueña</small></span>
+          {f.procesos.map((a) => (
+            <span key={a} className={"fi-area" + (areasAntes.includes(a) ? "" : " entra")}>{nomArea(a)}{!areasAntes.includes(a) && <small>entra al guardar</small>}
+              <button type="button" onClick={() => poner({ procesos: f.procesos.filter((x) => x !== a) })} aria-label={`Quitar ${nomArea(a)}`}>×</button></span>
+          ))}
+          <select value={areaMas} aria-label="Agregar un área que use este PI"
+            onChange={(e) => { const a = e.target.value; setAreaMas(""); if (a) poner({ procesos: [...f.procesos, a] }) }}>
+            <option value="">+ Usarlo también en…</option>
+            {procesos.filter((p) => p.activo && p.id !== f.proceso_id && !f.procesos.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+          </select>
+        </div>
+        {areasAntes.some((a) => !f.procesos.includes(a)) && <p className="fb-salen">Al guardar dejan de usarlo: {areasAntes.filter((a) => !f.procesos.includes(a)).map(nomArea).join(", ")} (lo que capturaron se conserva).</p>}
+        <p className="fi-previa">Es el mismo PI —mismo código, meta y KPI—; cada área lo ve en su tablero y captura su propio dato.</p>
 
         <h3>Meta</h3>
         <div className="fi-grid">

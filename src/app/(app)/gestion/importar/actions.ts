@@ -161,10 +161,11 @@ export async function importarResultados(filas: ResultadoImp[]) {
   const fechas = lista.map((x) => x.fecha).sort();
   const choque: string[] = [];
   for (let d = 0; d < 20000; d += 1000) {
-    const r = await supabase.from("gestion_resultados").select("id,indicador_id,fecha,turno_id")
+    const r = await supabase.from("gestion_resultados").select("*")
       .in("indicador_id", ids).gte("fecha", fechas[0]).lte("fecha", fechas[fechas.length - 1]).order("id").range(d, d + 999);
     if (r.error) return { error: msj(r.error.message) };
-    for (const x of r.data ?? []) if (nuevas.has(`${x.indicador_id}|${String(x.fecha).slice(0, 10)}|${x.turno_id ?? ""}`)) choque.push(x.id as string);
+    /* Solo choca con lo del área dueña del PI (lo de otras áreas que lo usan es otro dato). */
+    for (const x of r.data ?? []) if (!x.proceso_id && nuevas.has(`${x.indicador_id}|${String(x.fecha).slice(0, 10)}|${x.turno_id ?? ""}`)) choque.push(x.id as string);
     if ((r.data?.length ?? 0) < 1000) break;
   }
   for (const t of lotes(choque, 150)) {
@@ -194,10 +195,10 @@ export async function generarDisparadores(codigos: string[]) {
   let abiertos = 0;
   for (const raw of ind.data ?? []) {
     const i: Indicador = { ...(raw as unknown as Indicador), meta_valor: Number(raw.meta_valor), amarillo_valor: num(raw.amarillo_valor), rojo_valor: num(raw.rojo_valor), decimales: Number(raw.decimales), disparo_consecutivos: Number(raw.disparo_consecutivos) };
-    const rec = await supabase.from("gestion_resultados").select("*").eq("indicador_id", i.id).order("fecha", { ascending: false }).limit(60);
+    const rec = await supabase.from("gestion_resultados").select("*").eq("indicador_id", i.id).order("fecha", { ascending: false }).limit(400);
     if (rec.error) return { error: msj(rec.error.message) };
     const orden = (r: Resultado) => (r.turno_id ? turnos.get(r.turno_id)?.orden ?? 0 : 0);
-    const rs = ((rec.data ?? []) as Resultado[]).sort((a, b) => (a.fecha === b.fecha ? orden(b) - orden(a) : a.fecha < b.fecha ? 1 : -1));
+    const rs = ((rec.data ?? []) as Resultado[]).filter((r) => !r.proceso_id).sort((a, b) => (a.fecha === b.fecha ? orden(b) - orden(a) : a.fecha < b.fecha ? 1 : -1));
     if (!rs.length || !dispara(i, rs.map((r) => r.estado as Estado))) continue;
     const u = rs[0];
     const d = await supabase.from("gestion_disparadores").insert({
