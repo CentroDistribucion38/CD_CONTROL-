@@ -111,11 +111,15 @@ export function Registro({ productos, corte, hoy, puedeEditar, movimientos, sald
   const [eCodigo, setECodigo] = useState("");
   const [ePallets, setEPallets] = useState("");
   const [eNota, setENota] = useState("");
+  const [eTipo, setETipo] = useState<"TRASIEGO" | "AJUSTE">("TRASIEGO");
+  const [eRemision, setERemision] = useState("");
+  const [ePlaca, setEPlaca] = useState("");
   const [eMotivo, setEMotivo] = useState("");
   const [eError, setEError] = useState("");
   function abrir(modo: "editar" | "eliminar", m: Movimiento) {
     setAcc({ modo, m }); setEError(""); setEMotivo("");
     setEFecha(m.fecha); setECodigo(m.codigo); setEPallets(String(m.tipo === "TRASIEGO" ? Math.abs(m.pallets) : m.pallets).replace(".", ",")); setENota(m.nota ?? "");
+    setETipo(m.tipo === "AJUSTE" ? "AJUSTE" : "TRASIEGO"); setERemision(m.remision ?? ""); setEPlaca(m.placa ?? "");
     requestAnimationFrame(() => dMov.current?.showModal());
   }
   function cerrar() { dMov.current?.close() }
@@ -124,7 +128,10 @@ export function Registro({ productos, corte, hoy, puedeEditar, movimientos, sald
     if (!acc) return;
     setEError("");
     start(async () => {
-      const r = await editarMovimiento(acc.m.id, { fecha: eFecha, codigo: eCodigo, pallets: Number(ePallets.replace(",", ".")), nota: eNota });
+      const r = await editarMovimiento(acc.m.id, {
+        fecha: eFecha, codigo: eCodigo, pallets: Number(ePallets.replace(",", ".")), nota: eNota,
+        ...(acc.m.tipo === "INGRESO" ? { remision: eRemision, placa: ePlaca } : { tipo: eTipo }),
+      });
       if (r.error) { setEError(r.error); return }
       cerrar(); setAviso({ t: "Movimiento corregido. Quedó anotado qué había antes." });
       router.refresh();
@@ -255,23 +262,40 @@ export function Registro({ productos, corte, hoy, puedeEditar, movimientos, sald
               </p>
               {acc.modo === "editar" ? (
                 <>
-                  <div className="cv-form">
+                  {/* TODO EL RENGLÓN SE CORRIGE, como en una caja de herramientas: tipo, día, código, pallets,
+                      remisión y placa (ingresos de Peldar) y nota. */}
+                  <div className="cv-form cv-edit-fila">
+                    <label style={{ width: 170 }}>Movimiento
+                      {acc.m.tipo === "INGRESO"
+                        ? <span className="cv-fijo">Ingreso Peldar</span>
+                        : <select value={eTipo} onChange={(e) => setETipo(e.target.value as "TRASIEGO" | "AJUSTE")}>
+                            <option value="TRASIEGO">Trasiego (resta)</option><option value="AJUSTE">Ajuste (+ / −)</option>
+                          </select>}
+                    </label>
                     <label style={{ width: 150 }}>Día
                       <CampoFecha value={eFecha} max={hoy} onChange={(e) => setEFecha(e.target.value)} />
                     </label>
-                    <label style={{ width: 130 }}>Pallets{acc.m.tipo === "AJUSTE" ? " (− si resta)" : ""}
+                    <label style={{ width: 130 }}>Pallets{acc.m.tipo !== "INGRESO" && eTipo === "AJUSTE" ? " (− si resta)" : ""}
                       <input inputMode="decimal" value={ePallets} onChange={(e) => setEPallets(e.target.value)} style={{ width: "100%" }} />
                     </label>
                   </div>
-                  <label className="cv-form-uno">Código
-                    {acc.m.tipo === "INGRESO"
-                      ? <span className="cv-fijo"><code>{acc.m.codigo}</code> {nombre.get(acc.m.codigo)} <small>· el código de un ingreso de Peldar no se cambia; si está mal, anúlalo o elimínalo</small></span>
-                      : <SelectorCodigo productos={productos} saldos={saldos} value={eCodigo} onChange={setECodigo} />}
+                  <label className="cv-form-uno">Código (SKU)
+                    <SelectorCodigo productos={productos} saldos={saldos} value={eCodigo} onChange={setECodigo} />
                   </label>
-                  <label className="cv-form-uno">Nota {acc.m.tipo === "AJUSTE" ? "(obligatoria)" : "(opcional)"}
-                    <input value={eNota} onChange={(e) => setENota(e.target.value)} placeholder={acc.m.tipo === "AJUSTE" ? "Por qué se ajusta" : "A dónde fue"} />
+                  {acc.m.tipo === "INGRESO" && (
+                    <div className="cv-form cv-edit-fila">
+                      <label style={{ flex: "1 1 180px" }}>Remisión
+                        <input value={eRemision} onChange={(e) => setERemision(e.target.value.replace(/\s/g, ""))} inputMode="numeric" />
+                      </label>
+                      <label style={{ flex: "1 1 140px" }}>Placa
+                        <input value={ePlaca} onChange={(e) => setEPlaca(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6))} placeholder="ABC123" />
+                      </label>
+                    </div>
+                  )}
+                  <label className="cv-form-uno">Nota {acc.m.tipo !== "INGRESO" && eTipo === "AJUSTE" ? "(obligatoria)" : "(opcional)"}
+                    <input value={eNota} onChange={(e) => setENota(e.target.value)} placeholder={eTipo === "AJUSTE" ? "Por qué se ajusta" : "A dónde fue"} />
                   </label>
-                  {acc.m.tipo === "INGRESO" && <p className="cv-nota" style={{ margin: 0 }}>Ojo: este ingreso viene del archivo de Peldar. Si lo cambias aquí, la próxima vez que cargues el archivo saldrá como «con cambios» para que decidas cuál valor queda.</p>}
+                  {acc.m.tipo === "INGRESO" && <p className="cv-nota" style={{ margin: 0 }}>Es un ingreso del archivo de Peldar: aunque le corrijas el código, la remisión o la placa, la próxima carga del archivo lo sigue reconociendo como el mismo (no se duplica). Si cambias los pallets o el día, la carga lo mostrará «con cambios» para que decidas cuál queda.</p>}
                   <p className="cv-nota" style={{ margin: 0 }}>Queda anotado en el movimiento qué había antes, quién lo cambió y cuándo.</p>
                 </>
               ) : (

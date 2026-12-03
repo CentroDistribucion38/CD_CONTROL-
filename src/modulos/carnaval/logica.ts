@@ -24,7 +24,7 @@ export type FilaPeldar = {
 };
 export type FilaConClave = FilaPeldar & { clave: string };
 
-export type Existente = { id: string; clave: string; fecha: string; pallets: number; und: number | null };
+export type Existente = { id: string; clave: string; codigo?: string; fecha: string; pallets: number; und: number | null };
 
 export type Cambio = {
   clave: string;

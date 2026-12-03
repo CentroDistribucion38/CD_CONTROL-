@@ -266,3 +266,8 @@
 .cv-su-cab > span { font: 700 11px var(--fe-texto); letter-spacing: .06em; text-transform: uppercase; color: var(--fe-gris) }
 .cv-su-nv { border: 1px dashed var(--fe-linea); background: none; color: #111; font: 700 12.5px var(--fe-texto); padding: 5px 10px; cursor: pointer; border-radius: 0 }
 .cv-su-nv:hover, .cv-su-nv.on { border-style: solid; border-color: #F5B800; background: color-mix(in srgb, #F5B800 16%, transparent) }
+
+/* Editar el renglón completo: los campos en fila, como una caja de herramientas. */
+.cs .cv-dlg-mov .cv-edit-fila > label { display: flex; flex-direction: column; gap: 4px }
+.cs .cv-dlg-mov .cv-edit-fila .cv-fijo { display: flex; align-items: center; min-height: 38px; padding: 0 10px; border: 1px dashed var(--fe-linea, #d5dce5); background: #fafafa }
+.cs .cv-dlg-mov .cv-edit-fila select, .cs .cv-dlg-mov .cv-edit-fila input { min-height: 38px; width: 100% }

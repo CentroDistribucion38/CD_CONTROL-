@@ -102,7 +102,7 @@ export async function aplicarPeldar(filasJson: string, aprobadas: string[]): Pro
     const porClave = new Map(ex.filas.map((e) => [e.clave, e]));
     const lote = conDato.flatMap((f) => {
       const e = porClave.get(f.clave); if (!e) return [];
-      return [{ id: e.id, fecha: e.fecha, tipo: "INGRESO", codigo: f.codigo, pallets: e.pallets, ingreso: f.ingreso ?? null, entrada_mercancia: f.em ?? null, em_leida: true }];
+      return [{ id: e.id, fecha: e.fecha, tipo: "INGRESO", codigo: e.codigo ?? f.codigo, pallets: e.pallets, ingreso: f.ingreso ?? null, entrada_mercancia: f.em ?? null, em_leida: true }];
     });
     for (let i = 0; i < lote.length; i += 200) {
       const { error } = await supabase.from("carnaval_movimientos").upsert(lote.slice(i, i + 200), { onConflict: "id" });
@@ -155,25 +155,33 @@ export async function anularMovimiento(id: string, motivo: string): Promise<{ er
 
 
 /** EDITAR un movimiento (día, pallets, nota y, en trasiego/ajuste, el código). Queda en su historial qué había antes. */
-export async function editarMovimiento(id: string, f: { fecha: string; codigo: string; pallets: number; nota: string }): Promise<{ error?: string; ok?: true }> {
+export async function editarMovimiento(id: string, f: { fecha: string; codigo: string; pallets: number; nota: string; tipo?: "TRASIEGO" | "AJUSTE"; remision?: string; placa?: string }): Promise<{ error?: string; ok?: true }> {
   const sin = await permiso(); if (sin) return { error: sin };
   if (!esDia(f.fecha)) return { error: "Elige el día del movimiento." };
   const supabase = await createClient();
-  const { data: m } = await supabase.from("carnaval_movimientos").select("id, tipo, codigo, pallets, fecha, nota, anulado, historial").eq("id", id).single();
+  const { data: m } = await supabase.from("carnaval_movimientos").select("id, tipo, codigo, pallets, fecha, nota, remision, placa, anulado, historial").eq("id", id).single();
   if (!m) return { error: "No encontré ese movimiento." };
   if (m.tipo === "INICIAL") return { error: "El saldo inicial no se edita: corrígelo con un ajuste." };
   if (m.anulado) return { error: "Ese movimiento está anulado: no se edita." };
   const pal = Number(f.pallets);
   if (!Number.isFinite(pal) || pal === 0) return { error: "Escribe los pallets (distinto de cero)." };
+  /* TODO EL RENGLÓN SE CORRIGE: tipo (trasiego ↔ ajuste), día, código, pallets, remisión, placa y nota.
+     Un ingreso de Peldar sigue siendo ingreso: conserva su llave (remisión + placa + código del archivo), así la
+     próxima carga del archivo lo reconoce aunque aquí se le haya corregido el código. */
+  const tipo = m.tipo === "INGRESO" ? "INGRESO" : f.tipo === "AJUSTE" || f.tipo === "TRASIEGO" ? f.tipo : m.tipo;
   const nota = (f.nota ?? "").trim();
-  if (m.tipo === "AJUSTE" && nota.length < 3) return { error: "El ajuste necesita una nota: por qué se ajusta." };
-  const nuevo = m.tipo === "TRASIEGO" ? -Math.abs(pal) : m.tipo === "INGRESO" ? Math.abs(pal) : pal;
-  const codigo = m.tipo === "INGRESO" ? m.codigo : f.codigo;
+  if (tipo === "AJUSTE" && nota.length < 3) return { error: "El ajuste necesita una nota: por qué se ajusta." };
+  const nuevo = tipo === "TRASIEGO" ? -Math.abs(pal) : tipo === "INGRESO" ? Math.abs(pal) : pal;
+  const codigo = (f.codigo ?? "").trim();
+  const remision = f.remision === undefined ? m.remision : (f.remision.trim() || null);
+  const placa = f.placa === undefined ? m.placa : (f.placa.trim().toUpperCase().replace(/[^A-Z0-9]/g, "") || null);
+  if (tipo === "INGRESO" && !remision) return { error: "Un ingreso de Peldar necesita su remisión." };
   const pc = await productosYCorte();
   if (pc.error) return { error: faltaTabla(pc.error) ? SQL_FALTA : pc.error };
   if (!pc.productos.some((p) => p.codigo === codigo)) return { error: "Ese código no está en el maestro de Carnaval." };
   const viejo = Number(m.pallets);
-  if (m.fecha === f.fecha && codigo === m.codigo && viejo === nuevo && (m.nota ?? "") === nota) return { error: "No cambiaste nada." };
+  if (m.fecha === f.fecha && codigo === m.codigo && viejo === nuevo && (m.nota ?? "") === nota && tipo === m.tipo
+    && (m.remision ?? null) === remision && (m.placa ?? null) === placa) return { error: "No cambiaste nada." };
   /* El saldo de ningún código puede quedar por debajo de cero con el cambio. */
   const s = await saldosA("9999-12-31");
   const hay = (c: string) => s.saldos.get(c) ?? 0;
@@ -183,10 +191,11 @@ export async function editarMovimiento(id: string, f: { fecha: string; codigo: s
   if (mal) return { error: `No se puede: con ese cambio el código ${mal} quedaría con saldo negativo. Si el saldo está mal, corrígelo con un ajuste.` };
   const user = await usuarioActual();
   const historial = [...((m.historial as unknown[]) ?? []), {
-    antes: { fecha: m.fecha, codigo: m.codigo, pallets: viejo, nota: m.nota }, despues: { fecha: f.fecha, codigo, pallets: nuevo, nota: nota || null },
+    antes: { tipo: m.tipo, fecha: m.fecha, codigo: m.codigo, pallets: viejo, remision: m.remision, placa: m.placa, nota: m.nota },
+    despues: { tipo, fecha: f.fecha, codigo, pallets: nuevo, remision, placa, nota: nota || null },
     editado: true, por: user?.email ?? user?.id ?? "", en: new Date().toISOString(),
   }];
-  const { error } = await supabase.from("carnaval_movimientos").update({ fecha: f.fecha, codigo, pallets: nuevo, nota: nota || null, historial }).eq("id", id);
+  const { error } = await supabase.from("carnaval_movimientos").update({ tipo, fecha: f.fecha, codigo, pallets: nuevo, remision, placa, nota: nota || null, historial }).eq("id", id);
   if (error) return { error: error.message };
   refrescar();
   return { ok: true };
