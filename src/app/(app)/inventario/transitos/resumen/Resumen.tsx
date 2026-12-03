@@ -226,6 +226,16 @@ export function Resumen({ filas: crudas, tipos, causales, cruce, hoy, ultima, co
     return { ...s, entregas, atrasadas: entregas.filter((e) => e.estado === "ATRASADO").length };
   }), [tipos, causales, filas]);
 
+  /* LO QUE VA A TIEMPO NO SE MUESTRA NI SE COPIA, salvo que se prenda el ícono del ojo: el correo es para lo atrasado.
+     Una tabla que queda sin nada atrasado tampoco sale. */
+  const [verATiempo, setVerATiempo] = useState(false);
+  const vista: Seccion[] = useMemo(() => verATiempo ? conDatos : conDatos.map((s) => {
+    const entregas = s.entregas.filter((e) => e.estado !== "A TIEMPO");
+    const quedan = new Set(entregas.map((e) => e.entrega));
+    return { ...s, entregas, filas: s.filas.filter((f) => quedan.has(f.entrega)) };
+  }).filter((s) => s.entregas.length > 0), [conDatos, verATiempo]);
+  const ocultas = useMemo(() => conDatos.reduce((a, s) => a + s.entregas.filter((e) => e.estado === "A TIEMPO").length, 0), [conDatos]);
+
   const todas = useMemo(() => porEntrega(filas), [filas]);
   const atrasadas = todas.filter((e) => e.estado === "ATRASADO").length;
   const conNov = useMemo(() => new Set(filas.filter((f) => f.tipo_id).map((f) => f.entrega)).size, [filas]);
@@ -249,7 +259,7 @@ export function Resumen({ filas: crudas, tipos, causales, cruce, hoy, ultima, co
   /* LOS DESTINATARIOS: el Para de siempre («Maestro → Correo») MÁS las personas de «Avisar a» de cada tabla que sale
      en el correo —a quien se le asigna una tabla se le manda—, sin repetir a nadie (ni entre Para y CC). */
   const mismo = (x: string) => x.trim().toLowerCase();
-  const para = [...new Map([...correo.para, ...conDatos.flatMap((s) => s.tipo.correos ?? []), ...(pt.length ? correo.correos_pt ?? [] : [])]
+  const para = [...new Map([...correo.para, ...vista.flatMap((s) => s.tipo.correos ?? []), ...(pt.length ? correo.correos_pt ?? [] : [])]
     .map((x) => [mismo(x), x.trim()])).values()];
   const enPara = new Set(para.map(mismo));
   const cc = correo.cc.filter((x) => !enPara.has(mismo(x)));
@@ -279,7 +289,7 @@ export function Resumen({ filas: crudas, tipos, causales, cruce, hoy, ultima, co
   /** EL CORREO ENTERO: el saludo y, por cada sección, su título, su texto con @menciones y su tabla, en el orden del
    *  maestro (el producto en tránsito después de la primera), como el correo de siempre. */
   function correoEntero(): { html: string; tablas: number } | null {
-    const partes = conDatos.map((s) => htmlSeccion(s, true));
+    const partes = vista.map((s) => htmlSeccion(s, true));
     if (pt.length) partes.splice(Math.min(1, partes.length), 0, htmlPT(pt, totalPT, true, correo.texto_pt, correo.correos_pt));
     if (!partes.length) return null;
     const saludo = correo.saludo?.trim() ? `<p style="margin:0 0 6px;${FUENTE};font-size:11pt">${esc(correo.saludo.trim())}</p>` : "";
@@ -396,7 +406,14 @@ export function Resumen({ filas: crudas, tipos, causales, cruce, hoy, ultima, co
             {ultima && <> ZLTIC del {cuando(ultima.creado_en).replace(/\.$/, "")}.</>}</p>
         </div>
         <div className="tr-rs-acciones">
-          <BotonCopiar todas hecho={copiado === "todo"} onClick={copiarTodo} disabled={!conDatos.length && !pt.length} titulo="Copiar todas las tablas (al pegar, cada una queda aparte)" />
+          <button type="button" className={"tr-ico" + (verATiempo ? " hecho" : "")} aria-pressed={verATiempo} onClick={() => setVerATiempo((v) => !v)}
+                  title={verATiempo ? "Esconder las entregas a tiempo (no salen en las tablas ni en el correo)" : `Ver también las entregas a tiempo${ocultas ? ` (${ocultas} escondidas)` : ""}`}
+                  aria-label={verATiempo ? "Esconder las entregas a tiempo" : "Ver las entregas a tiempo"}>
+            {verATiempo
+              ? <svg viewBox="0 0 24 24" aria-hidden><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
+              : <svg viewBox="0 0 24 24" aria-hidden><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /><path d="M3 3l18 18" /></svg>}
+          </button>
+          <BotonCopiar todas hecho={copiado === "todo"} onClick={copiarTodo} disabled={!vista.length && !pt.length} titulo="Copiar todas las tablas (al pegar, cada una queda aparte)" />
           <button type="button" className="tr-ico" onClick={() => void bajarExcel()} disabled={armandoLibro} title="Descargar el Excel de tránsitos (resumen, PT, cruce, ZEXI, ZLTIC, ZCR1 y maestros)" aria-label="Descargar el Excel de tránsitos">
             {armandoLibro ? <span className="tr-ico-cargando" aria-hidden /> : <svg viewBox="0 0 24 24" aria-hidden><rect x="4" y="3" width="16" height="18" /><path d="M8 8l4 6M12 8l-4 6" /><path d="M14 9h3M14 13h3M8 17h9" /></svg>}
           </button>
@@ -433,7 +450,8 @@ export function Resumen({ filas: crudas, tipos, causales, cruce, hoy, ultima, co
 
       {/* ---------- Una tabla por tipo de novedad: lo que se ve es exactamente lo que se copia ---------- */}
       {conDatos.length === 0 && <p className="fe-vacio">Todavía no hay novedades puestas. Ponlas en <Link href="/inventario/transitos">Tránsitos</Link>.</p>}
-      {conDatos.map((s) => (
+      {conDatos.length > 0 && vista.length === 0 && <p className="fe-vacio">Todo va a tiempo: no hay nada atrasado para el correo. Toca el ojo para ver las {ocultas} entregas a tiempo.</p>}
+      {vista.map((s) => (
         <section key={s.id} id={`tipo-${s.id}`} className="tr-caja tr-rs-sec">
           <div className="tr-rs-cab">
             <div className="tr-rs-titulo" dangerouslySetInnerHTML={{ __html: tituloHtml(s.tipo.nombre.toUpperCase(), subSeccion(s)) }} />
