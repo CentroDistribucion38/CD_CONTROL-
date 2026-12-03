@@ -10,7 +10,7 @@
  * Carta, sin márgenes del navegador; se imprime o se guarda como PDF desde el botón.
  */
 import { useMemo } from "react";
-import { llave, nf, novedadDe, numero, type Estiba, type FotoRecibo, type Lado, type Material, type Nivel, type Viaje } from "@/modulos/recibo/comun";
+import { llave, nf, novedadDe, numero, resumenRecibo, type Estiba, type FotoRecibo, type Lado, type Material, type Nivel, type Viaje } from "@/modulos/recibo/comun";
 
 type Suma = { cajas: number; estibas: number; rotura: number; falta: number; revision: number; sucio: number; vence: string | null };
 const vacio = (): Suma => ({ cajas: 0, estibas: 0, rotura: 0, falta: 0, revision: 0, sucio: 0, vence: null });
@@ -60,6 +60,7 @@ export function Orden({ viaje, estibas, materiales, origen, destino, verificador
   const canasta = act.filter((x) => x.boom).map((x) => ({ cod: x.boom!, desc: `${x.descripcion} · cód. ${x.codigo}`, s: suma.get(`${x.codigo}|b`) }));
   const extra = fuera.map((c) => ({ cod: c, desc: "Fuera del área de trabajo", s: suma.get(`${c}|m`) }));
 
+  const resumen = useMemo(() => resumenRecibo(estibas, materiales), [estibas, materiales]);
   /* El sider como en el papel: un dibujo por lado, arriba y abajo. */
   const n = viaje.columnas;
   const porLugar = new Map(estibas.map((e) => [llave(e.lado, e.nivel, e.columna), e]));
@@ -152,6 +153,29 @@ export function Orden({ viaje, estibas, materiales, origen, destino, verificador
           <div><span>{verificador}</span><b>FUNCIONARIO O.L. / AUXILIAR DEPÓSITO</b></div>
         </div>
       </section>
+
+      {/* RESUMEN DE LO RECIBIDO POR SKU: lo que se le da entrada (cada boom abierto en su caja y sus envases). */}
+      {resumen.length > 0 && (
+        <section className="or-hoja or-h2">
+          <Cabeza />
+          <Datos />
+          <div className="or-sec"><h2>RESUMEN DE LO RECIBIDO</h2><span>Por SKU · cada boom en su caja y sus envases · estibas del vehículo</span></div>
+          <table className="or-bt">
+            <thead><tr><th style={{ width: "14%" }}>SKU</th><th>DESCRIPCIÓN</th><th style={{ width: "16%" }}>CANTIDAD</th><th style={{ width: "6%" }}>UM</th><th style={{ width: "10%" }}>ESTIBAS</th><th style={{ width: "20%" }}>VIENE DE</th></tr></thead>
+            <tbody>
+              {resumen.map((l) => (
+                <tr key={l.codigo}>
+                  <td className="n">{l.codigo}</td><td className="l">{l.descripcion}</td><td className="r"><b>{new Intl.NumberFormat("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(l.cantidad)}</b></td><td>UN</td>
+                  <td className="r">{l.estibas || ""}</td><td className="l">{l.de.join(" · ") || "contado"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="or-firmas">
+            <div><span>{verificador}</span><b>FUNCIONARIO O.L. / AUXILIAR DEPÓSITO</b></div>
+          </div>
+        </section>
+      )}
 
       {/* HOJA 2 · SOLO SI HUBO NOVEDAD: el resumen, lo que hay que bloquear por SKU y la evidencia (las fotos). */}
       {bloquear.length > 0 && (

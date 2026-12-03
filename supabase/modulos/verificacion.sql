@@ -1668,5 +1668,21 @@ insert into public.recibo_productos (codigo, descripcion, familia, unidades, pla
   ('14969','Poker Pura Malta 330X6 Lta','Lata',6,48,10,480,'SXP')
 on conflict (codigo) do nothing;
 
+
+-- EL BOOM AMARRA UNA CAJA Y SUS ENVASES (por canasta: 1 caja y boom_unidades envases).
+alter table public.recibo_materiales add column if not exists boom_caja text;
+alter table public.recibo_materiales add column if not exists boom_envase text;
+alter table public.recibo_materiales add column if not exists boom_unidades numeric(10,2);
+
+update public.recibo_materiales set boom_caja = '3500159', boom_unidades = 30
+ where codigo in ('3500162', '3500213', '3500232', '3500312', '3500446', '3501430') and boom_unidades is null;  -- 330 / 350 / 320 x 30
+update public.recibo_materiales set boom_caja = '3500231', boom_unidades = 38 where codigo = '3500207' and boom_unidades is null;  -- 225 x 38
+update public.recibo_materiales set boom_caja = '3500374', boom_unidades = 16 where codigo in ('3500373', '3500383') and boom_unidades is null;  -- 750 x 16
+update public.recibo_materiales set boom_caja = '3501211', boom_unidades = 13 where codigo in ('3500887', '3500888') and boom_unidades is null;  -- 1000 x 13
+update public.recibo_materiales set boom_caja = '3501224', boom_unidades = 38 where codigo in ('3501225', '3501226', '3503016') and boom_unidades is null;  -- 250 x 38
+update public.recibo_materiales set boom_unidades = 42 where codigo in ('3500005', '3500472') and boom_unidades is null;  -- 175 x 42 (caja: ponerla en el Maestro)
+update public.recibo_materiales set boom_unidades = 13 where codigo = '3501539' and boom_unidades is null;               -- 850 x 13 (caja: ponerla en el Maestro)
+
+
 commit;
 notify pgrst, 'reload schema';

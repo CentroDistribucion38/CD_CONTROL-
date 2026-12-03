@@ -25,7 +25,7 @@ export async function maestroRecibo(tipo: TipoVerif = "recibo") {
   const error = m.error ?? o.error ?? t.error ?? v.error ?? p.error ?? pr.error;
   const num = (x: unknown) => (x == null ? null : Number(x));
   return {
-    materiales: ((m.data ?? []) as Material[]).map((x) => ({ ...x, cajas_estiba: x.cajas_estiba == null ? null : Number(x.cajas_estiba) })),
+    materiales: ((m.data ?? []) as Material[]).map((x) => ({ ...x, cajas_estiba: x.cajas_estiba == null ? null : Number(x.cajas_estiba), boom_unidades: num(x.boom_unidades) })),
     origenes: (o.data ?? []) as Origen[],
     transportadoras: (t.data ?? []) as Transportadora[],
     tipos: ((v.data ?? []) as TipoVh[]).map((x) => ({ ...x, columnas: Number(x.columnas) })),

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import * as XLSX from "xlsx";
 import { createClient } from "@/lib/supabase/client";
+import { QuienVe } from "./QuienVe";
 import { useConfirmar } from "@/components/Confirmar";
 import { traducirError } from "@/lib/errores";
 import type { MaterialCasco, SitioCasco } from "@/modulos/casco/datos";
@@ -56,10 +57,12 @@ const FILTROS_VACIOS = { desde: "", hasta: "", origen: "", destino: "", efecto: 
 const horaCo = (iso?: string) => (iso ? new Date(iso).toLocaleString("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }) : "");
 let contador = 1;
 
-export function Movimiento({ sitios, materiales, puedeEditar, hoy, gente = null }: {
+export function Movimiento({ sitios, materiales, puedeEditar, hoy, gente = null, dueno = false }: {
   sitios: SitioCasco[]; materiales: MaterialCasco[]; puedeEditar: boolean; hoy: string;
   /** Solo para el super administrador: id → nombre de cada usuario, para ver quién hizo cada movimiento. */
   gente?: Record<string, string> | null;
+  /** El dueño de la plataforma: decide quién más puede «ver quién». */
+  dueno?: boolean;
 }) {
   const supabase = useMemo(() => createClient(), []);
   const [pedir, dialogo] = useConfirmar();
@@ -76,6 +79,7 @@ export function Movimiento({ sitios, materiales, puedeEditar, hoy, gente = null 
   const [fm, setFm] = useState(FILTROS_VACIOS);
   /* ¿QUIÉN LO HIZO? (super administrador): se pide aparte a la tabla, solo cuando se prende el ícono. */
   const [verQuien, setVerQuien] = useState(false);
+  const [repartir, setRepartir] = useState(false);
   const [quien, setQuien] = useState<Record<string, string | null> | null>(null);
   const cargarQuien = useCallback(async () => {
     const m: Record<string, string | null> = {};
@@ -290,6 +294,7 @@ export function Movimiento({ sitios, materiales, puedeEditar, hoy, gente = null 
   return (
     <>
       {dialogo}
+      {repartir && <QuienVe cerrar={() => setRepartir(false)} />}
       {falla && <p className="cas-aviso mal">{falla}</p>}
       <datalist id="reg-materiales">
         {envases.map((m) => <option key={m.sku} value={m.sku}>{m.nombre}</option>)}
@@ -502,6 +507,7 @@ export function Movimiento({ sitios, materiales, puedeEditar, hoy, gente = null 
                 <span>{verQuien ? "Quién: sí" : "Ver quién"}</span>
               </button>
             )}
+            {dueno && <button type="button" className="reg-quien" onClick={() => setRepartir(true)} title="Escoger quién más puede ver quién hizo cada movimiento">Quién lo ve</button>}
             {visibles.length > 0 && <button type="button" className="btn" onClick={descargar}>Descargar Excel ({visibles.length})</button>}
           </div>
         </header>

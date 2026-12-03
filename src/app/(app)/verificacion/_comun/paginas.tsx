@@ -93,6 +93,7 @@ export async function PaginaCamion({ tipo, id }: { tipo: TipoVerif; id: string }
         origenNombre={cd(d.viaje.origen)} destinoNombre={cd(d.viaje.destino)}
         tipoNombre={m.tipos.find((t) => t.clave === d.viaje!.tipo_vh)?.nombre ?? d.viaje.tipo_vh}
         puedeEditar={permisos.puedeEditar(RUTAS[tipo].base)} fotos={f.fotos} faltaFotos={f.falta}
+        maestro={tipo === "recibo" ? m.materiales : []}
       />
     </div>
   );

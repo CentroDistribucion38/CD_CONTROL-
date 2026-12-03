@@ -32,7 +32,51 @@ export const LLEVA_VENCE = (f: string | null | undefined) => f === "retornable" 
 export type Material = {
   codigo: string; boom: string | null; descripcion: string; familia: Familia;
   cajas_estiba: number | null; activo: boolean; orden: number;
+  /** LO QUE AMARRA EL BOOM (la canasta): una caja + los envases que lleva. Por cada canasta: 1 caja y
+      `boom_unidades` envases. En una fila de envase el envase es ella misma; en una de caja, la caja. */
+  boom_caja?: string | null; boom_envase?: string | null; boom_unidades?: number | null;
 };
+
+/** Lo que amarra el boom de un material: [código, cantidad por canasta]. Sin nada configurado = el material ×1. */
+export function partesBoom(m: Material): [string, number][] {
+  const caja = m.boom_caja || (m.familia === "cajas" ? m.codigo : null);
+  const envase = m.boom_envase || (m.familia === "envase" ? m.codigo : null);
+  const out: [string, number][] = [];
+  if (caja) out.push([caja, 1]);
+  if (envase) out.push([envase, Number(m.boom_unidades) > 0 ? Number(m.boom_unidades) : 1]);
+  return out.length ? out : [[m.codigo, 1]];
+}
+
+/** EL CÓDIGO DE LA ESTIBA DE MADERA: cada estiba verificada en el camión es una estiba que llegó. */
+export const ESTIBA_MADERA = "3500163";
+
+export type LineaResumen = { codigo: string; descripcion: string; cantidad: number; estibas: number; de: string[] };
+/**
+ * EL RESUMEN DE TODO LO QUE LLEGÓ, por SKU (como el documento de SAP): cada canasta (boom) se abre en su caja y
+ * sus envases según el maestro; lo demás va con la cantidad que se contó; y las estibas de madera del vehículo.
+ */
+export function resumenRecibo(estibas: { codigo: string; boom: boolean; cajas: number; descripcion?: string | null }[], materiales: Material[]): LineaResumen[] {
+  const por = new Map(materiales.map((m) => [m.codigo, m]));
+  const r = new Map<string, LineaResumen>();
+  const sumar = (codigo: string, cant: number, est: number, de: string, desc?: string | null) => {
+    const l = r.get(codigo) ?? { codigo, descripcion: por.get(codigo)?.descripcion ?? desc ?? "", cantidad: 0, estibas: 0, de: [] };
+    l.cantidad += cant; l.estibas += est;
+    if (de && !l.de.includes(de)) l.de.push(de);
+    r.set(codigo, l);
+  };
+  let madera = 0;
+  for (const e of estibas) {
+    const cajas = Number(e.cajas) || 0;
+    if (e.codigo === ESTIBA_MADERA && !e.boom) { madera += cajas; continue }   // estibas vacías apiladas
+    madera += 1;
+    const m = por.get(e.codigo);
+    if (e.boom && m) for (const [c, k] of partesBoom(m)) sumar(c, cajas * k, 1, `boom ${m.boom ?? ""}`.trim());
+    else sumar(e.codigo, cajas, 1, "", e.descripcion);
+  }
+  const lista = [...r.values()].sort((a, b) => a.codigo.localeCompare(b.codigo, "es", { numeric: true }));
+  if (madera) lista.push({ codigo: ESTIBA_MADERA, descripcion: por.get(ESTIBA_MADERA)?.descripcion ?? "Estiba Cerv. Madera", cantidad: madera, estibas: 0, de: ["estibas del vehículo"] });
+  return lista;
+}
 /** El producto terminado que se despacha: el factor es lo que trae una estiba completa (plancha × alto). */
 export type Producto = {
   codigo: string; descripcion: string; familia: string | null; unidades: number | null; plancha: number | null;

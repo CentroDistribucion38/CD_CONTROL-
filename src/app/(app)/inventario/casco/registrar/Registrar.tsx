@@ -19,8 +19,8 @@ import { Movimiento } from "./Movimiento";
 
 type Tipo = "baja" | "movimiento";
 
-export function Registrar({ sitios, materiales, puedeEditar, hoy, gente = null }: {
-  sitios: SitioCasco[]; materiales: MaterialCasco[]; puedeEditar: boolean; hoy: string; gente?: Record<string, string> | null;
+export function Registrar({ sitios, materiales, puedeEditar, hoy, gente = null, dueno = false }: {
+  sitios: SitioCasco[]; materiales: MaterialCasco[]; puedeEditar: boolean; hoy: string; gente?: Record<string, string> | null; dueno?: boolean;
 }) {
   const [tipo, setTipo] = useState<Tipo>("baja");
 
@@ -49,7 +49,7 @@ export function Registrar({ sitios, materiales, puedeEditar, hoy, gente = null }
 
       {tipo === "baja"
         ? <Baja sitios={sitios} materiales={materiales} puedeEditar={puedeEditar} hoy={hoy} />
-        : <Movimiento sitios={sitios} materiales={materiales} puedeEditar={puedeEditar} hoy={hoy} gente={gente} />}
+        : <Movimiento sitios={sitios} materiales={materiales} puedeEditar={puedeEditar} hoy={hoy} gente={gente} dueno={dueno} />}
     </>
   );
 }

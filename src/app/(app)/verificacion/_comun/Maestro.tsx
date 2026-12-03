@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useAvisos } from "@/components/Aviso";
 import { useConfirmar } from "@/components/Confirmar";
-import { FAMILIAS, nf, plano, verPlaca, type Familia, type Material, type Origen, type Placa, type Producto, type TipoVerif, type TipoVh, type Transportadora } from "@/modulos/recibo/comun";
+import { FAMILIAS, nf, partesBoom, plano, verPlaca, type Familia, type Material, type Origen, type Placa, type Producto, type TipoVerif, type TipoVh, type Transportadora } from "@/modulos/recibo/comun";
 import { borrarFila, borrarMaterial, borrarProducto, guardarFila, guardarMaterial, guardarProducto, type FormMaterial, type FormProducto } from "./actions";
 
 type Pestana = "materiales" | "productos" | "origenes" | "placas" | "tipos";
@@ -40,6 +40,13 @@ export function Maestro({ tipo, materiales, productos = [], origenes, transporta
       <td><input value={m.descripcion} onChange={(e) => setEd({ ...m, descripcion: e.target.value })} placeholder="Envase Marrón 330R" aria-label="Descripción" /></td>
       <td><select value={m.familia} onChange={(e) => setEd({ ...m, familia: e.target.value as Familia })} aria-label="Familia">{FAM_MAT.map((f) => <option key={f.k} value={f.k}>{f.nombre}</option>)}</select></td>
       <td><input value={m.cajas_estiba ?? ""} onChange={(e) => setEd({ ...m, cajas_estiba: e.target.value === "" ? null : Number(e.target.value.replace(",", ".")) || 0 })} inputMode="decimal" aria-label="Cajas por estiba" /></td>
+      <td className="rc-amarra-ed">{m.boom ? <>
+        <select value={m.boom_caja ?? (m.familia === "cajas" ? m.codigo : "")} onChange={(e) => setEd({ ...m, boom_caja: e.target.value || null })} aria-label="Caja del boom">
+          <option value="">Sin caja</option>{materiales.filter((x) => x.familia === "cajas").map((x) => <option key={x.codigo} value={x.codigo}>{x.codigo} · {x.descripcion}</option>)}</select>
+        <select value={m.boom_envase ?? (m.familia === "envase" ? m.codigo : "")} onChange={(e) => setEd({ ...m, boom_envase: e.target.value || null })} aria-label="Envase del boom">
+          <option value="">Sin envase (canasta vacía)</option>{materiales.filter((x) => x.familia === "envase").map((x) => <option key={x.codigo} value={x.codigo}>{x.codigo} · {x.descripcion}</option>)}</select>
+        <label><input value={m.boom_unidades ?? ""} onChange={(e) => setEd({ ...m, boom_unidades: e.target.value === "" ? null : Number(e.target.value.replace(",", ".")) || 0 })} inputMode="numeric" placeholder="30" aria-label="Envases por caja" /> envases por caja</label>
+      </> : <span className="rc-tenue">Sin boom</span>}</td>
       <td><label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={m.activo} style={{ width: 18, minHeight: 18 }} onChange={(e) => setEd({ ...m, activo: e.target.checked })} />Activo</label></td>
       <td><div className="acc"><button type="button" onClick={() => setEd(null)}>Cancelar</button><button type="button" disabled={pend} onClick={guardarMat}><b>Guardar</b></button></div></td>
     </tr>
@@ -114,13 +121,14 @@ export function Maestro({ tipo, materiales, productos = [], origenes, transporta
         </div>
         <div className="rc-scroll">
           <table className="rc-t">
-            <thead><tr><th>Código</th><th>Boom</th><th>Descripción</th><th>Familia</th><th>Cajas / estiba</th><th>Estado</th><th /></tr></thead>
+            <thead><tr><th>Código</th><th>Boom</th><th>Descripción</th><th>Familia</th><th>Cajas / estiba</th><th>El boom amarra (por canasta)</th><th>Estado</th><th /></tr></thead>
             <tbody>
               {ed && !ed.original && filaMat(ed)}
               {lista.map((m) => ed?.original === m.codigo ? filaMat(ed) : (
                 <tr key={m.codigo} className={m.activo ? "" : "off"}>
                   <td className="mono">{m.codigo}</td><td className="mono">{m.boom ?? "—"}</td><td>{m.descripcion}</td>
                   <td>{FAMILIAS.find((f) => f.k === m.familia)?.nombre}</td><td>{m.cajas_estiba == null ? "—" : nf.format(m.cajas_estiba)}</td>
+                  <td className="rc-amarra">{m.boom ? partesBoom(m).map(([c, k]) => <span key={c}><b className="mono">{c}</b> ×{nf.format(k)}</span>) : "—"}</td>
                   <td>{m.activo ? "Activo" : "Inactivo"}</td>
                   <td>{puedeEditar && <div className="acc">
                     <button type="button" onClick={() => setEd({ ...m, boom: m.boom ?? "", original: m.codigo })}>Editar</button>
@@ -130,7 +138,7 @@ export function Maestro({ tipo, materiales, productos = [], origenes, transporta
                     }}>Borrar</button></div>}</td>
                 </tr>
               ))}
-              {!lista.length && !ed && <tr><td colSpan={7} className="rc-vacio">Nada con ese filtro.</td></tr>}
+              {!lista.length && !ed && <tr><td colSpan={8} className="rc-vacio">Nada con ese filtro.</td></tr>}
             </tbody>
           </table>
         </div>

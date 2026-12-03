@@ -37,10 +37,15 @@ export default async function RegistrarCascoPage() {
   }
 
   /* HOY, EN HORA DE COLOMBIA: es el día de Control al que se suma por defecto. */
-  /* EL SUPER ADMINISTRADOR VE QUIÉN HIZO CADA MOVIMIENTO: se le pasan los nombres de los usuarios. */
+  /* ¿QUIÉN HIZO CADA MOVIMIENTO? Lo ve solo quien tenga el permiso especial «ver quién», que reparte el dueño de
+     la plataforma (no sale en Roles: un super administrador sin él no lo ve). Sin el SQL corrido, nadie lo ve. */
+  const supabase = await createClient();
+  const [{ data: puede }, { data: dueno }] = await Promise.all([
+    supabase.rpc("control_puedo", { p_que: "ver_quien" }), supabase.rpc("control_soy_dueno"),
+  ]);
   let gente: Record<string, string> | null = null;
-  if (permisos.manda) {
-    const { data } = await (await createClient()).from("perfiles").select("id, nombre, usuario");
+  if (puede === true) {
+    const { data } = await supabase.from("perfiles").select("id, nombre, usuario");
     gente = Object.fromEntries((data ?? []).map((p) => [p.id as string, (p.nombre as string | null) || (p.usuario as string | null) || "Sin nombre"]));
   }
   const hoy = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Bogota" }).format(new Date());
@@ -53,6 +58,7 @@ export default async function RegistrarCascoPage() {
         puedeEditar={permisos.puedeEditar("/inventario/casco/registrar")}
         hoy={hoy}
         gente={gente}
+        dueno={dueno === true}
       />
     </div>
   );

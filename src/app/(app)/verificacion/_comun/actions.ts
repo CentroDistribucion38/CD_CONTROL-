@@ -192,7 +192,7 @@ async function puedeMaestro(tipo?: TipoVerif) {
 }
 const SIN_MAESTRO = { error: "No tienes permiso para editar este Maestro." };
 
-export type FormMaterial = { codigo: string; boom: string | null; descripcion: string; familia: Familia; cajas_estiba: number | null; activo: boolean; orden: number; original?: string };
+export type FormMaterial = { codigo: string; boom: string | null; descripcion: string; familia: Familia; cajas_estiba: number | null; activo: boolean; orden: number; boom_caja?: string | null; boom_envase?: string | null; boom_unidades?: number | null; original?: string };
 
 export async function guardarMaterial(f: FormMaterial) {
   if (!(await puedeMaestro("recibo"))) return SIN_MAESTRO;
@@ -208,7 +208,13 @@ export async function guardarMaterial(f: FormMaterial) {
     .or(`boom.eq.${codigo}${boom ? `,codigo.eq.${boom},boom.eq.${boom}` : ""}`).limit(5);
   const otro = (choque ?? []).find((x) => x.codigo !== (f.original ?? codigo));
   if (otro) return { error: `Choca con ${otro.codigo}${otro.boom ? ` (boom ${otro.boom})` : ""}.` };
-  const fila = { codigo, boom, descripcion, familia: f.familia, cajas_estiba: f.cajas_estiba == null || !Number.isFinite(Number(f.cajas_estiba)) ? null : Number(f.cajas_estiba), activo: !!f.activo, orden: Number(f.orden) || 0 };
+  /* Lo que amarra el boom: la caja y el envase de la canasta, y cuántos envases lleva cada caja. */
+  const bCaja = (f.boom_caja ?? "").trim() || null, bEnv = (f.boom_envase ?? "").trim() || null;
+  const bUn = f.boom_unidades == null || !(Number(f.boom_unidades) > 0) ? null : Number(f.boom_unidades);
+  if ((bCaja && !/^\d{1,12}$/.test(bCaja)) || (bEnv && !/^\d{1,12}$/.test(bEnv))) return { error: "La caja y el envase del boom son códigos (solo números)." };
+  if ((bEnv || f.familia === "envase") && boom && !bUn) return { error: "Escribe cuántos envases lleva cada caja del boom (por ejemplo 30)." };
+  const fila = { codigo, boom, descripcion, familia: f.familia, cajas_estiba: f.cajas_estiba == null || !Number.isFinite(Number(f.cajas_estiba)) ? null : Number(f.cajas_estiba), activo: !!f.activo, orden: Number(f.orden) || 0,
+    boom_caja: boom ? bCaja : null, boom_envase: boom ? bEnv : null, boom_unidades: boom ? bUn : null };
   const { error } = f.original
     ? await supabase.from("recibo_materiales").update(fila).eq("codigo", f.original)
     : await supabase.from("recibo_materiales").insert(fila);

@@ -19,8 +19,8 @@ import { useConfirmar } from "@/components/Confirmar";
 import { createClient } from "@/lib/supabase/client";
 import { sellar } from "@/lib/evidencia";
 import {
-  ETIQUETAS_FOTO, FAMILIAS, LLEVA_VENCE, llave, nf, novedadDe, numero, plano, verPlaca,
-  RUTAS, type Estiba, type FotoRecibo, type Item, type Lado, type Nivel, type TipoVerif, type Viaje,
+  ETIQUETAS_FOTO, FAMILIAS, LLEVA_VENCE, llave, nf, novedadDe, numero, plano, resumenRecibo, verPlaca,
+  RUTAS, type Estiba, type FotoRecibo, type Item, type Lado, type Material, type Nivel, type TipoVerif, type Viaje,
 } from "@/modulos/recibo/comun";
 import { borrarEstibas, borrarFoto, cambiarColumnas, cerrarRecibo, guardarEstibas, registrarFoto, type FormEstiba } from "./actions";
 
@@ -34,9 +34,11 @@ const famNombre = (f: string | null | undefined) => FAMILIAS.find((x) => x.k ===
 /** El código que se ve: el BOOM si llegó como canasta con envase. */
 const codigoVisto = (items: Item[], codigo: string, boom: boolean) => (boom ? items.find((m) => m.codigo === codigo)?.boom ?? codigo : codigo);
 
-export function Camion({ tipo, viaje, estibasIniciales, items: materiales, origenNombre, destinoNombre, tipoNombre, puedeEditar, fotos, faltaFotos }: {
+export function Camion({ tipo, viaje, estibasIniciales, items: materiales, origenNombre, destinoNombre, tipoNombre, puedeEditar, fotos, faltaFotos, maestro = [] }: {
   tipo: TipoVerif; viaje: Viaje; estibasIniciales: Estiba[]; items: Item[]; origenNombre: string; destinoNombre: string; tipoNombre: string; puedeEditar: boolean;
   fotos: FotoRecibo[]; faltaFotos: boolean;
+  /** Recibo: el área de trabajo completa, para abrir cada boom en su caja y sus envases en el resumen. */
+  maestro?: Material[];
 }) {
   const router = useRouter();
   const [avisar, avisos] = useAvisos();
@@ -44,6 +46,7 @@ export function Camion({ tipo, viaje, estibasIniciales, items: materiales, orige
   const [pend, start] = useTransition();
   const [n, setN] = useState(viaje.columnas);
   const [estibas, setEstibas] = useState(() => new Map(estibasIniciales.map((e) => [llave(e.lado, e.nivel, e.columna), e])));
+  const resumen = useMemo(() => (tipo === "recibo" ? resumenRecibo([...estibas.values()], maestro) : []), [tipo, estibas, maestro]);
   useEffect(() => { setEstibas(new Map(estibasIniciales.map((e) => [llave(e.lado, e.nivel, e.columna), e]))) }, [estibasIniciales]);
   useEffect(() => { setN(viaje.columnas) }, [viaje.columnas]);
   const [modo, setModo] = useState<"una" | "varias">("una");
@@ -248,6 +251,25 @@ export function Camion({ tipo, viaje, estibasIniciales, items: materiales, orige
           <input ref={camara} type="file" accept="image/*" capture="environment" multiple hidden onChange={tomarFotos} />
         </>)}
       </section>
+      {tipo === "recibo" && resumen.length > 0 && (
+        <section className="rc-resumen" aria-label="Resumen de lo recibido por SKU">
+          <h3>Resumen de lo recibido <small>todo lo que llegó, por SKU: cada boom abierto en su caja y sus envases, y las estibas del vehículo</small></h3>
+          <div className="rc-scroll">
+            <table className="rc-t">
+              <thead><tr><th>SKU</th><th>Descripción</th><th className="n">Cantidad (UN)</th><th className="n">Estibas</th><th>Viene de</th></tr></thead>
+              <tbody>
+                {resumen.map((l) => (
+                  <tr key={l.codigo}>
+                    <td className="mono"><b>{l.codigo}</b></td><td>{l.descripcion}</td>
+                    <td className="n"><b>{nf.format(l.cantidad)}</b></td><td className="n">{l.estibas || "—"}</td>
+                    <td className="rc-tenue">{l.de.join(" · ") || "contado"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
       {verFoto && (
         <div className="rc-velo rc-visor" role="dialog" aria-modal="true" aria-label="Foto" onClick={() => setVerFoto(null)}>
           <img src={verFoto} alt="Foto del soporte" />
