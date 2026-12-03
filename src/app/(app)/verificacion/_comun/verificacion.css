@@ -371,3 +371,16 @@
   .rc .rc-estados button { flex: none }
   .rc .rc-cuantos { margin-left: 0; flex-basis: 100% }
 }
+
+/* ESTIBA MIXTA: varios SKU en una misma posición. En el camión, una esquina doblada; en la hoja, un bloque por SKU. */
+.rc .rc-c.mix::before { content: ""; position: absolute; left: 0; top: 0; border-style: solid; border-width: 10px 10px 0 0; border-color: #04203f transparent transparent transparent }
+.rc .rc-ley i.mixi { border: 1px solid #c9b05a; background: linear-gradient(135deg, #04203f 0 40%, #fff 40%) }
+.rc-hoja .rc-sku { border: 1px solid #d5dce5; border-left: 4px solid #F5B800; padding: 10px 12px 12px; display: grid; gap: 12px }
+.rc-hoja .rc-sku-cab { display: flex; align-items: center; justify-content: space-between; font: 900 13px var(--fe-titulo, system-ui); letter-spacing: .06em; text-transform: uppercase }
+.rc-hoja .rc-sku-cab button { border: 1px solid #C8102E; background: #fff; color: #C8102E; font: 700 12.5px var(--fe-texto, system-ui); min-height: 34px; padding: 0 12px; cursor: pointer }
+.rc-hoja .rc-otro { min-height: 52px; border: 2px dashed #b8a04a; background: #fffaeb; color: #3d2f00; font: 800 15px var(--fe-titulo, system-ui); display: flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer; width: 100% }
+.rc-hoja .rc-otro small { font: 700 10px var(--fe-texto, system-ui); letter-spacing: .12em; text-transform: uppercase; color: #6b5600 }
+.rc-hoja .rc-otro:hover { border-style: solid; background: #fff4c7 }
+.rc-hoja .rc-fx { font-style: normal; text-transform: none; letter-spacing: 0; font-weight: 600; margin-left: 8px; color: #6b5600 }
+.rc-hoja .rc-lnk { border: 0; background: none; padding: 0; color: inherit; text-decoration: underline; font: inherit; cursor: pointer }
+.rc-hoja .rc-sku1 { display: contents }

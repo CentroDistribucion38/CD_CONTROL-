@@ -115,25 +115,34 @@ async function puedeVerificar(viajeId: string) {
 }
 
 /** Guarda una o varias estibas con lo mismo (material, cajas, novedad). */
-export async function guardarEstibas(viajeId: string, lugares: string[], f: FormEstiba) {
+/** Guarda lo que trae cada posición. ESTIBA MIXTA: si se mandan varios SKU, cada uno es una parte de la misma estiba. */
+export async function guardarEstibas(viajeId: string, lugares: string[], f: FormEstiba | FormEstiba[]) {
   const p = await puedeVerificar(viajeId);
   if ("error" in p) return { error: p.error };
   const { supabase, v } = p;
-  const codigo = (f.codigo ?? "").trim();
-  if (!codigo) return { error: "Escoge el material." };
+  const partes = (Array.isArray(f) ? f : [f]).slice(0, 9);
+  if (!partes.length || partes.some((x) => !(x.codigo ?? "").trim())) return { error: "Escoge el material." };
+  const vistos = new Set<string>();
+  for (const x of partes) { const k = `${x.codigo.trim()}|${!!x.boom}`; if (vistos.has(k)) return { error: `El ${x.codigo} está dos veces en la misma estiba: súmalo en una sola línea.` }; vistos.add(k) }
   if (!lugares.length) return { error: "Marca al menos una estiba." };
   const n = Number(v.columnas);
   const yo = (await usuarioActual())?.id ?? null;
-  const filas = lugares.map((k) => deLlave(k)).filter((x) => x.columna >= 1 && x.columna <= n).map((x) => ({
-    viaje_id: viajeId, ...x, codigo, boom: !!f.boom, descripcion: (f.descripcion ?? "").trim() || null,
-    familia: f.boom ? "canasta" : f.familia, fuera_maestro: !!f.fuera_maestro,
-    cajas: num(f.cajas), rotura: num(f.rotura), falta: num(f.falta), revision: num(f.revision), sucio: num(f.sucio),
-    vence: f.vence && /^\d{4}-\d{2}-\d{2}$/.test(f.vence) ? f.vence : null,
+  const sitios = lugares.map((k) => deLlave(k)).filter((x) => x.columna >= 1 && x.columna <= n);
+  const filas = sitios.flatMap((x) => partes.map((g, i) => ({
+    viaje_id: viajeId, ...x, parte: i + 1, codigo: g.codigo.trim(), boom: !!g.boom, descripcion: (g.descripcion ?? "").trim() || null,
+    familia: g.boom ? "canasta" : g.familia, fuera_maestro: !!g.fuera_maestro,
+    cajas: num(g.cajas), rotura: num(g.rotura), falta: num(g.falta), revision: num(g.revision), sucio: num(g.sucio),
+    vence: g.vence && /^\d{4}-\d{2}-\d{2}$/.test(g.vence) ? g.vence : null,
     verificado_por: yo, verificado_en: new Date().toISOString(),
-  }));
+  })));
   if (!filas.length) return { error: "Esas estibas no están en el camión." };
-  const { error } = await supabase.from("recibo_estibas").upsert(filas, { onConflict: "viaje_id,lado,nivel,columna" });
+  const { error } = await supabase.from("recibo_estibas").upsert(filas, { onConflict: "viaje_id,lado,nivel,columna,parte" });
   if (error) return { error: msj(error.message) };
+  /* Si antes la posición traía más SKU que ahora, las partes que sobran se borran. */
+  const sobra = await Promise.all(sitios.map((x) => supabase.from("recibo_estibas").delete()
+    .eq("viaje_id", viajeId).eq("lado", x.lado).eq("nivel", x.nivel).eq("columna", x.columna).gt("parte", partes.length)));
+  const e2 = sobra.find((r) => r.error)?.error;
+  if (e2) return { error: msj(e2.message) };
   await supabase.from("recibo_viajes").update({
     estado: "verificando", ...(v.verificado_por ? {} : { verificado_por: yo }), ...(v.iniciado_en ? {} : { iniciado_en: new Date().toISOString() }),
   }).eq("id", viajeId);

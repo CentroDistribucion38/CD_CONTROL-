@@ -55,7 +55,7 @@ export type LineaResumen = { codigo: string; descripcion: string; cantidad: numb
  * EL RESUMEN DE TODO LO QUE LLEGÓ, por SKU (como el documento de SAP): cada canasta (boom) se abre en su caja y
  * sus envases según el maestro; lo demás va con la cantidad que se contó; y las estibas de madera del vehículo.
  */
-export function resumenRecibo(estibas: { codigo: string; boom: boolean; cajas: number; descripcion?: string | null }[], materiales: Material[]): LineaResumen[] {
+export function resumenRecibo(estibas: { codigo: string; boom: boolean; cajas: number; descripcion?: string | null; parte?: number }[], materiales: Material[]): LineaResumen[] {
   const por = new Map(materiales.map((m) => [m.codigo, m]));
   const r = new Map<string, LineaResumen>();
   const sumar = (codigo: string, cant: number, est: number, de: string, desc?: string | null) => {
@@ -68,7 +68,7 @@ export function resumenRecibo(estibas: { codigo: string; boom: boolean; cajas: n
   for (const e of estibas) {
     const cajas = Number(e.cajas) || 0;
     if (e.codigo === ESTIBA_MADERA && !e.boom) { madera += cajas; continue }   // estibas vacías apiladas
-    madera += 1;
+    if ((e.parte ?? 1) === 1) madera += 1;   // una estiba mixta es UNA estiba de madera
     const m = por.get(e.codigo);
     if (e.boom && m) for (const [c, k] of partesBoom(m)) sumar(c, cajas * k, 1, `boom ${m.boom ?? ""}`.trim());
     else sumar(e.codigo, cajas, 1, "", e.descripcion);
@@ -111,7 +111,16 @@ export type Estiba = {
   codigo: string; boom: boolean; descripcion: string | null; familia: string | null;
   cajas: number; rotura: number; falta: number; revision: number; sucio: number;
   vence: string | null; fuera_maestro: boolean;
+  /** ESTIBA MIXTA: cada SKU de una misma posición es una parte (1, 2…). La parte 1 es la estiba en sí. */
+  parte?: number;
 };
+/** Las partes de cada posición, en orden: «conductor-arriba-3» → [SKU 1, SKU 2…]. */
+export function porPosicion<T extends { lado: Lado; nivel: Nivel; columna: number; parte?: number }>(estibas: T[]) {
+  const m = new Map<string, T[]>();
+  for (const e of estibas) { const k = llave(e.lado, e.nivel, e.columna); const a = m.get(k); a ? a.push(e) : m.set(k, [e]) }
+  for (const a of m.values()) a.sort((x, y) => (x.parte ?? 1) - (y.parte ?? 1));
+  return m;
+}
 
 /** Una foto del soporte del vehículo, con su enlace firmado (dura una hora). */
 export type FotoRecibo = { id: string; ruta: string; etiqueta: string; tomada_en: string | null; url: string | null };
