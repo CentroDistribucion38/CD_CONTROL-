@@ -143,7 +143,7 @@
 .rc-hoja .res div.mal small, .rc-hoja .res div.mal b { color: #C8102E }
 
 /* ============ TORRE DE CONTROL ============ */
-.rc .rc-form { background: #fff; border: 1px solid var(--rc-borde); padding: 14px; display: grid; grid-template-columns: 1fr 1.2fr 1.2fr 1.1fr 1.2fr 1fr 1.1fr auto; gap: 12px; align-items: end }
+.rc .rc-form { background: #fff; border: 1px solid var(--rc-borde); padding: 14px; display: grid; grid-template-columns: 1fr 1.2fr 1.2fr 1.1fr 1.5fr 1fr 1.1fr auto; gap: 12px; align-items: end }
 .rc .rc-form .ayuda { display: block; font-size: 11.5px; color: var(--fe-ojo, #6b5600); margin-top: 4px; min-height: 14px }
 .rc .rc-form .rc-btn { height: 44px; min-height: 44px }
 @media (max-width: 1100px) { .rc .rc-form { grid-template-columns: repeat(3, minmax(0, 1fr)) } }
@@ -333,4 +333,41 @@
   .rc .dp-tot { display: flex; gap: 12px; justify-content: space-between }
   .rc .dp-tot span:empty { display: none }
   .rc .dp-est { grid-template-columns: 1fr }
+}
+
+/* VEHÍCULO · ESTIBAS: el tipo pone el número y se cambia de 4 en 4 (o escrito). Recto, como el resto. */
+.rc .rc-vh { display: flex; gap: 8px; align-items: stretch; min-width: 0 }
+.rc .rc-vh select { flex: 1; min-width: 0 }
+.rc .rc-vh-tipo { flex: 1; min-width: 0; display: flex; align-items: center; padding: 0 12px; min-height: 44px; border: 1px solid var(--rc-borde); background: var(--fe-fondo, #f4f5f7); font: 800 14px var(--fe-titulo); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.rc .rc-paso { display: flex; flex: none; border: 1px solid var(--rc-borde); background: #fff }
+.rc .rc-paso button { width: 40px; min-height: 44px; border: 0; background: none; font: 800 18px var(--fe-titulo); color: var(--fe-tinta); cursor: pointer; border-radius: 0 }
+.rc .rc-paso button:hover:not(:disabled) { background: #fff4c7 }
+.rc .rc-paso button:disabled { opacity: .35; cursor: not-allowed }
+.rc .rc-paso input { width: 52px; min-height: 44px; border: 0; border-left: 1px solid var(--rc-borde); border-right: 1px solid var(--rc-borde); text-align: center; font: 800 16px var(--fe-titulo); font-variant-numeric: tabular-nums; padding: 0; border-radius: 0 }
+.rc .rc-paso input:focus { outline: 2px solid var(--rc-marca); outline-offset: -2px }
+.rc .rc-form .ayuda .rc-lnk { font-size: 11.5px; color: inherit }
+
+/* FILTROS DE LA LISTA: periodo, búsqueda, verificador y estado con su cuenta. */
+.rc .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
+.rc .rc-filtros { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center }
+.rc .rc-busca { flex: 1 1 220px; max-width: 320px }
+.rc .rc-busca input { width: 100%; min-height: 38px; padding: 0 12px; border: 1px solid var(--rc-borde); background: #fff; font: 600 14px var(--fe-texto); border-radius: 0 }
+.rc .rc-busca input:focus { outline: 2px solid var(--rc-marca); outline-offset: -1px }
+.rc .rc-quien { min-height: 38px; padding: 0 10px; border: 1px solid var(--rc-borde); background: #fff; font: 600 13px var(--fe-texto); border-radius: 0; max-width: 220px }
+.rc .rc-estados { display: flex; flex-wrap: wrap; gap: 0; border: 1px solid var(--rc-borde); background: #fff; flex-basis: 100% }
+.rc .rc-estados button { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 12px; border: 0; border-right: 1px solid var(--rc-borde); background: none; font: 700 13px var(--fe-texto); color: var(--fe-tinta); cursor: pointer; border-radius: 0 }
+.rc .rc-estados button:last-child { border-right: 0 }
+.rc .rc-estados button em { font-style: normal; font: 800 11.5px var(--fe-titulo); min-width: 20px; padding: 1px 6px; text-align: center; background: var(--fe-fondo, #eef0f3); font-variant-numeric: tabular-nums }
+.rc .rc-estados button.g-novedad em { background: #fdecee; color: #9b0c23 }
+.rc .rc-estados button.g-por_verificar em { background: #fff4c7 }
+@media (hover: hover) { .rc .rc-estados button:hover { background: #fffaeb } }
+.rc .rc-estados button.on { background: var(--rc-marca); box-shadow: inset 0 -3px 0 #111 }
+.rc .rc-estados button.on em { background: #111; color: #fff }
+.rc .rc-cuantos { margin-left: auto; color: var(--fe-gris); font-size: 12.5px }
+@media (max-width: 640px) {
+  .rc .rc-busca { max-width: none; flex-basis: 100% }
+  .rc .rc-quien { flex: 1; max-width: none }
+  .rc .rc-estados { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain }
+  .rc .rc-estados button { flex: none }
+  .rc .rc-cuantos { margin-left: 0; flex-basis: 100% }
 }

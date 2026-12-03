@@ -27,6 +27,8 @@ const num = (v: unknown) => { const n = Number(String(v ?? "").replace(",", ".")
 export type FormLlegada = {
   id?: string; tipo: TipoVerif; placa: string; origen: string; documento: string; transportadora: string | null;
   tipo_vh: string; verificador: string | null; destino: string | null;
+  /** Cuántas estibas le caben a ESTE camión (por defecto las del tipo: sider 36). Van de 4 en 4: 2 lados × 2 niveles. */
+  estibas?: number;
 };
 
 export async function guardarLlegada(f: FormLlegada) {
@@ -44,15 +46,18 @@ export async function guardarLlegada(f: FormLlegada) {
 
   const { data: tipo } = await supabase.from("recibo_tipos_vh").select("clave, columnas").eq("clave", f.tipo_vh || "sider").maybeSingle();
   if (!tipo) return { error: "Escoge el tipo de vehículo." };
+  const pedidas = Number(f.estibas);
+  if (f.estibas != null && (!Number.isFinite(pedidas) || pedidas < 4 || pedidas > 120)) return { error: "Las estibas del camión van de 4 a 120." };
+  const columnas = f.estibas != null ? Math.min(30, Math.max(1, Math.ceil(pedidas / 4))) : Number(tipo.columnas);
 
-  /* La placa recuerda su tipo de vehículo para la próxima vez (la transportadora ya no se pide). */
-  await supabase.from("recibo_placas").upsert({ placa, tipo_vh: tipo.clave }, { onConflict: "placa" });
+  /* La placa recuerda su tipo de vehículo y sus estibas para la próxima vez (la transportadora ya no se pide). */
+  await supabase.from("recibo_placas").upsert({ placa, tipo_vh: tipo.clave, columnas: columnas === Number(tipo.columnas) ? null : columnas }, { onConflict: "placa" });
 
   const fila = { tipo: tipoV, placa, origen: f.origen, documento, transportadora, tipo_vh: tipo.clave, verificador: f.verificador || null, destino: f.destino || null };
   if (f.id) {
     const { data: ya } = await supabase.from("recibo_viajes").select("estado").eq("id", f.id).maybeSingle();
     if (!ya) return { error: "Ese camión ya no existe." };
-    const { error } = await supabase.from("recibo_viajes").update(ya.estado === "por_verificar" ? { ...fila, columnas: tipo.columnas } : fila).eq("id", f.id);
+    const { error } = await supabase.from("recibo_viajes").update(ya.estado === "por_verificar" ? { ...fila, columnas } : fila).eq("id", f.id);
     if (error) return { error: msj(error.message) };
     refrescar(f.id);
     return { ok: true, id: f.id };
@@ -60,7 +65,7 @@ export async function guardarLlegada(f: FormLlegada) {
   /* El mismo documento dos veces abierto es el mismo camión cargado dos veces. */
   const { data: doble } = await supabase.from("recibo_viajes").select("id, placa").eq("tipo", tipoV).eq("documento", documento).in("estado", ["por_verificar", "verificando"]).limit(1);
   if (doble?.length) return { error: `El documento ${documento} ya está cargado (placa ${doble[0].placa}).` };
-  const { data, error } = await supabase.from("recibo_viajes").insert({ ...fila, columnas: tipo.columnas }).select("id").single();
+  const { data, error } = await supabase.from("recibo_viajes").insert({ ...fila, columnas }).select("id").single();
   if (error) return { error: msj(error.message) };
   refrescar();
   return { ok: true, id: data.id as string };

@@ -88,7 +88,7 @@ export type Item = { codigo: string; boom: string | null; descripcion: string; f
 export type Origen = { codigo: string; nombre: string; activo: boolean; orden: number };
 export type Transportadora = { nombre: string; activo: boolean };
 export type TipoVh = { clave: string; nombre: string; columnas: number; activo: boolean; orden: number };
-export type Placa = { placa: string; transportadora: string | null; tipo_vh: string | null; activo: boolean };
+export type Placa = { placa: string; transportadora: string | null; tipo_vh: string | null; activo: boolean; columnas?: number | null };
 
 export type EstadoViaje = "por_verificar" | "verificando" | "cerrado" | "facturado" | "anulado";
 export type Chequeo = { cajas: boolean; destino: boolean; cnt: boolean; sku: boolean };
