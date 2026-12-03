@@ -1,8 +1,8 @@
 /* LA TRACTOMULA (Tractomula.tsx): cabina dibujada + tráiler sider en CSS + ruedas. Sirve en pantalla y en la orden impresa. */
-.tm { --tm-cab: clamp(54px, 17%, 210px); --tm-rueda: clamp(20px, 3.4vw, 44px); position: relative; width: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact }
+.tm { --tm-cab: clamp(64px, 20%, 260px); --tm-rueda: clamp(20px, 3.4vw, 44px); position: relative; width: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact }
 .tm-fila { display: flex; align-items: flex-end }
 .tm.inv .tm-fila, .tm.inv .tm-piso { flex-direction: row-reverse }
-.tm-cab { flex: none; width: var(--tm-cab); height: auto; aspect-ratio: 232 / 212; display: block }
+.tm-cab { flex: none; width: var(--tm-cab); height: auto; aspect-ratio: 300 / 222; display: block }
 .tm.inv .tm-cab { transform: scaleX(-1) }
 .tm-remolque { flex: 1; min-width: 0; position: relative; padding: 4px;
   border-top: 7px solid #2b2f33; border-bottom: 9px solid #2b2f33; border-left: 2px solid #2b2f33; border-right: 6px solid #3a3f44;
@@ -18,7 +18,17 @@
 .tm-r svg { display: block; width: 100%; height: 100% }
 .tm-chasis { position: absolute; left: 0; right: 0; top: 0; height: 4px; background: #1f2326 }
 .tm-pata { position: absolute; left: 22%; top: 0; width: 4px; height: 90%; background: #555 }
-.tm-guarda { position: absolute; left: 30%; width: 44%; top: 30%; height: 3px; background: #9aa1a8; box-shadow: 0 6px 0 #9aa1a8 }
+.tm-guarda { position: absolute; left: 30%; width: 44%; top: 12%; height: 42%; background: linear-gradient(#ffffff, #b9c0c7 45%, #7f8891 60%, #e3e7eb); border: 1px solid #6d757e }
 /* el lado ayudante: la pata y las guardas se miden desde la derecha */
 .tm.inv .tm-pata { left: auto; right: 22% }
 .tm.inv .tm-guarda { left: auto; right: 30% }
+/* luces ámbar en el riel de arriba y cinta reflectiva roja y blanca en el de abajo */
+.tm-luces { position: absolute; left: 0; right: 0; top: -6px; height: 5px; z-index: 1; pointer-events: none;
+  background: radial-gradient(circle, #ffd27a 0 1.4px, #ff9900 1.6px 2.3px, transparent 2.6px) 0 50% / calc(100% / 18) 100% repeat-x }
+.tm-cinta { position: absolute; left: 0; right: 0; bottom: -7px; height: 3px; z-index: 1; pointer-events: none;
+  background: repeating-linear-gradient(90deg, #d0021b 0 14px, #ffffff 14px 26px) }
+.tm-flap { position: absolute; top: 0; width: 1.4%; min-width: 5px; height: 92%; background: #111 }
+.tm-flap.a { left: 12% }
+.tm-flap.b { left: 98% }
+.tm.inv .tm-flap.a { left: auto; right: 12% }
+.tm.inv .tm-flap.b { left: auto; right: 98% }
