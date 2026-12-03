@@ -53,7 +53,9 @@ export const ESTIBA_MADERA = "3500163";
 export type LineaResumen = { codigo: string; descripcion: string; cantidad: number; estibas: number; de: string[] };
 /**
  * EL RESUMEN DE TODO LO QUE LLEGÓ, por SKU (como el documento de SAP): cada canasta (boom) se abre en su caja y
- * sus envases según el maestro; lo demás va con la cantidad que se contó; y las estibas de madera del vehículo.
+ * sus envases según el maestro; el ENVASE suelto se cuenta en cajas y se pasa a unidades con las unidades por caja
+ * del maestro (Envase Flint 750R: 138 cajas × 16 = 2.208 UN); lo demás va con la cantidad que se contó; y las
+ * estibas de madera del vehículo.
  */
 export function resumenRecibo(estibas: { codigo: string; boom: boolean; cajas: number; descripcion?: string | null; parte?: number }[], materiales: Material[]): LineaResumen[] {
   const por = new Map(materiales.map((m) => [m.codigo, m]));
@@ -71,7 +73,11 @@ export function resumenRecibo(estibas: { codigo: string; boom: boolean; cajas: n
     if ((e.parte ?? 1) === 1) madera += 1;   // una estiba mixta es UNA estiba de madera
     const m = por.get(e.codigo);
     if (e.boom && m) for (const [c, k] of partesBoom(m)) sumar(c, cajas * k, 1, `boom ${m.boom ?? ""}`.trim());
-    else sumar(e.codigo, cajas, 1, "", e.descripcion);
+    else {
+      /* El envase llega en cajas: lo que entra es en unidades (cajas × unidades por caja del maestro). */
+      const u = m && m.familia === "envase" && Number(m.boom_unidades) > 0 ? Number(m.boom_unidades) : 1;
+      sumar(e.codigo, cajas * u, 1, u > 1 ? `cajas × ${u} por caja` : "", e.descripcion);
+    }
   }
   const lista = [...r.values()].sort((a, b) => a.codigo.localeCompare(b.codigo, "es", { numeric: true }));
   if (madera) lista.push({ codigo: ESTIBA_MADERA, descripcion: por.get(ESTIBA_MADERA)?.descripcion ?? "Estiba Cerv. Madera", cantidad: madera, estibas: 0, de: ["estibas del vehículo"] });
