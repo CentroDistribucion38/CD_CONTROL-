@@ -223,18 +223,25 @@
 .rc .rc-plegable > *:not(summary) { margin: 0 12px 12px }
 @media (max-width: 560px) { .rc .rc-fac-form { grid-template-columns: 1fr } .rc .rc-fac header small { margin-left: 0 } }
 
-/* ---------- Portada: una tarjeta por rama ---------- */
-.rc .vf-ramas { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px }
-.rc .vf-rama { display: flex; flex-direction: column; gap: 6px; padding: 18px; background: #fff; border: 1px solid var(--rc-borde); border-left: 5px solid #F5B800; color: inherit; text-decoration: none; min-height: 200px }
-.rc .vf-rama:hover { background: #fffbea }
-.rc .vf-rot { font: 700 11px var(--fe-mono, monospace); letter-spacing: .12em; color: #6b5600 }
-.rc .vf-nom { font: 800 26px var(--fe-texto) }
-.rc .vf-des { color: var(--fe-gris); font-size: 14px; line-height: 1.45 }
-.rc .vf-cifra { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-top: auto; padding-top: 10px }
-.rc .vf-cifra b { font: 700 34px var(--fe-texto); font-variant-numeric: tabular-nums }
-.rc .vf-cifra i { font-style: normal; font-weight: 700 }
-.rc .vf-cifra em { flex-basis: 100%; font-style: normal; color: var(--fe-gris); font-size: 13px }
-.rc .vf-entrar { font-weight: 700; color: #6b5600 }
+/* ---------- Portada: una tarjeta por rama (el mismo diseño de la portada de Quiebra, en ámbar) ---------- */
+.rc .vf-cabeza h1 { font-family: var(--fe-titulo, "Archivo", system-ui, sans-serif); font-weight: 900; font-size: clamp(30px, 3.1vw, 42px); letter-spacing: -.045em; line-height: 1.02; margin: 8px 0 0 }
+.rc .vf-cabeza .ojo { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .16em; color: var(--fe-gris) }
+.rc .vf-cabeza .sub { margin: 12px 0 0; font-size: 14.5px; line-height: 1.62; color: var(--fe-gris); max-width: 68ch }
+.rc .vf-cabeza .sub b { color: var(--fe-tinta); font-weight: 700 }
+.rc .vf-ramas { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; max-width: 1180px; margin-top: 20px }
+.rc .vf-rama { position: relative; overflow: hidden; min-width: 0; display: flex; flex-direction: column; background: #fff; border: 1px solid var(--rc-borde, #d5dce5); border-left: 5px solid var(--fe-tinta, #04203f); padding: 26px 28px 24px; text-decoration: none; color: inherit }
+.rc .vf-rama:hover { border-left-color: #F5B800 }
+.rc .vf-rama .corte { position: absolute; top: -34px; right: -52px; width: 130px; height: 170px; background: #F5B800; opacity: .18; transform: skewX(-20deg) }
+.rc .vf-rama .rot { position: relative; font-size: 11.5px; font-weight: 600; letter-spacing: .18em; color: var(--fe-gris) }
+.rc .vf-rama .nom { position: relative; font-family: var(--fe-titulo, "Archivo", system-ui, sans-serif); font-weight: 900; font-size: clamp(30px, 3.2vw, 44px); line-height: 1; letter-spacing: -.05em; margin-top: 8px }
+.rc .vf-rama .des { position: relative; font-size: 14px; line-height: 1.55; color: var(--fe-gris); margin-top: 12px; max-width: 40ch }
+.rc .vf-rama .cifra-rama { display: block; margin-top: auto; padding-top: 18px; border-top: 1px solid var(--rc-borde, #d5dce5) }
+.rc .vf-rama .cifra-rama b { font-family: var(--fe-titulo, "Archivo", system-ui, sans-serif); font-weight: 900; font-size: 38px; letter-spacing: -.045em; font-variant-numeric: tabular-nums }
+.rc .vf-rama .cifra-rama i { font-style: normal; font-size: 14px; font-weight: 600; margin-left: 7px }
+.rc .vf-rama .cifra-rama em { display: block; font-style: normal; font-size: 12.5px; color: var(--fe-gris); margin-top: 4px; line-height: 1.4; min-height: 2.8em }
+.rc .vf-rama .entrar { display: inline-flex; align-items: center; gap: 10px; margin-top: 18px; font-family: var(--fe-titulo, "Archivo", system-ui, sans-serif); font-size: 14px; font-weight: 800 }
+.rc .vf-rama .entrar svg { width: 28px; height: 28px; padding: 5px; background: var(--fe-tinta, #04203f); color: #fff; stroke: currentColor; stroke-width: 2; fill: none; flex: none }
+.rc .vf-rama:hover .entrar svg { background: #F5B800; color: #1a1a1a }
 .rc .rc-fac .rc-t { min-width: 0 }
 .rc .rc-fac .rc-sku { white-space: normal }
 .rc .rc-fac .rc-sku b { margin-right: 6px }

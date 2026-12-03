@@ -42,7 +42,7 @@ type Linea = {
 type Mov = {
   id: string; fecha: string; origen: string; destino: string; sku: string; descripcion: string; estibas: number;
   entrega: string | null; placa: string | null; afecta: boolean; ubic_origen: string | null; ubic_destino: string | null;
-  ajuste?: boolean; motivo?: string | null; columna?: "inventario" | "baja";
+  ajuste?: boolean; motivo?: string | null; columna?: "inventario" | "baja"; creado_en?: string;
 };
 type Columna = "inventario" | "baja";
 type Signo = "-" | "+";
@@ -52,11 +52,14 @@ const nf2 = new Intl.NumberFormat("es-CO", { minimumFractionDigits: 2, maximumFr
 const corto = (iso: string) =>
   new Date(iso + "T12:00:00").toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" });
 const sinTilde = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-const FILTROS_VACIOS = { desde: "", hasta: "", origen: "", destino: "", efecto: "", texto: "" };
+const FILTROS_VACIOS = { desde: "", hasta: "", origen: "", destino: "", efecto: "", texto: "", quien: "" };
+const horaCo = (iso?: string) => (iso ? new Date(iso).toLocaleString("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }) : "");
 let contador = 1;
 
-export function Movimiento({ sitios, materiales, puedeEditar, hoy }: {
+export function Movimiento({ sitios, materiales, puedeEditar, hoy, gente = null }: {
   sitios: SitioCasco[]; materiales: MaterialCasco[]; puedeEditar: boolean; hoy: string;
+  /** Solo para el super administrador: id → nombre de cada usuario, para ver quién hizo cada movimiento. */
+  gente?: Record<string, string> | null;
 }) {
   const supabase = useMemo(() => createClient(), []);
   const [pedir, dialogo] = useConfirmar();
@@ -71,6 +74,23 @@ export function Movimiento({ sitios, materiales, puedeEditar, hoy }: {
   const [vista, setVista] = useState<"registrar" | "ajuste" | "historial">("registrar");
   const [ajustes, setAjustes] = useState<LineaAjuste[]>([]);
   const [fm, setFm] = useState(FILTROS_VACIOS);
+  /* ¿QUIÉN LO HIZO? (super administrador): se pide aparte a la tabla, solo cuando se prende el ícono. */
+  const [verQuien, setVerQuien] = useState(false);
+  const [quien, setQuien] = useState<Record<string, string | null> | null>(null);
+  const cargarQuien = useCallback(async () => {
+    const m: Record<string, string | null> = {};
+    for (let d = 0; d < 8000; d += 1000) {
+      const { data, error } = await supabase.from("casco_movimientos").select("id, creado_por").order("id").range(d, d + 999);
+      if (error) { setAviso({ tipo: "mal", texto: traducirError(error.message) }); break }
+      for (const r of data ?? []) m[r.id as string] = (r.creado_por as string | null) ?? null;
+      if ((data?.length ?? 0) < 1000) break;
+    }
+    setQuien(m);
+  }, [supabase]);
+  const nombreDe = useCallback((id: string) => {
+    const u = quien?.[id];
+    return u ? (gente?.[u] ?? "Usuario borrado") : quien ? "Sin usuario" : "…";
+  }, [quien, gente]);
 
   /* SOLO ENVASES: «que aquí solo aparezca lo de envase, no producto». El desplegable y la validación
      usan la misma lista, así que un código de producto escrito a mano tampoco pasa. */
@@ -232,6 +252,7 @@ export function Movimiento({ sitios, materiales, puedeEditar, hoy }: {
     if (error) { setAviso({ tipo: "mal", texto: traducirError(error.message) }); return }
     setAviso({ tipo: "ok", texto: "Se deshizo el movimiento." });
     void cargarMovs();
+    if (quien) void cargarQuien();
   };
 
   /* ---------- FILTROS DEL HISTORIAL ---------- */
@@ -243,8 +264,10 @@ export function Movimiento({ sitios, materiales, puedeEditar, hoy }: {
       (!fm.desde || m.fecha >= fm.desde) && (!fm.hasta || m.fecha <= fm.hasta) &&
       (!fm.origen || m.origen === fm.origen) && (!fm.destino || m.destino === fm.destino) &&
       (!fm.efecto || (fm.efecto === "descuenta" ? m.afecta : !m.afecta)) &&
-      (!q || sinTilde([m.sku, m.descripcion, m.entrega ?? "", m.placa ?? ""].join(" ")).includes(q)));
-  }, [movs, fm]);
+      (!fm.quien || !verQuien || nombreDe(m.id) === fm.quien) &&
+      (!q || sinTilde([m.sku, m.descripcion, m.entrega ?? "", m.placa ?? "", verQuien ? nombreDe(m.id) : ""].join(" ")).includes(q)));
+  }, [movs, fm, verQuien, nombreDe]);
+  const nombresQuien = useMemo(() => (verQuien && quien ? [...new Set((movs ?? []).map((m) => nombreDe(m.id)))].sort() : []), [verQuien, quien, movs, nombreDe]);
   const hayFiltro = JSON.stringify(fm) !== JSON.stringify(FILTROS_VACIOS);
   const totalEst = visibles.reduce((t, m) => t + m.estibas, 0);
 
@@ -255,6 +278,7 @@ export function Movimiento({ sitios, materiales, puedeEditar, hoy }: {
       "DESCRIPCION DEL MATERIAL": m.descripcion, "CANTIDAD (EST)": m.estibas,
       "N° ENTREGA": m.entrega ?? (m.ajuste && m.motivo ? `Ajuste: ${m.motivo}` : ""), "PLACA": m.placa ?? "",
       "DESCUENTA INVENTARIO": m.afecta ? "SI" : "NO",
+      ...(verQuien && quien ? { "REGISTRÓ": nombreDe(m.id), "HORA REGISTRO": horaCo(m.creado_en) } : {}),
     }));
     const hoja = XLSX.utils.json_to_sheet(filas);
     hoja["!cols"] = [{ wch: 11 }, { wch: 28 }, { wch: 38 }, { wch: 10 }, { wch: 30 }, { wch: 14 }, { wch: 14 }, { wch: 10 }, { wch: 12 }];
@@ -468,7 +492,18 @@ export function Movimiento({ sitios, materiales, puedeEditar, hoy }: {
               {movs === null ? "Cargando…" : <>{visibles.length} de {movs.length} movimiento{movs.length === 1 ? "" : "s"} · <b>{nf2.format(totalEst)}</b> estibas</>}
             </p>
           </div>
-          {visibles.length > 0 && <button type="button" className="btn" onClick={descargar}>Descargar Excel ({visibles.length})</button>}
+          <div className="reg-cab-acc">
+            {gente && (
+              <button type="button" className={"reg-quien" + (verQuien ? " on" : "")} aria-pressed={verQuien}
+                      title={verQuien ? "Esconder quién hizo cada movimiento" : "Ver qué usuario hizo cada movimiento"}
+                      onClick={() => { const v = !verQuien; setVerQuien(v); if (v && !quien) void cargarQuien(); if (!v) setFm((f) => ({ ...f, quien: "" })) }}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" /></svg>
+                <span>{verQuien ? "Quién: sí" : "Ver quién"}</span>
+              </button>
+            )}
+            {visibles.length > 0 && <button type="button" className="btn" onClick={descargar}>Descargar Excel ({visibles.length})</button>}
+          </div>
         </header>
 
         <div className="reg-filtros">
@@ -492,6 +527,13 @@ export function Movimiento({ sitios, materiales, puedeEditar, hoy }: {
           <label className="cas-c reg-f-ancho"><span>Material, entrega o placa</span>
             <input type="search" placeholder="Código, nombre, N° de entrega, placa…" value={fm.texto} onChange={(e) => setFm({ ...fm, texto: e.target.value })} />
           </label>
+          {verQuien && (
+            <label className="cas-c"><span>Usuario</span>
+              <select value={fm.quien} onChange={(e) => setFm({ ...fm, quien: e.target.value })}>
+                <option value="">Todos</option>{nombresQuien.map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </label>
+          )}
           {hayFiltro && <button type="button" className="btn" onClick={() => setFm(FILTROS_VACIOS)}>Limpiar filtros</button>}
         </div>
 
@@ -500,13 +542,13 @@ export function Movimiento({ sitios, materiales, puedeEditar, hoy }: {
             <thead>
               <tr>
                 <th>Fecha</th><th>Alm origen</th><th>Alm receptor // cliente</th><th>Material</th><th>Descripción</th>
-                <th className="n">Cantidad (est)</th><th>N° entrega</th><th>Placa</th><th>Efecto en Control</th>{puedeEditar && <th className="x" />}
+                <th className="n">Cantidad (est)</th><th>N° entrega</th><th>Placa</th><th>Efecto en Control</th>{verQuien && <th>Registró</th>}{puedeEditar && <th className="x" />}
               </tr>
             </thead>
             <tbody>
-              {movs === null && <tr><td colSpan={10} className="cas-vacio">Cargando…</td></tr>}
-              {movs?.length === 0 && <tr><td colSpan={10} className="cas-vacio">Todavía no hay movimientos registrados.</td></tr>}
-              {movs && movs.length > 0 && visibles.length === 0 && <tr><td colSpan={10} className="cas-vacio">Ningún movimiento con esos filtros.</td></tr>}
+              {movs === null && <tr><td colSpan={11} className="cas-vacio">Cargando…</td></tr>}
+              {movs?.length === 0 && <tr><td colSpan={11} className="cas-vacio">Todavía no hay movimientos registrados.</td></tr>}
+              {movs && movs.length > 0 && visibles.length === 0 && <tr><td colSpan={11} className="cas-vacio">Ningún movimiento con esos filtros.</td></tr>}
               {visibles.map((m) => (
                 <tr key={m.id}>
                   <td>{corto(m.fecha)}</td>
@@ -525,6 +567,7 @@ export function Movimiento({ sitios, materiales, puedeEditar, hoy }: {
                       </span>
                     )}
                   </td>
+                  {verQuien && <td className="reg-quien-td"><b>{nombreDe(m.id)}</b><small>{horaCo(m.creado_en)}</small></td>}
                   {puedeEditar && <td className="x"><button type="button" aria-label={`Deshacer el movimiento de ${m.sku}`} title="Deshacer" onClick={() => void quitar(m)}>×</button></td>}
                 </tr>
               ))}

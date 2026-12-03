@@ -1,3 +1,4 @@
+import { createClient } from "@/lib/supabase/server";
 import { misPermisos } from "@/lib/permisos";
 import { materialesCasco, sitiosCasco } from "@/modulos/casco/datos";
 import "../../fefo.css";
@@ -36,6 +37,12 @@ export default async function RegistrarCascoPage() {
   }
 
   /* HOY, EN HORA DE COLOMBIA: es el día de Control al que se suma por defecto. */
+  /* EL SUPER ADMINISTRADOR VE QUIÉN HIZO CADA MOVIMIENTO: se le pasan los nombres de los usuarios. */
+  let gente: Record<string, string> | null = null;
+  if (permisos.manda) {
+    const { data } = await (await createClient()).from("perfiles").select("id, nombre, usuario");
+    gente = Object.fromEntries((data ?? []).map((p) => [p.id as string, (p.nombre as string | null) || (p.usuario as string | null) || "Sin nombre"]));
+  }
   const hoy = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Bogota" }).format(new Date());
 
   return (
@@ -45,6 +52,7 @@ export default async function RegistrarCascoPage() {
         materiales={materiales}
         puedeEditar={permisos.puedeEditar("/inventario/casco/registrar")}
         hoy={hoy}
+        gente={gente}
       />
     </div>
   );

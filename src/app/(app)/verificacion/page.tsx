@@ -2,7 +2,7 @@ import Link from "next/link";
 import "../inventario/fefo.css";
 import "./_comun/verificacion.css";
 import { misPermisos } from "@/lib/permisos";
-import { MODULOS } from "@/modulos/registro";
+import { MODULOS, entradaDeRama } from "@/modulos/registro";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -32,23 +32,27 @@ export default async function VerificacionPortada() {
 
   return (
     <div className="fe rc">
-      <section className="cabeza">
-        <div>
-          <p className="ojo">VERIFICACIÓN · CD38</p>
-          <h1>¿Qué vas a verificar?</h1>
-          <p className="sub">Recibo es el camión que llega; despacho, el que sale. Los dos se llenan estiba por estiba desde el celular.</p>
-        </div>
+      <section className="vf-cabeza">
+        <p className="ojo">VERIFICACIÓN · CD38 AG01</p>
+        <h1>¿Qué vas a verificar?</h1>
+        <p className="sub">
+          Dos camiones y dos maestros: lo que <b>llega</b> se verifica contra el área de trabajo (envase, cajas y canasta
+          con envase, boom ↔ código) y lo que <b>sale</b> contra el producto terminado y su factor de estiba, y después
+          contra la <b>factura</b>. Los dos se llenan estiba por estiba desde el celular.
+        </p>
       </section>
       <div className="vf-ramas">
         {ramas.map((r) => {
           const c = cifra[r.id];
           return (
-            <Link key={r.id} href={r.ruta} className="vf-rama">
-              <span className="vf-rot">{r.eyebrow}</span>
-              <span className="vf-nom">{r.nombre}</span>
-              <span className="vf-des">{r.descripcion}</span>
-              {c && <span className="vf-cifra"><b>{c.n}</b><i>{c.u}</i><em>{c.pie}</em></span>}
-              <span className="vf-entrar">Entrar →</span>
+            <Link key={r.id} href={entradaDeRama(modulo, r, permisos.puedeVer)} className="vf-rama">
+              <span className="corte" aria-hidden />
+              <span className="rot">{r.eyebrow}</span>
+              <span className="nom">{r.nombre}</span>
+              <span className="des">{r.descripcion}</span>
+              {c && <span className="cifra-rama"><b>{c.n}</b><i>{c.u}</i><em>{c.pie}</em></span>}
+              <span className="entrar">Entrar <svg viewBox="0 0 24 24" fill="none"
+                strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h13M13 7l5 5-5 5" /></svg></span>
             </Link>
           );
         })}

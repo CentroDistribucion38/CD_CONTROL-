@@ -178,3 +178,13 @@
 .rt-caja .reg-etq { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 7px; border: 1px solid #D5DCE5; white-space: nowrap }
 .rt-caja .reg-etq.baja { border-color: #F5B800; background: color-mix(in srgb, #F5B800 16%, #fff) } .rt-caja .reg-etq.solo { color: #6b6b6b; border-style: dashed }
 @media (max-width: 760px) { .rt-cab { display: none } .rt-fila { grid-template-columns: 70px 1fr 38px; } .rt-fila select { grid-column: 2 / 3 } .rt-prueba { grid-template-columns: 1fr } }
+
+/* ¿QUIÉN LO HIZO? — solo el super administrador ve el ícono; prendido agrega la columna «Registró» y el filtro Usuario. */
+.cas .reg-cab-acc { display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
+.cas .reg-quien { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 12px; border: 1px solid var(--fe-linea); background: #fff; cursor: pointer; font: 700 13px var(--fe-texto); color: var(--fe-tinta) }
+.cas .reg-quien svg { width: 18px; height: 18px }
+.cas .reg-quien:hover { border-color: #F5B800 }
+.cas .reg-quien.on { background: #FFF4C7; border-color: #F5B800; color: #6b5600 }
+.cas .reg-quien-td { white-space: nowrap }
+.cas .reg-quien-td b { display: block; font-weight: 700 }
+.cas .reg-quien-td small { color: var(--fe-gris); font-size: 11.5px }
