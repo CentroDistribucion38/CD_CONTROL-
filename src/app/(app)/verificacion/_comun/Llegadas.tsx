@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useAvisos } from "@/components/Aviso";
 import { useConfirmar } from "@/components/Confirmar";
@@ -15,8 +15,15 @@ import { BuscaCentro } from "./BuscaCentro";
 /* El CD destino casi siempre es el mismo: se recuerda el último que se usó en este equipo. */
 const llaveCd = (t: TipoVerif) => (t === "recibo" ? "recibo.destino" : "despacho.origen");
 const cdGuardado = (t: TipoVerif) => { try { return localStorage.getItem(llaveCd(t)) || "" } catch { return "" } };
-const VACIO = (t: TipoVerif, tipo: string, cd = ""): FormLlegada =>
-  ({ tipo: t, placa: "", origen: t === "despacho" ? cd : "", documento: "", transportadora: "", tipo_vh: tipo, verificador: null, destino: t === "recibo" ? cd : "" });
+const VACIO = (t: TipoVerif, tipo: string, cd = "", estibas = 36): FormLlegada =>
+  ({ tipo: t, placa: "", origen: t === "despacho" ? cd : "", documento: "", transportadora: "", tipo_vh: tipo, verificador: null, destino: t === "recibo" ? cd : "", estibas });
+/** «Sider · 36 estibas» → «Sider»: el número va aparte y se puede cambiar. */
+const sinNumero = (n: string) => n.replace(/\s*·\s*\d+\s*estibas?/i, "").trim() || n;
+
+/* LOS FILTROS DE LA LISTA, en el orden del proceso. */
+type Grupo = "todos" | "por_verificar" | "verificando" | "verificados" | "novedad" | "anulados";
+const GRUPOS: [Grupo, string][] = [["todos", "Todos"], ["por_verificar", "Por verificar"], ["verificando", "Verificando"], ["verificados", "Verificados"], ["novedad", "Con novedad"], ["anulados", "Anulados"]];
+const grupoDe = (v: Viaje): Grupo => v.estado === "anulado" ? "anulados" : v.estado === "por_verificar" ? "por_verificar" : v.estado === "verificando" ? "verificando" : v.novedades ? "novedad" : "verificados";
 
 export function Llegadas({ tipo: tv, viajes, dias, origenes, tipos, placas, gente, puedeEditar }: {
   tipo: TipoVerif; viajes: Viaje[]; dias: number; origenes: Origen[]; tipos: TipoVh[]; placas: Placa[];
@@ -27,7 +34,9 @@ export function Llegadas({ tipo: tv, viajes, dias, origenes, tipos, placas, gent
   const [pedir, dialogo] = useConfirmar();
   const [pend, start] = useTransition();
   const tipoBase = tipos.find((t) => t.activo)?.clave ?? "sider";
-  const [f, setF] = useState<FormLlegada>(VACIO(tv, tipoBase));
+  const estibasDe = (clave: string) => 4 * (tipos.find((t) => t.clave === clave)?.columnas ?? 9);
+  const nuevo = (cd = "") => VACIO(tv, tipoBase, cd, estibasDe(tipoBase));
+  const [f, setF] = useState<FormLlegada>(() => nuevo());
   useEffect(() => {
     const d = cdGuardado(tv);
     if (d) setF((x: FormLlegada) => (tv === "recibo" ? (x.destino ? x : { ...x, destino: d }) : (x.origen ? x : { ...x, origen: d })));
@@ -35,12 +44,20 @@ export function Llegadas({ tipo: tv, viajes, dias, origenes, tipos, placas, gent
   const poner = (c: Partial<FormLlegada>) => setF((x) => ({ ...x, ...c }));
   const conocida = placas.find((p) => p.placa === limpiarPlaca(f.placa));
 
-  /* La placa conocida trae su tipo de vehículo. */
+  /* La placa conocida trae su tipo de vehículo y, si es distinto al del tipo, cuántas estibas le caben. */
   const cambiarPlaca = (t: string) => {
     const placa = teclearPlaca(t);
     const p = PLACA_OK.test(placa) ? placas.find((x) => x.placa === placa) : undefined;
-    poner({ placa, ...(p?.tipo_vh ? { tipo_vh: p.tipo_vh } : {}) });
+    if (!p) { poner({ placa }); return }
+    const tipo = p.tipo_vh && tipos.some((x) => x.clave === p.tipo_vh) ? p.tipo_vh : f.tipo_vh;
+    poner({ placa, tipo_vh: tipo, estibas: p.columnas ? 4 * p.columnas : estibasDe(tipo) });
   };
+  /* Las estibas van de 4 en 4 (2 lados × 2 niveles); escritas a mano se suben al siguiente múltiplo de 4. */
+  const estibas = f.estibas ?? estibasDe(f.tipo_vh);
+  const porDefecto = estibasDe(f.tipo_vh);
+  const ponerEstibas = (n: number) => poner({ estibas: Math.min(120, Math.max(4, n)) });
+  const [escribe, setEscribe] = useState<string | null>(null);
+  const tiposVer = tipos.filter((t) => t.activo || t.clave === f.tipo_vh);
 
   const cargar = () => start(async () => {
     const r = await guardarLlegada(f);
@@ -48,10 +65,10 @@ export function Llegadas({ tipo: tv, viajes, dias, origenes, tipos, placas, gent
     avisar.bien(f.id ? `${verPlaca(limpiarPlaca(f.placa))} actualizado.` : `${verPlaca(limpiarPlaca(f.placa))} cargado: ya le aparece al verificador de ${tv}.`);
     const cd = (tv === "recibo" ? f.destino : f.origen) ?? "";
     try { if (cd) localStorage.setItem(llaveCd(tv), cd) } catch { /* sin almacenamiento */ }
-    setF(VACIO(tv, tipoBase, cd)); router.refresh();
+    setF(nuevo(cd)); router.refresh();
   });
   const editar = (v: Viaje) => {
-    setF({ id: v.id, tipo: tv, placa: v.placa, origen: v.origen, documento: v.documento, transportadora: v.transportadora ?? "", tipo_vh: v.tipo_vh, verificador: v.verificador, destino: v.destino ?? "" });
+    setF({ id: v.id, tipo: tv, placa: v.placa, origen: v.origen, documento: v.documento, transportadora: v.transportadora ?? "", tipo_vh: v.tipo_vh, verificador: v.verificador, destino: v.destino ?? "", estibas: 4 * v.columnas });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const accion = async (v: Viaje, a: "anular" | "reabrir" | "eliminar") => {
@@ -64,6 +81,34 @@ export function Llegadas({ tipo: tv, viajes, dias, origenes, tipos, placas, gent
     });
   };
   const nomOrigen = (c: string) => { const o = origenes.find((x) => x.codigo === c); return o ? `${o.codigo} · ${o.nombre}` : c };
+
+  /* Filtros de la lista: estado, texto (placa, documento, CD) y verificador. */
+  const [grupo, setGrupo] = useState<Grupo>("todos");
+  const [q, setQ] = useState("");
+  const [quien, setQuien] = useState("");
+  const nomVerif = (v: Viaje) => v.verificador_nombre || (v.verificador ? gente.find((g) => g.id === v.verificador)?.nombre : null) || null;
+  const cuenta = useMemo(() => {
+    const m = new Map<Grupo, number>(GRUPOS.map(([g]) => [g, 0]));
+    for (const v of viajes) { m.set(grupoDe(v), (m.get(grupoDe(v)) ?? 0) + 1); if (v.estado !== "anulado") m.set("todos", (m.get("todos") ?? 0) + 1) }
+    return m;
+  }, [viajes]);
+  const quienes = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const v of viajes) { const n = nomVerif(v); if (v.verificador && n) m.set(v.verificador, n); else if (v.verificado_por && n) m.set(v.verificado_por, n) }
+    return [...m].sort((a, b) => a[1].localeCompare(b[1], "es"));
+  }, [viajes]); // eslint-disable-line react-hooks/exhaustive-deps
+  const vistos = useMemo(() => {
+    const t = q.trim().toUpperCase().replace(/[\s-]/g, "");
+    return viajes.filter((v) => {
+      if (grupo === "todos" ? v.estado === "anulado" : grupoDe(v) !== grupo) return false;
+      if (quien && v.verificador !== quien && v.verificado_por !== quien) return false;
+      if (!t) return true;
+      const cd = tv === "recibo" ? v.origen : (v.destino ?? "");
+      return v.placa.includes(t) || v.documento.includes(t) || nomOrigen(cd).toUpperCase().replace(/[\s-]/g, "").includes(t);
+    });
+  }, [viajes, grupo, q, quien]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hayFiltro = grupo !== "todos" || !!q.trim() || !!quien;
+  const limpiar = () => { setGrupo("todos"); setQ(""); setQuien("") };
   const falta = !PLACA_OK.test(limpiarPlaca(f.placa)) ? "La placa son 3 letras y 3 números." : !f.origen ? "Escoge el origen." : tv === "despacho" && !f.destino ? "Escoge el destino." : !/^\d{6,12}$/.test(f.documento.replace(/\s/g, "")) ? "Escribe el documento." : null;
 
   return (
@@ -83,10 +128,26 @@ export function Llegadas({ tipo: tv, viajes, dias, origenes, tipos, placas, gent
           <label><span className="lbl">No. documento</span>
             <input value={f.documento} onChange={(e) => poner({ documento: e.target.value.replace(/\D/g, "").slice(0, 12) })} inputMode="numeric" placeholder="8921773764" className="mono" />
             <span className="ayuda" /></label>
-          <label><span className="lbl">Vehículo</span>
-            <select value={f.tipo_vh} onChange={(e) => poner({ tipo_vh: e.target.value })}>
-              {tipos.filter((t) => t.activo || t.clave === f.tipo_vh).map((t) => <option key={t.clave} value={t.clave}>{t.nombre}</option>)}
-            </select><span className="ayuda" /></label>
+          <div><span className="lbl">Vehículo · estibas</span>
+            {/* El tipo pone el número (sider 36); si este camión es distinto se cambia aquí y la placa lo recuerda. */}
+            <div className="rc-vh">
+              {tiposVer.length > 1
+                ? <select value={f.tipo_vh} aria-label="Tipo de vehículo" onChange={(e) => poner({ tipo_vh: e.target.value, estibas: estibasDe(e.target.value) })}>
+                    {tiposVer.map((t) => <option key={t.clave} value={t.clave}>{sinNumero(t.nombre)}</option>)}
+                  </select>
+                : <span className="rc-vh-tipo">{sinNumero(tiposVer[0]?.nombre ?? "Sider")}</span>}
+              <div className="rc-paso" role="group" aria-label="Estibas del camión">
+                <button type="button" aria-label="4 estibas menos" disabled={estibas <= 4} onClick={() => ponerEstibas(estibas - 4)}>−</button>
+                <input inputMode="numeric" aria-label="Estibas" className="mono" value={escribe ?? String(estibas)}
+                  onFocus={(e) => { setEscribe(String(estibas)); e.currentTarget.select() }}
+                  onChange={(e) => setEscribe(e.target.value.replace(/\D/g, "").slice(0, 3))}
+                  onBlur={() => { const n = Number(escribe); if (n) ponerEstibas(Math.ceil(n / 4) * 4); setEscribe(null) }}
+                  onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur() }} />
+                <button type="button" aria-label="4 estibas más" disabled={estibas >= 120} onClick={() => ponerEstibas(estibas + 4)}>+</button>
+              </div>
+            </div>
+            <span className="ayuda">{estibas === porDefecto ? `${estibas / 4} a lo largo · lo normal` : <>{estibas / 4} a lo largo · <button type="button" className="rc-lnk" onClick={() => ponerEstibas(porDefecto)}>volver a {porDefecto}</button></>}</span>
+          </div>
           <label><span className="lbl">Verificador</span>
             <select value={f.verificador ?? ""} onChange={(e) => poner({ verificador: e.target.value || null })}>
               <option value="">Cualquiera</option>
@@ -94,28 +155,48 @@ export function Llegadas({ tipo: tv, viajes, dias, origenes, tipos, placas, gent
             </select><span className="ayuda" /></label>
           <div>
             <button type="button" className="rc-btn" disabled={pend || !!falta} title={falta ?? undefined} onClick={cargar}>{pend ? "Guardando…" : f.id ? "Guardar" : "+ Cargar"}</button>
-            <span className="ayuda">{f.id ? <button type="button" className="rc-lnk" onClick={() => { setF(VACIO(tv, tipoBase, cdGuardado(tv))) }}>cancelar</button> : ""}</span>
+            <span className="ayuda">{f.id ? <button type="button" className="rc-lnk" onClick={() => { setF(nuevo(cdGuardado(tv))) }}>cancelar</button> : ""}</span>
           </div>
         </section>
       )}
 
-      <div className="rc-filtro" role="group" aria-label="Desde cuándo">
-        {[1, 7, 30].map((d) => <button key={d} type="button" aria-pressed={dias === d} onClick={() => router.push(d === 1 ? RUTAS[tv].torre : `${RUTAS[tv].torre}?dias=${d}`)}>{d === 1 ? "Hoy" : `${d} días`}</button>)}
-        <small style={{ marginLeft: "auto", color: "var(--fe-gris)" }}>{viajes.length} camion{viajes.length === 1 ? "" : "es"} · los abiertos salen siempre</small>
+      <div className="rc-filtros">
+        <div className="rc-filtro" role="group" aria-label="Desde cuándo">
+          {[1, 7, 30].map((d) => <button key={d} type="button" aria-pressed={dias === d} onClick={() => router.push(d === 1 ? RUTAS[tv].torre : `${RUTAS[tv].torre}?dias=${d}`)}>{d === 1 ? "Hoy" : `${d} días`}</button>)}
+        </div>
+        <label className="rc-busca"><span className="sr">Buscar</span>
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Placa, documento o CD" autoComplete="off" />
+        </label>
+        {quienes.length > 0 && (
+          <select className="rc-quien" value={quien} onChange={(e) => setQuien(e.target.value)} aria-label="Verificador">
+            <option value="">Todos los verificadores</option>
+            {quienes.map(([id, n]) => <option key={id} value={id}>{n}</option>)}
+          </select>
+        )}
+        <div className="rc-estados" role="radiogroup" aria-label="Estado">
+          {GRUPOS.filter(([g]) => g === "todos" || g === grupo || (cuenta.get(g) ?? 0) > 0).map(([g, t]) => (
+            <button key={g} type="button" role="radio" aria-checked={grupo === g} className={"g-" + g + (grupo === g ? " on" : "")} onClick={() => setGrupo(g)}>
+              {t}<em>{cuenta.get(g) ?? 0}</em>
+            </button>
+          ))}
+        </div>
+        <small className="rc-cuantos">{hayFiltro ? <>{vistos.length} de {cuenta.get("todos") ?? 0} · <button type="button" className="rc-lnk" onClick={limpiar}>quitar filtros</button></> : "los abiertos salen siempre"}</small>
       </div>
 
-      {viajes.length === 0 ? <p className="rc-vacio">No hay camiones en este rango.</p> : (
+      {viajes.length === 0 ? <p className="rc-vacio">No hay camiones en este rango.</p> : vistos.length === 0 ? (
+        <p className="rc-vacio">Ningún camión con ese filtro. <button type="button" className="rc-lnk" onClick={limpiar}>Quitar filtros</button></p>
+      ) : (
         <div className="rc-scroll">
           <table className="rc-t">
             <thead><tr><th>{tv === "recibo" ? "Llegó" : "Cargado"}</th><th>Placa</th><th>{tv === "recibo" ? "Origen" : "Destino"}</th><th>Documento</th><th>Verificador</th><th>Estado</th><th>Estibas</th><th /></tr></thead>
             <tbody>
-              {viajes.map((v) => (
+              {vistos.map((v) => (
                 <tr key={v.id} className={v.estado === "anulado" ? "off" : ""}>
                   <td>{diaHora(v.llego_en)}</td>
                   <td className="mono"><b>{verPlaca(v.placa)}</b></td>
                   <td>{nomOrigen(tv === "recibo" ? v.origen : (v.destino ?? ""))}</td>
                   <td className="mono">{v.documento}</td>
-                  <td>{v.verificador_nombre || (v.verificador ? gente.find((g) => g.id === v.verificador)?.nombre : null) || "—"}</td>
+                  <td>{nomVerif(v) || "—"}</td>
                   <td><span className={"rc-e " + (v.estado === "cerrado" && v.novedades ? "mal" : v.estado)}>{v.estado === "cerrado" && v.novedades ? `Con novedad · ${v.novedades}` : ESTADOS[v.estado]}</span></td>
                   <td>{v.estibas ? `${v.estibas} / ${4 * v.columnas}` : "—"}</td>
                   <td><div className="acc">
