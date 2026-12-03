@@ -6,7 +6,7 @@
  * Dos lados vistos de costado (conductor y ayudante); en cada uno, la fila de ARRIBA y la de ABAJO, y N estibas a lo
  * largo (9 en el sider de 36). Se toca una estiba y sale la hoja para llenarla: material (código o boom del área de
  * trabajo), cajas y novedad. Con «Marcar varias» se tocan varias y se llenan de una sola vez con lo mismo.
- * Si el vehículo es más largo, «+» le agrega una columna (4 estibas: arriba y abajo en los dos lados).
+ * El tamaño del camión lo define su tipo de vehículo (S3 = 36, SP = 40…): aquí no se agranda ni se achica.
  *
  * El material SE ESCOGE, no se inventa: lo que no está en el área de trabajo se dice en rojo y solo entra si el
  * verificador lo confirma («usarlo igual»), marcado como fuera del maestro.
@@ -20,7 +20,7 @@ import {
   FAMILIAS, LLEVA_VENCE, llave, nf, novedadDe, numero, plano, porPosicion, resumenRecibo, verPlaca,
   RUTAS, type Estiba, type FotoRecibo, type Item, type Lado, type Material, type Nivel, type TipoVerif, type Viaje,
 } from "@/modulos/recibo/comun";
-import { borrarEstibas, cambiarColumnas, cerrarRecibo, guardarEstibas, type FormEstiba } from "./actions";
+import { borrarEstibas, cerrarRecibo, guardarEstibas, type FormEstiba } from "./actions";
 import { Fotos } from "./Fotos";
 
 type Escogido = { codigo: string; boom: boolean; descripcion: string; familia: FormEstiba["familia"]; fuera: boolean };
@@ -79,12 +79,6 @@ export function Camion({ tipo, viaje, estibasIniciales, items: materiales, orige
     }
     setHoja([k]);
   };
-
-  const columnas = (delta: 1 | -1) => start(async () => {
-    const r = await cambiarColumnas(viaje.id, delta);
-    if (r.error) { avisar.mal(r.error); return }
-    setN(r.columnas!); setMarcadas(new Set()); router.refresh();
-  });
 
   /* Lo que más se ha usado en este camión sale primero como atajo. */
   const recientes = useMemo(() => {
@@ -214,16 +208,6 @@ export function Camion({ tipo, viaje, estibasIniciales, items: materiales, orige
             </table>
           </div>
         </section>
-      )}
-
-      {edita && (
-        <div className="rc-largo">
-          <span>Estibas a lo largo: <b>{n}</b> · {total} en total</span>
-          <div>
-            <button type="button" disabled={pend || n <= 1} onClick={() => columnas(-1)} aria-label="Quitar una columna">−</button>
-            <button type="button" disabled={pend || n >= 30} onClick={() => columnas(1)} aria-label="Agregar una columna (vehículo más largo)">+</button>
-          </div>
-        </div>
       )}
 
       <div className="rc-barra">
