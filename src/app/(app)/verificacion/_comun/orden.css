@@ -98,11 +98,11 @@
 .or-lado-t b { font-size: 9px; letter-spacing: .08em }
 .or-lado-t span { color: #555 }
 .or-h1 .or-rem { gap: 3px; padding: 3px; border-width: 1.5px }
-.or-h1 .or-c { height: .62in; justify-content: flex-start; align-items: stretch; padding: 9px 3px 2px; gap: 1px; border: .8px dashed #9aa3ad; font-size: 8px; overflow: hidden }
-.or-h1 .or-c i { left: 3px; top: 1px; bottom: auto; font-size: 7px; font-weight: 700; color: #666 }
-.or-h1 .or-c p { margin: 0; display: flex; justify-content: space-between; gap: 2px; line-height: 1.15; white-space: nowrap }
-.or-h1 .or-c p b { font-size: 8px; overflow: hidden; text-overflow: ellipsis }
-.or-h1 .or-c p span { font-size: 8px; font-weight: 700 }
+.or-h1 .or-c { height: .62in; justify-content: flex-start; align-items: stretch; padding: 14px 3px 2px; gap: 1px; border: .8px dashed #9aa3ad; font-size: 8px; overflow: hidden }
+.or-h1 .or-c i { left: 3px; top: 2px; bottom: auto; font-size: 7.5px; line-height: 1; font-weight: 700; color: #666 }
+.or-h1 .or-c p { margin: 0; display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 2px; line-height: 1.15 }
+.or-h1 .or-c p b { font-size: 8px; white-space: nowrap }
+.or-h1 .or-c p span { font-size: 8px; font-weight: 700; margin-left: auto; white-space: nowrap }
 .or-h1 .or-c p.mas { justify-content: center; font-size: 7px; color: #555 }
 .or-h1 .or-c em { position: absolute; right: 2px; top: 1px; font-style: normal; font-size: 6.5px; font-weight: 700; color: #C8102E }
 .or-h1 .or-c.ok { border: 1px solid #b38600; background: #fff6d6 }

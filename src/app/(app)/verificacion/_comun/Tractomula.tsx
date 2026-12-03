@@ -24,7 +24,7 @@ const RUEDA = (
 );
 
 /* La cabina: tracto moderno aerodinámico, rojo Bavaria, con el logo actual de Bavaria en la puerta y la franja dorada. */
-function Cabina() {
+function Cabina({ espejo }: { espejo: boolean }) {
   return (
     <svg className="tm-cab" viewBox="0 0 300 222" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
       <defs>
@@ -52,7 +52,8 @@ function Cabina() {
       <path d="M152 96 H198 V178 H152 Z" fill="none" stroke="#7a0a15" strokeWidth="1.3" />
       <rect x="188" y="126" width="8" height="3" rx="1" fill="url(#tm-cromoh)" />
       <circle cx="174" cy="132" r="19" fill="#ffffff" stroke="#d9b64a" strokeWidth="1.5" />
-      <image href="/marca/logo-b-hd.png" x="156" y="114" width="36" height="36" preserveAspectRatio="xMidYMid meet" />
+      {/* En el lado ayudante la cabina se dibuja al revés: el logo se vuelve a voltear para que se lea derecho. */}
+      <image href="/marca/logo-b-hd.png" x="156" y="114" width="36" height="36" preserveAspectRatio="xMidYMid meet" transform={espejo ? "translate(348 0) scale(-1 1)" : undefined} />
       {/* franja dorada */}
       <path d="M30 186 Q120 176 196 150 L300 112 L300 120 L198 158 Q122 186 34 194 Z" fill="url(#tm-oro)" />
       <path d="M34 196 Q124 190 200 164 L300 128 L300 131 L201 167 Q126 193 36 199 Z" fill="#ffffff" opacity=".85" />
@@ -79,7 +80,7 @@ export function Tractomula({ ayudante = false, children }: { ayudante?: boolean;
   return (
     <div className={"tm" + (ayudante ? " inv" : "")}>
       <div className="tm-fila">
-        <Cabina />
+        <Cabina espejo={ayudante} />
         <div className="tm-remolque"><i className="tm-luces" /><i className="tm-cinta" />{children}</div>
       </div>
       <div className="tm-piso" aria-hidden="true">
