@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useAvisos } from "@/components/Aviso";
 import { useConfirmar } from "@/components/Confirmar";
@@ -132,9 +132,7 @@ export function Llegadas({ tipo: tv, viajes, dias, origenes, tipos, placas, gent
             {/* El tipo pone el número (sider 36); si este camión es distinto se cambia aquí y la placa lo recuerda. */}
             <div className="rc-vh">
               {tiposVer.length > 1
-                ? <select value={f.tipo_vh} aria-label="Tipo de vehículo" onChange={(e) => poner({ tipo_vh: e.target.value, estibas: estibasDe(e.target.value) })}>
-                    {tiposVer.map((t) => <option key={t.clave} value={t.clave}>{sinNumero(t.nombre)} · {4 * t.columnas}</option>)}
-                  </select>
+                ? <PickVehiculo tipos={tiposVer} valor={f.tipo_vh} onCambio={(c) => poner({ tipo_vh: c, estibas: estibasDe(c) })} />
                 : <span className="rc-vh-tipo">{sinNumero(tiposVer[0]?.nombre ?? "Sider")}</span>}
               <div className="rc-paso" role="group" aria-label="Estibas del camión">
                 <button type="button" aria-label="4 estibas menos" disabled={estibas <= 4} onClick={() => ponerEstibas(estibas - 4)}>−</button>
@@ -160,28 +158,34 @@ export function Llegadas({ tipo: tv, viajes, dias, origenes, tipos, placas, gent
         </section>
       )}
 
-      <div className="rc-filtros">
-        <div className="rc-filtro" role="group" aria-label="Desde cuándo">
-          {[1, 7, 30].map((d) => <button key={d} type="button" aria-pressed={dias === d} onClick={() => router.push(d === 1 ? RUTAS[tv].torre : `${RUTAS[tv].torre}?dias=${d}`)}>{d === 1 ? "Hoy" : `${d} días`}</button>)}
+      {/* LA LISTA: una barra (periodo · buscar · verificador), las pestañas de estado pegadas a la tabla y la tabla. */}
+      <section className="rc-lista" aria-label="Camiones">
+        <div className="rc-fbar">
+          <div className="rc-seg" role="group" aria-label="Desde cuándo">
+            {[1, 7, 30].map((d) => <button key={d} type="button" aria-pressed={dias === d} onClick={() => router.push(d === 1 ? RUTAS[tv].torre : `${RUTAS[tv].torre}?dias=${d}`)}>{d === 1 ? "Hoy" : `${d} días`}</button>)}
+          </div>
+          <label className="rc-buscar">
+            <svg viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+            <span className="sr">Buscar</span>
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar placa, documento o CD" autoComplete="off" />
+          </label>
+          {quienes.length > 0 && (
+            <label className="rc-quien"><small>Verificador</small>
+              <select value={quien} onChange={(e) => setQuien(e.target.value)} aria-label="Verificador">
+                <option value="">Todos</option>
+                {quienes.map(([id, n]) => <option key={id} value={id}>{n}</option>)}
+              </select>
+            </label>
+          )}
         </div>
-        <label className="rc-busca"><span className="sr">Buscar</span>
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Placa, documento o CD" autoComplete="off" />
-        </label>
-        {quienes.length > 0 && (
-          <select className="rc-quien" value={quien} onChange={(e) => setQuien(e.target.value)} aria-label="Verificador">
-            <option value="">Todos los verificadores</option>
-            {quienes.map(([id, n]) => <option key={id} value={id}>{n}</option>)}
-          </select>
-        )}
-        <div className="rc-estados" role="radiogroup" aria-label="Estado">
+        <div className="rc-tabs" role="tablist" aria-label="Estado">
           {GRUPOS.filter(([g]) => g === "todos" || g === grupo || (cuenta.get(g) ?? 0) > 0).map(([g, t]) => (
-            <button key={g} type="button" role="radio" aria-checked={grupo === g} className={"g-" + g + (grupo === g ? " on" : "")} onClick={() => setGrupo(g)}>
-              {t}<em>{cuenta.get(g) ?? 0}</em>
+            <button key={g} type="button" role="tab" aria-selected={grupo === g} className={"g-" + g + (grupo === g ? " on" : "")} onClick={() => setGrupo(g)}>
+              {t} <b>{cuenta.get(g) ?? 0}</b>
             </button>
           ))}
+          <small className="rc-cuantos">{hayFiltro ? <>{vistos.length} de {cuenta.get("todos") ?? 0} · <button type="button" className="rc-lnk" onClick={limpiar}>quitar filtros</button></> : "los abiertos salen siempre"}</small>
         </div>
-        <small className="rc-cuantos">{hayFiltro ? <>{vistos.length} de {cuenta.get("todos") ?? 0} · <button type="button" className="rc-lnk" onClick={limpiar}>quitar filtros</button></> : "los abiertos salen siempre"}</small>
-      </div>
 
       {viajes.length === 0 ? <p className="rc-vacio">No hay camiones en este rango.</p> : vistos.length === 0 ? (
         <p className="rc-vacio">Ningún camión con ese filtro. <button type="button" className="rc-lnk" onClick={limpiar}>Quitar filtros</button></p>
@@ -214,6 +218,49 @@ export function Llegadas({ tipo: tv, viajes, dias, origenes, tipos, placas, gent
           </table>
         </div>
       )}
+      </section>
     </>
+  );
+}
+
+/* EL VEHÍCULO: una ventanita con los tipos agrupados por posiciones (36, 40…). Los grupos salen de los tipos
+   que haya en el Maestro, no están fijos. Se cierra al tocar fuera o con Escape. */
+function PickVehiculo({ tipos, valor, onCambio }: { tipos: TipoVh[]; valor: string; onCambio: (clave: string) => void }) {
+  const [abre, setAbre] = useState(false);
+  const caja = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!abre) return;
+    const fuera = (e: MouseEvent) => { if (caja.current && !caja.current.contains(e.target as Node)) setAbre(false) };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setAbre(false) };
+    document.addEventListener("mousedown", fuera); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", fuera); document.removeEventListener("keydown", esc) };
+  }, [abre]);
+  const actual = tipos.find((t) => t.clave === valor);
+  const grupos = useMemo(() => {
+    const m = new Map<number, TipoVh[]>();
+    for (const t of tipos) { const a = m.get(t.columnas); a ? a.push(t) : m.set(t.columnas, [t]) }
+    return [...m].sort((a, b) => a[0] - b[0]);
+  }, [tipos]);
+  return (
+    <div className="rc-pick" ref={caja}>
+      <button type="button" className={"rc-pick-b" + (abre ? " ab" : "")} aria-haspopup="dialog" aria-expanded={abre} onClick={() => setAbre(!abre)}>
+        <b>{actual ? `${sinNumero(actual.nombre)} · ${4 * actual.columnas}` : "Escoge"}</b><i aria-hidden>▾</i>
+      </button>
+      {abre && (
+        <div className="rc-pick-pop" role="dialog" aria-label="Tipo de vehículo">
+          {grupos.map(([col, ts]) => (
+            <div key={col}>
+              <div className="rc-pick-t">{4 * col} posiciones <b>{col} a lo largo</b></div>
+              <div className="rc-pick-g">
+                {ts.map((t) => (
+                  <button key={t.clave} type="button" aria-pressed={t.clave === valor} className={t.clave === valor ? "on" : ""}
+                    onClick={() => { onCambio(t.clave); setAbre(false) }}>{sinNumero(t.nombre)}</button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
