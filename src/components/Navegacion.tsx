@@ -497,7 +497,6 @@ const ICONO_RUTA: Record<string, () => React.ReactElement> = {
   "/verificacion/recibo/llegadas": IconoRecibir,
   "/verificacion/recibo": IconoVerificar,
   "/verificacion/recibo/maestro": IconoLlave,
-  "/verificacion/despacho/cargues": IconoSalida,
   "/verificacion/despacho": IconoVerificar,
   "/verificacion/despacho/factura": IconoFactura,
   "/verificacion/despacho/maestro": IconoLlave,

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { misPermisos } from "@/lib/permisos";
 import { usuarioActual } from "@/lib/sesion";
-import { PLACA_OK, RUTAS, deLlave, esTipo, limpiarPlaca, type Chequeo, type Familia, type TipoVerif } from "@/modulos/recibo/comun";
+import { PLACA_OK, RUTAS, deLlave, esTipo, limpiarPlaca, type Chequeo, type Familia, type LineaDespacho, type TipoVerif } from "@/modulos/recibo/comun";
 
 const SQL = "Falta correr en Supabase el SQL de Verificación (verificacion.sql).";
 const msj = (m: string) => (/does not exist|schema cache|Could not find/i.test(m) ? SQL
@@ -354,5 +354,74 @@ export async function borrarProducto(codigo: string) {
   const { error } = await supabase.from("recibo_productos").delete().eq("codigo", codigo);
   if (error) return { error: msj(error.message) };
   refrescar();
+  return { ok: true };
+}
+
+/* ====================================================================================================
+   DESPACHO COMO EL FORMATO DE PAPEL: el verificador abre el camión con la placa y llena las líneas
+   (SKU, estibas, factor, cajas cubicadas, FV); el destino lo escoge, el origen es el CD (Barranquilla por defecto).
+   ==================================================================================================== */
+export async function crearDespacho(f: { placa: string; origen: string; destino: string; documento?: string }) {
+  const permisos = await misPermisos();
+  if (!permisos.puedeEditar(RUTAS.despacho.base)) return { error: "No tienes permiso para verificar despachos (Despacho › Verificar en editar)." };
+  const placa = limpiarPlaca(f.placa);
+  if (!PLACA_OK.test(placa)) return { error: "La placa son 3 letras y 3 números (por ejemplo XKE636)." };
+  if (!f.origen) return { error: "Escoge el CD de origen." };
+  if (!f.destino) return { error: "Escoge el destino." };
+  const supabase = await createClient();
+  /* La misma placa abierta dos veces es el mismo camión: se sigue el que ya está. */
+  const { data: ya } = await supabase.from("recibo_viajes").select("id").eq("tipo", "despacho").eq("placa", placa).in("estado", ["por_verificar", "verificando"]).limit(1);
+  if (ya?.length) return { ok: true, id: ya[0].id as string, seguia: true };
+  const yo = await usuarioActual();
+  await supabase.from("recibo_placas").upsert({ placa }, { onConflict: "placa", ignoreDuplicates: true });
+  const { data, error } = await supabase.from("recibo_viajes").insert({
+    tipo: "despacho", placa, origen: f.origen, destino: f.destino, documento: (f.documento ?? "").replace(/\s/g, ""),
+    tipo_vh: "sider", estado: "verificando", verificado_por: yo?.id ?? null, iniciado_en: new Date().toISOString(), lineas: [],
+  }).select("id").single();
+  if (error) return { error: msj(error.message) };
+  refrescar();
+  return { ok: true, id: data.id as string };
+}
+
+function limpiarLineas(lineas: LineaDespacho[]) {
+  return (lineas ?? []).map((l) => ({
+    sku: String(l.sku ?? "").trim(), descripcion: String(l.descripcion ?? "").trim().slice(0, 120),
+    estibas: num(l.estibas), factor: l.factor == null ? null : num(l.factor), cajas: num(l.cajas),
+    vence: /^\d{4}-\d{2}-\d{2}$/.test(String(l.vence ?? "")) ? String(l.vence) : null,
+  })).filter((l) => l.sku || l.estibas || l.cajas);
+}
+
+export async function guardarDespacho(viajeId: string, d: { lineas: LineaDespacho[]; madera: number; pt: number; destino?: string }) {
+  const p = await puedeVerificar(viajeId);
+  if ("error" in p) return { error: p.error };
+  const lineas = limpiarLineas(d.lineas);
+  const yo = await usuarioActual();
+  const { error } = await p.supabase.from("recibo_viajes").update({
+    lineas, estibas_madera: Math.round(num(d.madera)), estibas_pt: Math.round(num(d.pt)),
+    ...(d.destino ? { destino: d.destino } : {}),
+    ...(p.v.estado === "por_verificar" ? { estado: "verificando", iniciado_en: new Date().toISOString(), verificado_por: yo?.id ?? null } : {}),
+  }).eq("id", viajeId);
+  if (error) return { error: msj(error.message) };
+  return { ok: true };
+}
+
+export async function cerrarDespacho(viajeId: string, d: { lineas: LineaDespacho[]; madera: number; pt: number; obs: string }) {
+  const p = await puedeVerificar(viajeId);
+  if ("error" in p) return { error: p.error };
+  const lineas = limpiarLineas(d.lineas);
+  if (!lineas.length) return { error: "Agrega al menos un SKU." };
+  const mala = lineas.findIndex((l) => !l.sku || !(l.estibas > 0) || !(l.cajas > 0));
+  if (mala >= 0) return { error: `Línea ${mala + 1}: falta el SKU, las estibas o las cajas.` };
+  const fotos = await p.supabase.from("recibo_fotos").select("id", { count: "exact", head: true }).eq("viaje_id", viajeId);
+  if (fotos.error && /does not exist|schema cache/i.test(fotos.error.message)) return { error: SQL };
+  if (!fotos.count) return { error: "Falta el soporte: toma al menos una foto del vehículo (360°) antes de cerrar." };
+  const yo = await usuarioActual();
+  const { error } = await p.supabase.from("recibo_viajes").update({
+    lineas, estibas_madera: Math.round(num(d.madera)), estibas_pt: Math.round(num(d.pt)),
+    estado: "cerrado", cerrado_en: new Date().toISOString(), observacion: (d.obs ?? "").trim() || null,
+    verificado_por: p.v.verificado_por ?? yo?.id ?? null,
+  }).eq("id", viajeId);
+  if (error) return { error: msj(error.message) };
+  refrescar(viajeId);
   return { ok: true };
 }

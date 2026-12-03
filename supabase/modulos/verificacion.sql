@@ -1684,5 +1684,17 @@ update public.recibo_materiales set boom_unidades = 42 where codigo in ('3500005
 update public.recibo_materiales set boom_unidades = 13 where codigo = '3501539' and boom_unidades is null;               -- 850 x 13 (caja: ponerla en el Maestro)
 
 
+
+-- DESPACHO COMO EL FORMATO DE PAPEL
+-- Las líneas del formato, en el mismo camión: [{sku, descripcion, estibas, factor, cajas, vence}].
+alter table public.recibo_viajes add column if not exists lineas jsonb;
+
+-- En despacho el camión lo abre el mismo verificador (ya no hace falta la torre de control).
+drop policy if exists recibo_viajes_ins on public.recibo_viajes;
+create policy recibo_viajes_ins on public.recibo_viajes for insert
+  with check (public.verif_nivel(tipo, 'torre') = 'editar'
+           or (tipo = 'despacho' and public.verif_nivel('despacho', 'verificar') = 'editar'));
+
+
 commit;
 notify pgrst, 'reload schema';

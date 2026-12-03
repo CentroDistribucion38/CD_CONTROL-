@@ -263,3 +263,74 @@
 .rc .rc-amarra-ed label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--fe-gris) }
 .rc .rc-amarra-ed label input { width: 70px }
 @media (max-width: 560px) { .rc .rc-resumen td:nth-child(5), .rc .rc-resumen th:nth-child(5) { display: none } }
+
+/* =====================================================================
+   DESPACHO · EL FORMATO DE VERIFICACIÓN (como el de papel): una línea por SKU.
+   En el computador es una tabla; en el celular cada línea es una tarjeta de dos renglones.
+   ===================================================================== */
+.rc .dp { display: flex; flex-direction: column; gap: 14px }
+.rc .dp-nuevo { background: #fff; border: 1px solid var(--rc-borde); border-top: 3px solid #F5B800; padding: 14px; display: grid; grid-template-columns: 160px minmax(220px, 1fr) minmax(200px, .8fr) auto; gap: 12px; align-items: end }
+.rc .dp-nuevo > label input { width: 100%; min-height: 44px; border: 1px solid var(--rc-borde); padding: 0 10px; font: 700 18px var(--fe-mono, monospace); letter-spacing: .06em }
+.rc .dp-nuevo .lbl { display: block; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--fe-gris); margin-bottom: 4px }
+.rc .dp-nuevo .rc-btn { min-height: 44px }
+.rc .dp-org { width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px; border: 1px dashed var(--rc-borde); background: #fafafa; font: 600 14px var(--fe-texto); cursor: pointer; text-align: left }
+.rc .dp-org small { color: #6b5600; font-weight: 700 }
+.rc .dp-h { margin: 6px 0 0; font: 800 16px var(--fe-titulo) }
+.rc .dp-h small { color: var(--fe-gris); font-weight: 600 }
+.rc .dp-tarjetas { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px }
+.rc .dp-tarjeta { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; background: #fff; border: 1px solid var(--rc-borde); border-left: 4px solid #F5B800; color: inherit; text-decoration: none }
+.rc .dp-tarjeta b { font-size: 20px }
+.rc .dp-tarjeta small { color: var(--fe-gris) }
+.rc .dp-tarjeta:hover { background: #fffbea }
+
+.rc .dp-datos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: #fff; border: 1px solid var(--rc-borde) }
+.rc .dp-datos > div { padding: 10px 12px; border-left: 1px solid var(--rc-borde); min-width: 0 }
+.rc .dp-datos > div:first-child { border-left: 0 }
+.rc .dp-datos b { display: block; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--fe-gris) }
+.rc .dp-datos span { font-weight: 700 }
+.rc .dp-bloque { background: #fff; border: 1px solid var(--rc-borde); padding: 12px; display: block }
+.rc .dp-bloque h2 { margin: 0 0 10px; font: 800 13px var(--fe-titulo); letter-spacing: .1em; text-transform: uppercase }
+.rc .dp-tabla { display: grid }
+.rc .dp-fila { display: grid; grid-template-columns: minmax(260px, 2.4fr) 110px 100px 140px 160px 44px; gap: 8px; align-items: start; padding: 8px 0; border-bottom: 1px solid var(--rc-borde) }
+.rc .dp-fila.rep { background: #fff7e0 }
+.rc .dp-th { font-size: 10.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--fe-gris); padding-top: 0 }
+.rc .dp-tot { font-weight: 800; border-bottom: 0; border-top: 2px solid #F5B800 }
+.rc .dp-fila input { width: 100%; min-height: 42px; border: 1px solid var(--rc-borde); padding: 0 8px; font: 600 15px var(--fe-texto); background: #fff }
+.rc .dp-fila input[type=number] { text-align: right; font-variant-numeric: tabular-nums }
+.rc .dp-fila input.amano { border-color: #F5B800; background: #fffbea }
+.rc .dp-fila input:disabled { background: #f6f6f6; color: inherit }
+.rc .dp-fila .m { display: none }
+.rc .dp-fila .c-f { min-height: 42px; display: flex; align-items: center; justify-content: flex-end; font-variant-numeric: tabular-nums }
+.rc .dp-fila .c-sku small { display: block; margin-top: 3px; font-size: 12px; color: var(--fe-gris); line-height: 1.3 }
+.rc .dp-fila.rep .c-sku small { color: #8a5a00; font-weight: 700 }
+.rc .dp-fila .c-x button { width: 42px; height: 42px; border: 1px solid var(--rc-borde); background: #fff; font-size: 20px; cursor: pointer }
+.rc .dp-sku { position: relative }
+.rc .dp-sku ul { position: absolute; z-index: 30; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: 0; list-style: none; background: #fff; border: 1px solid var(--rc-borde); border-top: 3px solid #F5B800; box-shadow: 0 10px 24px rgba(0, 0, 0, .15); max-height: 320px; overflow-y: auto }
+.rc .dp-sku li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: baseline; padding: 9px 10px; cursor: pointer; font-size: 13.5px }
+.rc .dp-sku li:hover, .rc .dp-sku li[aria-selected=true] { background: #fffbea }
+.rc .dp-sku li em { font-style: normal; color: var(--fe-gris); font-size: 12px; white-space: nowrap }
+.rc .dp-mas { margin-top: 10px }
+.rc .dp-est { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px }
+.rc .dp-est h2 { grid-column: 1 / -1; margin-bottom: 0 }
+.rc .dp-paso { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--rc-borde); padding: 8px 10px }
+.rc .dp-paso span { font-weight: 700 }
+.rc .dp-paso > div { display: flex }
+.rc .dp-paso button { width: 44px; height: 44px; border: 1px solid var(--rc-borde); background: #fff; font-size: 20px; cursor: pointer }
+.rc .dp-paso input { width: 64px; height: 44px; border: 1px solid var(--rc-borde); border-inline: 0; text-align: center; font: 800 18px var(--fe-texto) }
+.rc .dp-obs textarea { width: 100%; border: 1px solid var(--rc-borde); padding: 8px 10px; font: inherit }
+@media (max-width: 760px) {
+  .rc .dp-nuevo { grid-template-columns: 1fr }
+  .rc .dp-datos { grid-template-columns: 1fr 1fr }
+  .rc .dp-datos > div:nth-child(3) { border-left: 0 }
+  .rc .dp-datos > div:nth-child(n+3) { border-top: 1px solid var(--rc-borde) }
+  .rc .dp-th { display: none }
+  .rc .dp-fila { grid-template-columns: 1fr 1fr 44px; grid-template-areas: "sku sku x" "est caj caj" "fac fv fv"; gap: 6px 8px; padding: 10px 0 }
+  .rc .dp-fila .c-sku { grid-area: sku } .rc .dp-fila .c-x { grid-area: x }
+  .rc .dp-fila > label:nth-of-type(1) { grid-area: est } .rc .dp-fila > label:nth-of-type(2) { grid-area: caj }
+  .rc .dp-fila .c-f { grid-area: fac; justify-content: flex-start; gap: 6px } .rc .dp-fila .c-fv { grid-area: fv }
+  .rc .dp-fila .m { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--fe-gris); margin-bottom: 2px }
+  .rc .dp-fila .c-f .m { margin: 0 }
+  .rc .dp-tot { display: flex; gap: 12px; justify-content: space-between }
+  .rc .dp-tot span:empty { display: none }
+  .rc .dp-est { grid-template-columns: 1fr }
+}

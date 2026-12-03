@@ -18,15 +18,17 @@ export function OrdenDespacho({ viaje, estibas, factores, origen, destino, verif
   verificador: string; facturador: string; fotos: FotoRecibo[];
 }) {
   const filas = useMemo(() => {
-    const m = new Map<string, { sku: string; desc: string; estibas: number; cajas: number; vence: string | null }>();
+    /* El formato nuevo trae las líneas tal cual las llenó el verificador. */
+    if (viaje.lineas?.length) return viaje.lineas.map((l) => ({ sku: l.sku, desc: l.descripcion, estibas: Number(l.estibas) || 0, cajas: Number(l.cajas) || 0, vence: l.vence, factor: l.factor }));
+    const m = new Map<string, { sku: string; desc: string; estibas: number; cajas: number; vence: string | null; factor: number | null }>();
     for (const e of estibas) {
-      const s = m.get(e.codigo) ?? { sku: e.codigo, desc: e.descripcion ?? "", estibas: 0, cajas: 0, vence: null };
+      const s = m.get(e.codigo) ?? { sku: e.codigo, desc: e.descripcion ?? "", estibas: 0, cajas: 0, vence: null as string | null, factor: factores[e.codigo] ?? null };
       s.estibas++; s.cajas += e.cajas;
       if (e.vence && (!s.vence || e.vence < s.vence)) s.vence = e.vence;
       m.set(e.codigo, s);
     }
     return [...m.values()].sort((a, b) => b.cajas - a.cajas);
-  }, [estibas]);
+  }, [estibas, viaje.lineas, factores]);
   const tot = filas.reduce((a, f) => ({ e: a.e + f.estibas, c: a.c + f.cajas }), { e: 0, c: 0 });
   const vacias = Math.max(0, 8 - filas.length);
   const ch = viaje.factura_chequeo;
@@ -76,7 +78,7 @@ export function OrdenDespacho({ viaje, estibas, factores, origen, destino, verif
       <section className="or-hoja">
         <Cabeza />
         <div className="or-datos">
-          {[["CD ORIGEN", origen], ["FECHA", fecha(viaje.cerrado_en ?? viaje.llego_en)], ["PLACA", viaje.placa], ["No. DOCUMENTO", viaje.documento], ["CD DESTINO", destino]].map(([t, v]) => (
+          {[["CD ORIGEN", origen], ["FECHA", fecha(viaje.cerrado_en ?? viaje.llego_en)], ["PLACA", viaje.placa], ["No. FACTURA", viaje.factura ?? viaje.documento ?? ""], ["CD DESTINO", destino]].map(([t, v]) => (
             <div key={t}><b>{t}</b><span>{v}</span></div>
           ))}
         </div>
@@ -86,21 +88,23 @@ export function OrdenDespacho({ viaje, estibas, factores, origen, destino, verif
           <thead><tr><th style={{ width: "11%" }}>SKU</th><th>DESCRIPCIÓN</th><th style={{ width: "9%" }}>ESTIBAS</th><th style={{ width: "11%" }}>FACTOR ESTIBA</th><th style={{ width: "12%" }}>CAJAS CUBICADAS</th><th style={{ width: "13%" }}>FECHA VENC.</th></tr></thead>
           <tbody>
             {filas.map((f) => (
-              <tr key={f.sku}><td className="n">{f.sku}</td><td className="l">{f.desc}</td><td>{f.estibas}</td><td>{factores[f.sku] ?? ""}</td><td className="n">{nf.format(f.cajas)}</td><td>{fv(f.vence)}</td></tr>
+              <tr key={f.sku}><td className="n">{f.sku}</td><td className="l">{f.desc}</td><td>{f.estibas}</td><td>{f.factor ?? ""}</td><td className="n">{nf.format(f.cajas)}</td><td>{fv(f.vence)}</td></tr>
             ))}
             {Array.from({ length: vacias }, (_, i) => <tr key={"v" + i}><td /><td /><td /><td /><td /><td /></tr>)}
             <tr><td colSpan={2} className="l"><b>TOTAL</b></td><td className="n">{tot.e}</td><td /><td className="n">{nf.format(tot.c)}</td><td /></tr>
           </tbody>
         </table>
 
-        <div className="or-camion">
-          {lado("ayudante")}
-          {lado("conductor")}
-        </div>
+        {estibas.length > 0 && (
+          <div className="or-camion">
+            {lado("ayudante")}
+            {lado("conductor")}
+          </div>
+        )}
         <div className="or-res or-res3">
           <div><b>ESTIBAS DE MADERA</b><span>{viaje.estibas_madera ?? ""}</span></div>
           <div><b>ESTIBAS DE PT / ERR</b><span>{viaje.estibas_pt ?? ""}</span></div>
-          <div className="t"><b>ESTIBAS VERIFICADAS</b><span>{estibas.length} de {4 * n}</span></div>
+          <div className="t"><b>ESTIBAS VERIFICADAS</b><span>{tot.e}</span></div>
         </div>
 
         <div className="or-sec"><h2>VERIFICACIÓN CON FACTURA</h2><span>{viaje.facturado_en ? fecha(viaje.facturado_en) : "pendiente"}</span></div>

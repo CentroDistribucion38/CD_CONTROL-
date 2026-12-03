@@ -459,15 +459,15 @@ export const MODULOS: Modulo[] = [
         nombre: "Despacho",
         eyebrow: "LO QUE SALE",
         ruta: "/verificacion/despacho",
-        descripcion: "Verificación en muelle y 360° del vehículo: SKU, estibas, factor, cajas cubicadas y FV. Después facturación lo valida contra la factura.",
+        descripcion: "El verificador escribe la placa y llena el formato: SKU, estibas, factor, cajas cubicadas y FV, con el soporte 360°. Después facturación lo valida contra la factura.",
       },
     ],
-    /* EL ORDEN DEL PROCESO en cada rama: la torre carga el camión, el verificador lo llena, (facturación valida) y el maestro al final. */
+    /* EL ORDEN DEL PROCESO en cada rama. Recibo: la torre carga el camión, el verificador lo llena, maestro.
+       Despacho: el verificador abre el camión con la placa y llena el formato, facturación valida, maestro. */
     secciones: [
       { nombre: "Torre de control", ruta: "/verificacion/recibo/llegadas", rama: "recibo" },
       { nombre: "Verificar", ruta: "/verificacion/recibo", rama: "recibo" },
       { nombre: "Maestro", ruta: "/verificacion/recibo/maestro", rama: "recibo" },
-      { nombre: "Torre de control", ruta: "/verificacion/despacho/cargues", rama: "despacho" },
       { nombre: "Verificar", ruta: "/verificacion/despacho", rama: "despacho" },
       { nombre: "Facturación", ruta: "/verificacion/despacho/factura", rama: "despacho" },
       { nombre: "Maestro", ruta: "/verificacion/despacho/maestro", rama: "despacho" },

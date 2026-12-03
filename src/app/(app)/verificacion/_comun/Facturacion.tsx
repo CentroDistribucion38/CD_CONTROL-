@@ -13,7 +13,7 @@ import { RUTAS, diaHora, nf, verPlaca, type Chequeo, type Viaje } from "@/modulo
 import type { LineaSku } from "@/modulos/recibo/datos";
 import { facturar } from "./actions";
 
-type V = Viaje & { destino_nombre: string; lineas: LineaSku[] };
+type V = Viaje & { destino_nombre: string; resumen: LineaSku[] };
 const CHEQUEOS: [keyof Chequeo, string][] = [["cajas", "Cajas"], ["destino", "Destino"], ["cnt", "CNT"], ["sku", "SKU"]];
 const fv = (d: string | null) => (d ? d.split("-").reverse().join("/") : "—");
 
@@ -24,7 +24,7 @@ function Tarjeta({ v, puedeEditar }: { v: V; puedeEditar: boolean }) {
   const [factura, setFactura] = useState(v.factura ?? "");
   const [ch, setCh] = useState<Chequeo>(v.factura_chequeo ?? { cajas: true, destino: true, cnt: true, sku: true });
   const [obs, setObs] = useState(v.factura_obs ?? "");
-  const cajas = v.lineas.reduce((a, l) => a + l.cajas, 0);
+  const cajas = v.resumen.reduce((a, l) => a + l.cajas, 0);
   const todo = ch.cajas && ch.destino && ch.cnt && ch.sku;
   const falta = !/^[A-Za-z0-9-]{4,20}$/.test(factura.replace(/\s/g, "")) ? "Escribe el número de la factura." : !todo && !obs.trim() ? "Explica en la observación lo que no cuadra." : null;
   const validar = () => start(async () => {
@@ -45,10 +45,10 @@ function Tarjeta({ v, puedeEditar }: { v: V; puedeEditar: boolean }) {
         <table className="rc-t">
           <thead><tr><th>SKU · producto</th><th>Est.</th><th>Cajas</th><th>FV</th></tr></thead>
           <tbody>
-            {v.lineas.map((l) => <tr key={l.codigo}><td className="rc-sku"><b className="mono">{l.codigo}</b><small>{l.descripcion}</small></td><td>{l.estibas}</td><td><b>{nf.format(l.cajas)}</b></td><td className="mono">{fv(l.vence)}</td></tr>)}
-            {!v.lineas.length && <tr><td colSpan={4} className="rc-vacio">Sin estibas.</td></tr>}
+            {v.resumen.map((l) => <tr key={l.codigo}><td className="rc-sku"><b className="mono">{l.codigo}</b><small>{l.descripcion}</small></td><td>{l.estibas}</td><td><b>{nf.format(l.cajas)}</b></td><td className="mono">{fv(l.vence)}</td></tr>)}
+            {!v.resumen.length && <tr><td colSpan={4} className="rc-vacio">Sin estibas.</td></tr>}
           </tbody>
-          <tfoot><tr><td className="rc-sku">Total<small>madera {v.estibas_madera ?? "—"} · PT/ERR {v.estibas_pt ?? "—"}</small></td><td>{v.lineas.reduce((a, l) => a + l.estibas, 0)}</td><td><b>{nf.format(cajas)}</b></td><td /></tr></tfoot>
+          <tfoot><tr><td className="rc-sku">Total<small>madera {v.estibas_madera ?? "—"} · PT/ERR {v.estibas_pt ?? "—"}</small></td><td>{v.resumen.reduce((a, l) => a + l.estibas, 0)}</td><td><b>{nf.format(cajas)}</b></td><td /></tr></tfoot>
         </table>
       </div>
       {puedeEditar ? (

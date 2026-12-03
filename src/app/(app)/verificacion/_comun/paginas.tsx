@@ -17,6 +17,8 @@ import { Llegadas } from "./Llegadas";
 import { Maestro } from "./Maestro";
 import { Camion } from "./Camion";
 import { Facturacion } from "./Facturacion";
+import { DespachoHoja } from "./DespachoHoja";
+import { DespachoLista } from "./DespachoLista";
 
 const NOMBRE: Record<TipoVerif, string> = { recibo: "RECIBO", despacho: "DESPACHO" };
 const DIAS = [1, 7, 30];
@@ -36,6 +38,17 @@ async function itemsDe(tipo: TipoVerif) {
 
 export async function PaginaVerificar({ tipo }: { tipo: TipoVerif }) {
   const desde = new Date(Date.now() - 36 * 3600_000).toISOString();
+  if (tipo === "despacho") {
+    const [d, m, permisos] = await Promise.all([viajesRecibo(desde, "despacho"), maestroRecibo("despacho"), misPermisos()]);
+    if (d.error || m.error) return <Falta falta={d.falta || m.falta} error={d.error ?? m.error} />;
+    return (
+      <div className="fe rc">
+        <Cabeza ojo="DESPACHO · VERIFICAR" titulo="Verificación de despacho"
+          sub="Escribe la placa y el destino, y llena el formato: SKU, estibas, factor, cajas cubicadas y fecha de vencimiento, con el soporte 360° del vehículo." />
+        <DespachoLista viajes={d.viajes.filter((v) => v.estado !== "anulado")} origenes={m.origenes} puedeEditar={permisos.puedeEditar(RUTAS.despacho.base)} />
+      </div>
+    );
+  }
   const [d, permisos, yo] = await Promise.all([viajesRecibo(desde, tipo), misPermisos(), usuarioActual()]);
   if (d.error) return <Falta falta={d.falta} error={d.error} />;
   return (
@@ -82,6 +95,19 @@ export async function PaginaMaestro({ tipo }: { tipo: TipoVerif }) {
 
 export async function PaginaCamion({ tipo, id }: { tipo: TipoVerif; id: string }) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  if (tipo === "despacho") {
+    const [d, m, permisos, f] = await Promise.all([viajeConEstibas(id), maestroRecibo("despacho"), misPermisos(), fotosRecibo(id)]);
+    if (d.error || m.error) return <Falta falta={d.falta || m.falta} error={d.error ?? m.error} />;
+    if (!d.viaje || d.viaje.tipo !== "despacho") notFound();
+    const gente = await verificadores();
+    const quien = gente.find((g) => g.id === (d.viaje!.verificado_por ?? d.viaje!.verificador))?.nombre ?? "";
+    return (
+      <div className="fe rc">
+        <DespachoHoja viaje={d.viaje} productos={m.productos} origenes={m.origenes} verificador={quien}
+          puedeEditar={permisos.puedeEditar(RUTAS.despacho.base)} fotos={f.fotos} faltaFotos={f.falta} />
+      </div>
+    );
+  }
   const [d, { m, items }, permisos, f] = await Promise.all([viajeConEstibas(id), itemsDe(tipo), misPermisos(), fotosRecibo(id)]);
   if (d.error || m.error) return <Falta falta={d.falta || m.falta} error={d.error ?? m.error} />;
   if (!d.viaje || (d.viaje.tipo ?? "recibo") !== tipo) notFound();
@@ -111,7 +137,11 @@ export async function PaginaFactura({ dias: q }: { dias?: string }) {
     <div className="fe rc">
       <Cabeza ojo="DESPACHO · FACTURACIÓN" titulo="Verificación con factura"
         sub="Los camiones que el verificador ya cerró. Compara lo cargado con la factura: # de cajas, destino, CNT y SKU. Si algo no cuadra, va en la observación." />
-      <Facturacion viajes={viajes.map((v) => ({ ...v, destino_nombre: cd(v.destino), lineas: lineas.get(v.id) ?? [] }))} dias={dias}
+      <Facturacion viajes={viajes.map((v) => ({ ...v, destino_nombre: cd(v.destino),
+        /* El formato nuevo guarda las líneas en el camión; los despachos de antes, por estiba. */
+        resumen: v.lineas?.length
+          ? v.lineas.map((l) => ({ codigo: l.sku, descripcion: l.descripcion, estibas: Number(l.estibas) || 0, cajas: Number(l.cajas) || 0, vence: l.vence }))
+          : lineas.get(v.id) ?? [] }))} dias={dias}
         puedeEditar={permisos.puedeEditar(RUTAS.despacho.factura)} />
     </div>
   );

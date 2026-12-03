@@ -100,6 +100,8 @@ export type Viaje = {
   llego_en: string; verificado_por: string | null; iniciado_en: string | null; cerrado_en: string | null;
   /** Calculados al leer. */
   estibas?: number; novedades?: number; verificador_nombre?: string | null; facturador_nombre?: string | null;
+  /** Despacho: las líneas del formato (SKU, estibas, factor, cajas cubicadas, FV). */
+  lineas?: LineaDespacho[] | null;
 };
 
 export type Lado = "conductor" | "ayudante";
@@ -163,3 +165,7 @@ export const hora = (iso: string | null) => (iso
 export const diaHora = (iso: string | null) => (iso
   ? new Intl.DateTimeFormat("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso))
   : "—");
+
+
+/** UNA LÍNEA DEL FORMATO DE VERIFICACIÓN DE DESPACHO: cajas cubicadas = estibas × factor (se puede corregir). */
+export type LineaDespacho = { sku: string; descripcion: string; estibas: number; factor: number | null; cajas: number; vence: string | null };
