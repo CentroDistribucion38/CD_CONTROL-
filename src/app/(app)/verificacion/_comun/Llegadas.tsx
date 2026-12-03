@@ -33,7 +33,7 @@ export function Llegadas({ tipo: tv, viajes, dias, origenes, tipos, placas, gent
   const [avisar, avisos] = useAvisos();
   const [pedir, dialogo] = useConfirmar();
   const [pend, start] = useTransition();
-  const tipoBase = tipos.find((t) => t.activo)?.clave ?? "sider";
+  const tipoBase = [...tipos].sort((a, b) => a.orden - b.orden).find((t) => t.activo)?.clave ?? "sider";
   const estibasDe = (clave: string) => 4 * (tipos.find((t) => t.clave === clave)?.columnas ?? 9);
   const nuevo = (cd = "") => VACIO(tv, tipoBase, cd, estibasDe(tipoBase));
   const [f, setF] = useState<FormLlegada>(() => nuevo());
@@ -49,7 +49,7 @@ export function Llegadas({ tipo: tv, viajes, dias, origenes, tipos, placas, gent
     const placa = teclearPlaca(t);
     const p = PLACA_OK.test(placa) ? placas.find((x) => x.placa === placa) : undefined;
     if (!p) { poner({ placa }); return }
-    const tipo = p.tipo_vh && tipos.some((x) => x.clave === p.tipo_vh) ? p.tipo_vh : f.tipo_vh;
+    const tipo = p.tipo_vh && tipos.some((x) => x.activo && x.clave === p.tipo_vh) ? p.tipo_vh : f.tipo_vh;
     poner({ placa, tipo_vh: tipo, estibas: p.columnas ? 4 * p.columnas : estibasDe(tipo) });
   };
   /* Las estibas van de 4 en 4 (2 lados × 2 niveles); escritas a mano se suben al siguiente múltiplo de 4. */
@@ -57,7 +57,7 @@ export function Llegadas({ tipo: tv, viajes, dias, origenes, tipos, placas, gent
   const porDefecto = estibasDe(f.tipo_vh);
   const ponerEstibas = (n: number) => poner({ estibas: Math.min(120, Math.max(4, n)) });
   const [escribe, setEscribe] = useState<string | null>(null);
-  const tiposVer = tipos.filter((t) => t.activo || t.clave === f.tipo_vh);
+  const tiposVer = tipos.filter((t) => t.activo || t.clave === f.tipo_vh).sort((a, b) => a.orden - b.orden);
 
   const cargar = () => start(async () => {
     const r = await guardarLlegada(f);
@@ -133,7 +133,7 @@ export function Llegadas({ tipo: tv, viajes, dias, origenes, tipos, placas, gent
             <div className="rc-vh">
               {tiposVer.length > 1
                 ? <select value={f.tipo_vh} aria-label="Tipo de vehículo" onChange={(e) => poner({ tipo_vh: e.target.value, estibas: estibasDe(e.target.value) })}>
-                    {tiposVer.map((t) => <option key={t.clave} value={t.clave}>{sinNumero(t.nombre)}</option>)}
+                    {tiposVer.map((t) => <option key={t.clave} value={t.clave}>{sinNumero(t.nombre)} · {4 * t.columnas}</option>)}
                   </select>
                 : <span className="rc-vh-tipo">{sinNumero(tiposVer[0]?.nombre ?? "Sider")}</span>}
               <div className="rc-paso" role="group" aria-label="Estibas del camión">
