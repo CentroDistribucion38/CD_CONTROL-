@@ -22,6 +22,7 @@ import {
 } from "@/modulos/recibo/comun";
 import { borrarEstibas, cerrarRecibo, guardarEstibas, type FormEstiba } from "./actions";
 import { Fotos } from "./Fotos";
+import { Tractomula } from "./Tractomula";
 
 type Escogido = { codigo: string; boom: boolean; descripcion: string; familia: FormEstiba["familia"]; fuera: boolean };
 type Novs = { rotura: number; falta: number; revision: number; sucio: number };
@@ -142,14 +143,12 @@ export function Camion({ tipo, viaje, estibasIniciales, items: materiales, orige
     return (
       <section className="rc-lado" aria-label={`Lado ${l}`}>
         <h3>Lado {l}<small>arriba {numero(l, "arriba", 1, n)}–{numero(l, "arriba", n, n)} · abajo {numero(l, "abajo", 1, n)}–{numero(l, "abajo", n, n)}</small></h3>
-        <div className={"rc-sv" + (l === "ayudante" ? " inv" : "")}>
-          <div className="rc-cab" aria-hidden />
+        <Tractomula ayudante={l === "ayudante"}>
           <div className="rc-rem" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
             {orden.map((c) => celda("arriba", c))}
             {orden.map((c) => celda("abajo", c))}
           </div>
-        </div>
-        <div className="rc-ruedas" aria-hidden><i /><i /><i /><i /></div>
+        </Tractomula>
       </section>
     );
   };

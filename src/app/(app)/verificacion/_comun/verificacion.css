@@ -58,15 +58,7 @@
 .rc .rc-lado { background: #fff; border: 1px solid var(--rc-borde); padding: 8px 8px 4px }
 .rc .rc-lado h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 0 6px; font: 800 12px var(--fe-titulo); letter-spacing: .08em; text-transform: uppercase; color: var(--fe-gris) }
 .rc .rc-lado h3 small { font: 600 11.5px var(--fe-texto); letter-spacing: 0; text-transform: none }
-.rc .rc-sv { display: flex; align-items: flex-end; gap: 3px }
-.rc .rc-sv.inv { flex-direction: row-reverse }
-.rc .rc-cab { flex: none; width: 40px; height: 64px; background: #cfd5dc; position: relative; clip-path: polygon(0 30%, 35% 0, 100% 0, 100% 100%, 0 100%) }
-.rc .rc-sv.inv .rc-cab { clip-path: polygon(0 0, 65% 0, 100% 30%, 100% 100%, 0 100%) }
-.rc .rc-cab::after { content: ""; position: absolute; top: 8px; left: 12px; right: 6px; height: 16px; background: #eef2f6 }
-.rc .rc-sv.inv .rc-cab::after { left: 6px; right: 12px }
 .rc .rc-rem { flex: 1; min-width: 0; border: 2px solid #9aa3ae; background: #f4f5f7; padding: 3px; display: grid; gap: 3px }
-.rc .rc-ruedas { display: flex; justify-content: space-between; padding: 0 14px; margin-top: 2px }
-.rc .rc-ruedas i { display: block; width: 15px; height: 15px; border-radius: 50%; background: #555 }
 .rc .rc-c { position: relative; min-width: 0; height: 42px; border: 1px dashed #c3c9d1; background: #fff; display: grid; place-items: center; font: 700 12px var(--fe-mono, monospace); color: #8a94a1; padding: 0 }
 .rc .rc-c.ok { border: 1px solid #c9b05a; color: #6b5600 }
 .rc .rc-c.ok::after { content: "✓"; position: absolute; right: 2px; top: 0; font: 900 9px var(--fe-titulo); color: #b38600 }
@@ -74,7 +66,7 @@
 .rc .rc-c.mal::after { content: "!"; position: absolute; right: 3px; top: 0; font: 900 10px var(--fe-titulo) }
 .rc .rc-c.sel { background: var(--rc-marca); border: 1px solid color-mix(in srgb, var(--rc-marca) 80%, #000); color: #3d2f00 }
 .rc .rc-c.sel::after { content: none }
-@media (min-width: 900px) { .rc .rc-c { height: 52px; font-size: 13px } .rc .rc-cab { height: 78px; width: 56px } }
+@media (min-width: 900px) { .rc .rc-c { height: 52px; font-size: 13px } }
 .rc .rc-ley { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--fe-gris) }
 .rc .rc-ley i { display: inline-block; width: 12px; height: 12px; margin-right: 4px; vertical-align: -1px }
 
@@ -401,3 +393,9 @@
 .rc-hoja .rc-lnk { border: 0; background: none; padding: 0; color: inherit; text-decoration: underline; font: inherit; cursor: pointer }
 .rc-hoja .rc-sku1 { display: contents }
 .rc .rc-cuantos .rc-lnk { display: inline; font-size: 12.5px }
+/* El camión del verificador dentro de la tractomula dibujada: la cuadrícula va sobre la lona. */
+.rc .tm .rc-rem { border: 0; background: none; padding: 0 }
+.rc .tm .rc-c { background: rgba(255, 255, 255, .6) }
+.rc .tm .rc-c.ok { background: #fff3c4 }
+.rc .tm .rc-c.mal { background: var(--rc-mal-suave) }
+.rc .tm .rc-c.sel { background: var(--rc-marca) }
