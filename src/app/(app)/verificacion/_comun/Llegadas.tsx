@@ -15,9 +15,9 @@ import { BuscaCentro } from "./BuscaCentro";
 /* El CD destino casi siempre es el mismo: se recuerda el último que se usó en este equipo. */
 const llaveCd = (t: TipoVerif) => (t === "recibo" ? "recibo.destino" : "despacho.origen");
 const cdGuardado = (t: TipoVerif) => { try { return localStorage.getItem(llaveCd(t)) || "" } catch { return "" } };
-const VACIO = (t: TipoVerif, tipo: string, cd = "", estibas = 36): FormLlegada =>
-  ({ tipo: t, placa: "", origen: t === "despacho" ? cd : "", documento: "", transportadora: "", tipo_vh: tipo, verificador: null, destino: t === "recibo" ? cd : "", estibas });
-/** «Sider · 36 estibas» → «Sider»: el número va aparte y se puede cambiar. */
+const VACIO = (t: TipoVerif, tipo: string, cd = ""): FormLlegada =>
+  ({ tipo: t, placa: "", origen: t === "despacho" ? cd : "", documento: "", transportadora: "", tipo_vh: tipo, verificador: null, destino: t === "recibo" ? cd : "" });
+/** «Sider · 36 estibas» → «Sider»: las estibas las pone el tipo y se muestran aparte. */
 const sinNumero = (n: string) => n.replace(/\s*·\s*\d+\s*estibas?/i, "").trim() || n;
 
 /* LOS FILTROS DE LA LISTA, en el orden del proceso. */
@@ -35,7 +35,7 @@ export function Llegadas({ tipo: tv, viajes, dias, origenes, tipos, placas, gent
   const [pend, start] = useTransition();
   const tipoBase = [...tipos].sort((a, b) => a.orden - b.orden).find((t) => t.activo)?.clave ?? "sider";
   const estibasDe = (clave: string) => 4 * (tipos.find((t) => t.clave === clave)?.columnas ?? 9);
-  const nuevo = (cd = "") => VACIO(tv, tipoBase, cd, estibasDe(tipoBase));
+  const nuevo = (cd = "") => VACIO(tv, tipoBase, cd);
   const [f, setF] = useState<FormLlegada>(() => nuevo());
   useEffect(() => {
     const d = cdGuardado(tv);
@@ -44,19 +44,16 @@ export function Llegadas({ tipo: tv, viajes, dias, origenes, tipos, placas, gent
   const poner = (c: Partial<FormLlegada>) => setF((x) => ({ ...x, ...c }));
   const conocida = placas.find((p) => p.placa === limpiarPlaca(f.placa));
 
-  /* La placa conocida trae su tipo de vehículo y, si es distinto al del tipo, cuántas estibas le caben. */
+  /* La placa conocida trae su tipo de vehículo (y con él, sus estibas). */
   const cambiarPlaca = (t: string) => {
     const placa = teclearPlaca(t);
     const p = PLACA_OK.test(placa) ? placas.find((x) => x.placa === placa) : undefined;
     if (!p) { poner({ placa }); return }
     const tipo = p.tipo_vh && tipos.some((x) => x.activo && x.clave === p.tipo_vh) ? p.tipo_vh : f.tipo_vh;
-    poner({ placa, tipo_vh: tipo, estibas: p.columnas ? 4 * p.columnas : estibasDe(tipo) });
+    poner({ placa, tipo_vh: tipo });
   };
-  /* Las estibas van de 4 en 4 (2 lados × 2 niveles); escritas a mano se suben al siguiente múltiplo de 4. */
-  const estibas = f.estibas ?? estibasDe(f.tipo_vh);
-  const porDefecto = estibasDe(f.tipo_vh);
-  const ponerEstibas = (n: number) => poner({ estibas: Math.min(120, Math.max(4, n)) });
-  const [escribe, setEscribe] = useState<string | null>(null);
+  /* EL TIPO DE VEHÍCULO DEFINE LAS ESTIBAS: no se cambian a mano (S3 = 36, SP = 40…). */
+  const estibas = estibasDe(f.tipo_vh);
   const tiposVer = tipos.filter((t) => t.activo || t.clave === f.tipo_vh).sort((a, b) => a.orden - b.orden);
 
   const cargar = () => start(async () => {
@@ -68,7 +65,7 @@ export function Llegadas({ tipo: tv, viajes, dias, origenes, tipos, placas, gent
     setF(nuevo(cd)); router.refresh();
   });
   const editar = (v: Viaje) => {
-    setF({ id: v.id, tipo: tv, placa: v.placa, origen: v.origen, documento: v.documento, transportadora: v.transportadora ?? "", tipo_vh: v.tipo_vh, verificador: v.verificador, destino: v.destino ?? "", estibas: 4 * v.columnas });
+    setF({ id: v.id, tipo: tv, placa: v.placa, origen: v.origen, documento: v.documento, transportadora: v.transportadora ?? "", tipo_vh: v.tipo_vh, verificador: v.verificador, destino: v.destino ?? "" });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const accion = async (v: Viaje, a: "anular" | "reabrir" | "eliminar") => {
@@ -128,23 +125,14 @@ export function Llegadas({ tipo: tv, viajes, dias, origenes, tipos, placas, gent
           <label><span className="lbl">No. documento</span>
             <input value={f.documento} onChange={(e) => poner({ documento: e.target.value.replace(/\D/g, "").slice(0, 12) })} inputMode="numeric" placeholder="8921773764" className="mono" />
             <span className="ayuda" /></label>
-          <div><span className="lbl">Vehículo · estibas</span>
-            {/* El tipo pone el número (sider 36); si este camión es distinto se cambia aquí y la placa lo recuerda. */}
+          <div><span className="lbl">Vehículo</span>
+            {/* El tipo define las estibas del camión; no se cambian a mano. */}
             <div className="rc-vh">
               {tiposVer.length > 1
-                ? <PickVehiculo tipos={tiposVer} valor={f.tipo_vh} onCambio={(c) => poner({ tipo_vh: c, estibas: estibasDe(c) })} />
+                ? <PickVehiculo tipos={tiposVer} valor={f.tipo_vh} onCambio={(c) => poner({ tipo_vh: c })} />
                 : <span className="rc-vh-tipo">{sinNumero(tiposVer[0]?.nombre ?? "Sider")}</span>}
-              <div className="rc-paso" role="group" aria-label="Estibas del camión">
-                <button type="button" aria-label="4 estibas menos" disabled={estibas <= 4} onClick={() => ponerEstibas(estibas - 4)}>−</button>
-                <input inputMode="numeric" aria-label="Estibas" className="mono" value={escribe ?? String(estibas)}
-                  onFocus={(e) => { setEscribe(String(estibas)); e.currentTarget.select() }}
-                  onChange={(e) => setEscribe(e.target.value.replace(/\D/g, "").slice(0, 3))}
-                  onBlur={() => { const n = Number(escribe); if (n) ponerEstibas(Math.ceil(n / 4) * 4); setEscribe(null) }}
-                  onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur() }} />
-                <button type="button" aria-label="4 estibas más" disabled={estibas >= 120} onClick={() => ponerEstibas(estibas + 4)}>+</button>
-              </div>
             </div>
-            <span className="ayuda">{estibas === porDefecto ? `${estibas / 4} a lo largo · lo normal` : <>{estibas / 4} a lo largo · <button type="button" className="rc-lnk" onClick={() => ponerEstibas(porDefecto)}>volver a {porDefecto}</button></>}</span>
+            <span className="ayuda">{estibas} estibas · {estibas / 4} a lo largo</span>
           </div>
           <label><span className="lbl">Verificador</span>
             <select value={f.verificador ?? ""} onChange={(e) => poner({ verificador: e.target.value || null })}>

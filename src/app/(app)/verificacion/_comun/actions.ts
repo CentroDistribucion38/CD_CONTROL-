@@ -27,8 +27,6 @@ const num = (v: unknown) => { const n = Number(String(v ?? "").replace(",", ".")
 export type FormLlegada = {
   id?: string; tipo: TipoVerif; placa: string; origen: string; documento: string; transportadora: string | null;
   tipo_vh: string; verificador: string | null; destino: string | null;
-  /** Cuántas estibas le caben a ESTE camión (por defecto las del tipo: sider 36). Van de 4 en 4: 2 lados × 2 niveles. */
-  estibas?: number;
 };
 
 export async function guardarLlegada(f: FormLlegada) {
@@ -46,12 +44,11 @@ export async function guardarLlegada(f: FormLlegada) {
 
   const { data: tipo } = await supabase.from("recibo_tipos_vh").select("clave, columnas").eq("clave", f.tipo_vh || "sider").maybeSingle();
   if (!tipo) return { error: "Escoge el tipo de vehículo." };
-  const pedidas = Number(f.estibas);
-  if (f.estibas != null && (!Number.isFinite(pedidas) || pedidas < 4 || pedidas > 120)) return { error: "Las estibas del camión van de 4 a 120." };
-  const columnas = f.estibas != null ? Math.min(30, Math.max(1, Math.ceil(pedidas / 4))) : Number(tipo.columnas);
+  /* EL TIPO DE VEHÍCULO DEFINE LAS ESTIBAS (S3 = 36, SP = 40…): no se cambian a mano. */
+  const columnas = Number(tipo.columnas);
 
-  /* La placa recuerda su tipo de vehículo y sus estibas para la próxima vez (la transportadora ya no se pide). */
-  await supabase.from("recibo_placas").upsert({ placa, tipo_vh: tipo.clave, columnas: columnas === Number(tipo.columnas) ? null : columnas }, { onConflict: "placa" });
+  /* La placa recuerda su tipo de vehículo para la próxima vez (la transportadora ya no se pide). */
+  await supabase.from("recibo_placas").upsert({ placa, tipo_vh: tipo.clave }, { onConflict: "placa" });
 
   const fila = { tipo: tipoV, placa, origen: f.origen, documento, transportadora, tipo_vh: tipo.clave, verificador: f.verificador || null, destino: f.destino || null };
   if (f.id) {
@@ -160,22 +157,6 @@ export async function borrarEstibas(viajeId: string, lugares: string[]) {
   }
   refrescar(viajeId);
   return { ok: true };
-}
-
-/** «+» : el vehículo es más largo. «−» solo quita la última columna si está vacía en los dos lados. */
-export async function cambiarColumnas(viajeId: string, delta: 1 | -1) {
-  const p = await puedeVerificar(viajeId);
-  if ("error" in p) return { error: p.error };
-  const n = Number(p.v.columnas) + delta;
-  if (n < 1 || n > 30) return { error: delta > 0 ? "Máximo 30 estibas a lo largo." : "El camión necesita al menos una columna." };
-  if (delta < 0) {
-    const { count } = await p.supabase.from("recibo_estibas").select("id", { count: "exact", head: true }).eq("viaje_id", viajeId).eq("columna", n + 1);
-    if (count) return { error: "La última columna tiene estibas verificadas: bórralas primero." };
-  }
-  const { error } = await p.supabase.from("recibo_viajes").update({ columnas: n }).eq("id", viajeId);
-  if (error) return { error: msj(error.message) };
-  refrescar(viajeId);
-  return { ok: true, columnas: n };
 }
 
 export async function cerrarRecibo(viajeId: string, observacion: string, estibasTipo?: { madera: number; pt: number }) {
