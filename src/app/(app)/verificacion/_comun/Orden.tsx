@@ -9,6 +9,7 @@
  * Carta, sin márgenes del navegador; se imprime o se guarda como PDF desde el botón.
  */
 import { useMemo } from "react";
+import { Tractomula } from "./Tractomula";
 import { llave, nf, novedadDe, numero, porPosicion, resumenRecibo, type Estiba, type FotoRecibo, type Lado, type Material, type Nivel, type Viaje } from "@/modulos/recibo/comun";
 
 type Suma = { cajas: number; estibas: number; rotura: number; falta: number; revision: number; sucio: number; vence: string | null };
@@ -57,13 +58,11 @@ export function Orden({ viaje, estibas, materiales, origen, destino, verificador
       <div className="or-lado">
         <div className="or-lado-t"><b>{l === "conductor" ? "LADO CONDUCTOR" : "LADO AYUDANTE"}</b>
           <span>arriba {numero(l, "arriba", 1, n)}–{numero(l, "arriba", n, n)} · abajo {numero(l, "abajo", 1, n)}–{numero(l, "abajo", n, n)}</span></div>
-        <div className={"or-sv" + (l === "ayudante" ? " inv" : "")}>
-          <div className="or-cab" />
+        <Tractomula ayudante={l === "ayudante"}>
           <div className="or-rem" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
             {orden.map((c) => celda("arriba", c))}{orden.map((c) => celda("abajo", c))}
           </div>
-        </div>
-        <div className="or-ruedas"><i /><i /><i /><i /></div>
+        </Tractomula>
       </div>
     );
   };

@@ -97,9 +97,6 @@
 .or-lado-t { display: flex; justify-content: space-between; align-items: baseline; font-size: 8px }
 .or-lado-t b { font-size: 9px; letter-spacing: .08em }
 .or-lado-t span { color: #555 }
-.or-h1 .or-sv { gap: 4px }
-.or-h1 .or-cab { width: .6in; height: 1.05in; border-radius: .16in .03in 0 0 }
-.or-h1 .or-cab::after { height: 22px; top: 8px }
 .or-h1 .or-rem { gap: 3px; padding: 3px; border-width: 1.5px }
 .or-h1 .or-c { height: .62in; justify-content: flex-start; align-items: stretch; padding: 9px 3px 2px; gap: 1px; border: .8px dashed #9aa3ad; font-size: 8px; overflow: hidden }
 .or-h1 .or-c i { left: 3px; top: 1px; bottom: auto; font-size: 7px; font-weight: 700; color: #666 }
@@ -112,8 +109,6 @@
 .or-h1 .or-c.mal { border: 1px solid #C8102E; background: #fdecee; color: #111 }
 .or-h1 .or-c.mix::before { content: ""; position: absolute; right: 0; bottom: 0; border-style: solid; border-width: 0 0 9px 9px; border-color: transparent transparent #04203f transparent }
 .or-h1 .or-c.mix p + p { border-top: .6px solid rgba(0, 0, 0, .25); padding-top: 1px }
-.or-ruedas { display: flex; justify-content: space-between; padding: 0 .3in 0 .45in; margin-top: -2px }
-.or-ruedas i { width: .16in; height: .16in; border-radius: 50%; background: #333 }
 .or-ley { display: flex; gap: 14px; font-size: 8px; color: #444 }
 .or-ley i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: -1px; border: .8px dashed #9aa3ad }
 .or-ley i.ok { border: 1px solid #b38600; background: #fff6d6 }
@@ -122,3 +117,6 @@
 .or-h1 .or-bt { font-size: 9.5px }
 .or-h1 .or-bt td { height: 18px; padding: 3px 6px }
 .or-h1 .or-obs { min-height: .4in; font-size: 9px }
+.or-h1 .tm .or-rem { border: 0; padding: 0; background: none }
+.or-h1 .tm .or-c:not(.ok) { background: rgba(255, 255, 255, .6) }
+.or-h1 .tm { --tm-cab: 1.25in; --tm-rueda: .36in }
