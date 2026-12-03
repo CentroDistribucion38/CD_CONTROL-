@@ -23,5 +23,5 @@ export async function PaginaImprimir({ tipo, id }: { tipo: TipoVerif; id: string
       verificador={verificador} facturador={nombre(d.viaje.facturado_por) ?? ""} fotos={f.fotos} />;
   }
   return <Orden viaje={d.viaje} estibas={d.estibas} materiales={m.materiales} origen={cd(d.viaje.origen)} destino={cd(d.viaje.destino)}
-    verificador={verificador} fotos={f.fotos} />;
+    verificador={verificador} fotos={f.fotos} tipoNombre={m.tipos.find((t) => t.clave === d.viaje!.tipo_vh)?.nombre ?? ""} />;
 }
