@@ -1,10 +1,9 @@
 "use client";
 
 /**
- * LA ORDEN DE RECIBO IMPRESA. Es el formato de papel (FORMATO ORDEN RECIBO T1) ya lleno:
- *   hoja 1 · encabezado con el logo de Bavaria, las tablas por familia con TODOS los materiales del área de trabajo
- *            (lo recibido lleno, lo demás en blanco, como el papel), el sider con sus 36 estibas, observaciones y la firma
- *            del funcionario (sin la del conductor);
+ * LA ORDEN DE RECIBO IMPRESA:
+ *   hoja 1 · encabezado con el logo de Bavaria, EL VEHÍCULO en grande (cada posición con su SKU y sus cajas; la mixta
+ *            con todos sus SKU), el RESUMEN DE LO RECIBIDO por SKU, observaciones y la firma del funcionario;
  *   hoja 2 · SOLO SI HUBO NOVEDAD: resumen, lo que hay que bloquear por SKU y la evidencia (fotos);
  *   después · el soporte fotográfico completo de la verificación (6 fotos por hoja).
  * Carta, sin márgenes del navegador; se imprime o se guarda como PDF desde el botón.
@@ -18,8 +17,8 @@ const n0 = (v: number) => (v ? nf.format(v) : "");
 const fecha = (iso: string) => new Intl.DateTimeFormat("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(iso));
 const dma = (d: string | null) => (d ? d.split("-").reverse() : ["", "", ""]);
 
-export function Orden({ viaje, estibas, materiales, origen, destino, verificador, fotos }: {
-  viaje: Viaje; estibas: Estiba[]; materiales: Material[]; origen: string; destino: string; verificador: string; fotos: FotoRecibo[];
+export function Orden({ viaje, estibas, materiales, origen, destino, verificador, fotos, tipoNombre = "" }: {
+  viaje: Viaje; estibas: Estiba[]; materiales: Material[]; origen: string; destino: string; verificador: string; fotos: FotoRecibo[]; tipoNombre?: string;
 }) {
   /* Lo recibido sumado por material (y aparte lo que llegó como canasta con envase: el boom). */
   const suma = useMemo(() => {
@@ -33,58 +32,38 @@ export function Orden({ viaje, estibas, materiales, origen, destino, verificador
     }
     return m;
   }, [estibas]);
-  const act = materiales.filter((x) => x.activo || suma.has(`${x.codigo}|m`) || suma.has(`${x.codigo}|b`));
-  /* Lo que llegó y NO está en el área de trabajo también sale (al final de su tabla), para que no se pierda. */
-  const fuera = estibas.filter((e) => e.fuera_maestro).reduce((acc, e) => { if (!acc.includes(e.codigo)) acc.push(e.codigo); return acc }, [] as string[]);
-
-  const fila = (cod: string, desc: string, s: Suma | undefined, prod: boolean) => (
-    <tr key={cod + desc} className={s ? "si" : ""}>
-      <td className="cod">{cod}</td><td className="mat">{desc}</td>
-      <td /><td>{s ? n0(s.cajas) : ""}</td><td>{s ? n0(s.estibas) : ""}</td>
-      {prod ? <>{dma(s?.vence ?? null).map((x, i) => <td key={i}>{x}</td>)}</>
-        : <><td className="nov">{s ? n0(s.rotura) : ""}</td><td className="nov">{s ? n0(s.falta) : ""}</td><td className="nov">{s ? n0(s.revision) : ""}</td><td className="nov">{s ? n0(s.sucio) : ""}</td></>}
-    </tr>
-  );
-  const tabla = (titulo: string, lista: { cod: string; desc: string; s?: Suma }[], prod = false) => (
-    <table className="or-t">
-      <colgroup><col style={{ width: "15%" }} /><col style={{ width: "37%" }} />{Array.from({ length: prod ? 6 : 7 }, (_, i) => <col key={i} />)}</colgroup>
-      <thead>
-        <tr><th colSpan={2}>{titulo}</th><th colSpan={3}>TOTAL</th>{prod ? <th colSpan={3}>Fecha de vencimiento</th> : <><th>ROTU</th><th>FALT.</th><th>REV.</th><th>SUCIO</th></>}</tr>
-        <tr className="sub"><th>CÓDIGO</th><th>MATERIAL</th><th>Unids.</th><th>Cajas</th><th>Pallets</th>{prod ? <><th>DD</th><th>MM</th><th>AÑO</th></> : <th colSpan={4}>Unidades</th>}</tr>
-      </thead>
-      <tbody>{lista.map((x) => fila(x.cod, x.desc, x.s, prod))}</tbody>
-    </table>
-  );
-  const de = (fam: Material["familia"]) => act.filter((x) => x.familia === fam).map((x) => ({ cod: x.codigo, desc: x.descripcion, s: suma.get(`${x.codigo}|m`) }));
-  /* El boom es la canasta con envase de un código del área de trabajo: se imprime con ese código al lado. */
-  const canasta = act.filter((x) => x.boom).map((x) => ({ cod: x.boom!, desc: `${x.descripcion} · cód. ${x.codigo}`, s: suma.get(`${x.codigo}|b`) }));
-  const extra = fuera.map((c) => ({ cod: c, desc: "Fuera del área de trabajo", s: suma.get(`${c}|m`) }));
-
   const resumen = useMemo(() => resumenRecibo(estibas, materiales), [estibas, materiales]);
-  /* El sider como en el papel: un dibujo por lado, arriba y abajo. */
+  /* EL VEHÍCULO EN GRANDE: un dibujo por lado (arriba y abajo), cada posición con su número, sus SKU y sus cajas. */
   const n = viaje.columnas;
   const porLugar = porPosicion(estibas);
+  const mixtas = [...porLugar.values()].filter((ps) => ps.length > 1).length;
+  const visto = (e: Estiba) => (e.boom ? materiales.find((m) => m.codigo === e.codigo)?.boom ?? e.codigo : e.codigo);
   const lado = (l: Lado) => {
     const cols = Array.from({ length: n }, (_, i) => i + 1);
     const orden = l === "conductor" ? cols : [...cols].reverse();
     const celda = (nivel: Nivel, c: number) => {
-      const ps = porLugar.get(llave(l, nivel, c)), e = ps?.[0];
+      const ps = porLugar.get(llave(l, nivel, c));
       const nov = ps?.reduce((a, x) => a + novedadDe(x), 0) ?? 0;
-      /* ESTIBA MIXTA: el primer SKU y «+1», con las cajas de todos sumadas. */
       return (
-        <div key={nivel + c} className={"or-c" + (e ? (nov ? " mal" : " ok") : "")}>
+        <div key={nivel + c} className={"or-c" + (ps ? (nov ? " mal" : " ok") : "") + ((ps?.length ?? 0) > 1 ? " mix" : "")}>
           <i>{numero(l, nivel, c, n)}</i>
-          {e && ps && <><b>{e.boom ? materiales.find((m) => m.codigo === e.codigo)?.boom ?? e.codigo : e.codigo}{ps.length > 1 ? ` +${ps.length - 1}` : ""}</b><span>{nf.format(ps.reduce((a, x) => a + x.cajas, 0))} cj{nov ? ` · ${nf.format(nov)}!` : ""}</span></>}
+          {ps?.slice(0, 3).map((e) => <p key={e.parte ?? 1}><b>{visto(e)}</b><span>{nf.format(e.cajas)}</span></p>)}
+          {ps && ps.length > 3 && <p className="mas">+{ps.length - 3} SKU</p>}
+          {nov > 0 && <em>{nf.format(nov)} nov.</em>}
         </div>
       );
     };
     return (
-      <div className={"or-sv" + (l === "ayudante" ? " inv" : "")}>
-        <div className="or-cab" />
-        <div className="or-rem" style={{ gridTemplateColumns: `repeat(${n}, 1fr)` }}>
-          {orden.map((c) => celda("arriba", c))}{orden.map((c) => celda("abajo", c))}
+      <div className="or-lado">
+        <div className="or-lado-t"><b>{l === "conductor" ? "LADO CONDUCTOR" : "LADO AYUDANTE"}</b>
+          <span>arriba {numero(l, "arriba", 1, n)}–{numero(l, "arriba", n, n)} · abajo {numero(l, "abajo", 1, n)}–{numero(l, "abajo", n, n)}</span></div>
+        <div className={"or-sv" + (l === "ayudante" ? " inv" : "")}>
+          <div className="or-cab" />
+          <div className="or-rem" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+            {orden.map((c) => celda("arriba", c))}{orden.map((c) => celda("abajo", c))}
+          </div>
         </div>
-        <div className="or-tipo">{l === "conductor" ? "Lado conductor" : "Lado ayudante"}</div>
+        <div className="or-ruedas"><i /><i /><i /><i /></div>
       </div>
     );
   };
@@ -130,37 +109,18 @@ export function Orden({ viaje, estibas, materiales, origen, destino, verificador
         <button type="button" onClick={() => window.print()}>Imprimir / Guardar PDF</button>
       </div>
 
-      <section className="or-hoja">
+      <section className="or-hoja or-h1">
         <Cabeza />
         <Datos />
-        <div className="or-cols">
-          <div>
-            {tabla("ENVASE VACÍO", de("envase"))}
-            {tabla("CAJAS VACÍAS", [...de("cajas"), ...extra])}
-            {tabla("CANASTA CON ENVASE", canasta)}
-            {tabla("PRODUCTO PET", de("pet"), true)}
-          </div>
-          <div>
-            {tabla("PRODUCTO RETORNABLE", de("retornable"), true)}
-            {tabla("PRODUCTO TW - LATA", de("lata"), true)}
-          </div>
-        </div>
+        <div className="or-sec"><h2>VEHÍCULO{tipoNombre ? ` · ${tipoNombre}` : ""}</h2>
+          <span><b>{porLugar.size}</b> de {4 * n} estibas verificadas{mixtas ? ` · ${mixtas} mixta${mixtas === 1 ? "" : "s"}` : ""} · cada posición: SKU y cajas</span></div>
         <div className="or-camion">
-          {lado("ayudante")}
           {lado("conductor")}
-          <div className="or-cuenta"><b>{porLugar.size}</b> de {4 * n} estibas</div>
+          {lado("ayudante")}
+          <div className="or-ley"><span><i className="ok" />Verificada</span><span><i className="mal" />Con novedad</span><span><i className="mix" />Mixta (varios SKU)</span><span><i />Vacía</span></div>
         </div>
-        <div className="or-obs"><b>Observaciones:</b> {viaje.observacion ?? ""}</div>
-        <div className="or-firmas">
-          <div><span>{verificador}</span><b>FUNCIONARIO O.L. / AUXILIAR DEPÓSITO</b></div>
-        </div>
-      </section>
 
-      {/* RESUMEN DE LO RECIBIDO POR SKU: lo que se le da entrada (cada boom abierto en su caja y sus envases). */}
-      {resumen.length > 0 && (
-        <section className="or-hoja or-h2">
-          <Cabeza />
-          <Datos />
+        {resumen.length > 0 && (<>
           <div className="or-sec"><h2>RESUMEN DE LO RECIBIDO</h2><span>Por SKU · cada boom en su caja y sus envases · estibas del vehículo</span></div>
           <table className="or-bt">
             <thead><tr><th style={{ width: "14%" }}>SKU</th><th>DESCRIPCIÓN</th><th style={{ width: "16%" }}>CANTIDAD</th><th style={{ width: "6%" }}>UM</th><th style={{ width: "10%" }}>ESTIBAS</th><th style={{ width: "20%" }}>VIENE DE</th></tr></thead>
@@ -173,11 +133,12 @@ export function Orden({ viaje, estibas, materiales, origen, destino, verificador
               ))}
             </tbody>
           </table>
-          <div className="or-firmas">
-            <div><span>{verificador}</span><b>FUNCIONARIO O.L. / AUXILIAR DEPÓSITO</b></div>
-          </div>
-        </section>
-      )}
+        </>)}
+        <div className="or-obs"><b>Observaciones:</b> {viaje.observacion ?? ""}</div>
+        <div className="or-firmas">
+          <div><span>{verificador}</span><b>FUNCIONARIO O.L. / AUXILIAR DEPÓSITO</b></div>
+        </div>
+      </section>
 
       {/* HOJA 2 · SOLO SI HUBO NOVEDAD: el resumen, lo que hay que bloquear por SKU y la evidencia (las fotos). */}
       {bloquear.length > 0 && (
