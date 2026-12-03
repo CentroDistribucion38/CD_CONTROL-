@@ -63,10 +63,11 @@ export async function viajesRecibo(desde: string, tipo: TipoVerif = "recibo", ab
   const ids = viajes.map((v) => v.id);
   const cuenta = new Map<string, { e: number; n: number }>();
   for (let k = 0; k < ids.length; k += 200) {
-    const { data } = await supabase.from("recibo_estibas").select("viaje_id, rotura, falta, revision, sucio").in("viaje_id", ids.slice(k, k + 200)).limit(20000);
+    const { data } = await supabase.from("recibo_estibas").select("viaje_id, parte, rotura, falta, revision, sucio").in("viaje_id", ids.slice(k, k + 200)).limit(20000);
     for (const e of data ?? []) {
       const c = cuenta.get(e.viaje_id) ?? { e: 0, n: 0 };
-      c.e++; if (novedadDe(e as Estiba) > 0) c.n++;
+      if ((Number(e.parte) || 1) === 1) c.e++;   // las posiciones llenas: la parte 1 de cada una
+      if (novedadDe(e as Estiba) > 0) c.n++;
       cuenta.set(e.viaje_id, c);
     }
   }
@@ -93,7 +94,7 @@ export async function viajeConEstibas(id: string) {
   const n = (x: unknown) => Number(x) || 0;
   return {
     viaje: v.data ? ({ ...(v.data as Viaje), columnas: Number(v.data.columnas) }) : null,
-    estibas: ((e.data ?? []) as Estiba[]).map((x) => ({ ...x, columna: Number(x.columna), cajas: n(x.cajas), rotura: n(x.rotura), falta: n(x.falta), revision: n(x.revision), sucio: n(x.sucio) })),
+    estibas: ((e.data ?? []) as Estiba[]).map((x) => ({ ...x, columna: Number(x.columna), parte: Number(x.parte) || 1, cajas: n(x.cajas), rotura: n(x.rotura), falta: n(x.falta), revision: n(x.revision), sucio: n(x.sucio) })),
     falta: false, error: null as string | null,
   };
 }

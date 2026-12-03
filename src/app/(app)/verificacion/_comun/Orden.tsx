@@ -10,7 +10,7 @@
  * Carta, sin márgenes del navegador; se imprime o se guarda como PDF desde el botón.
  */
 import { useMemo } from "react";
-import { llave, nf, novedadDe, numero, resumenRecibo, type Estiba, type FotoRecibo, type Lado, type Material, type Nivel, type Viaje } from "@/modulos/recibo/comun";
+import { llave, nf, novedadDe, numero, porPosicion, resumenRecibo, type Estiba, type FotoRecibo, type Lado, type Material, type Nivel, type Viaje } from "@/modulos/recibo/comun";
 
 type Suma = { cajas: number; estibas: number; rotura: number; falta: number; revision: number; sucio: number; vence: string | null };
 const vacio = (): Suma => ({ cajas: 0, estibas: 0, rotura: 0, falta: 0, revision: 0, sucio: 0, vence: null });
@@ -63,16 +63,18 @@ export function Orden({ viaje, estibas, materiales, origen, destino, verificador
   const resumen = useMemo(() => resumenRecibo(estibas, materiales), [estibas, materiales]);
   /* El sider como en el papel: un dibujo por lado, arriba y abajo. */
   const n = viaje.columnas;
-  const porLugar = new Map(estibas.map((e) => [llave(e.lado, e.nivel, e.columna), e]));
+  const porLugar = porPosicion(estibas);
   const lado = (l: Lado) => {
     const cols = Array.from({ length: n }, (_, i) => i + 1);
     const orden = l === "conductor" ? cols : [...cols].reverse();
     const celda = (nivel: Nivel, c: number) => {
-      const e = porLugar.get(llave(l, nivel, c));
+      const ps = porLugar.get(llave(l, nivel, c)), e = ps?.[0];
+      const nov = ps?.reduce((a, x) => a + novedadDe(x), 0) ?? 0;
+      /* ESTIBA MIXTA: el primer SKU y «+1», con las cajas de todos sumadas. */
       return (
-        <div key={nivel + c} className={"or-c" + (e ? (novedadDe(e) ? " mal" : " ok") : "")}>
+        <div key={nivel + c} className={"or-c" + (e ? (nov ? " mal" : " ok") : "")}>
           <i>{numero(l, nivel, c, n)}</i>
-          {e && <><b>{e.boom ? materiales.find((m) => m.codigo === e.codigo)?.boom ?? e.codigo : e.codigo}</b><span>{nf.format(e.cajas)} cj{novedadDe(e) ? ` · ${nf.format(novedadDe(e))}!` : ""}</span></>}
+          {e && ps && <><b>{e.boom ? materiales.find((m) => m.codigo === e.codigo)?.boom ?? e.codigo : e.codigo}{ps.length > 1 ? ` +${ps.length - 1}` : ""}</b><span>{nf.format(ps.reduce((a, x) => a + x.cajas, 0))} cj{nov ? ` · ${nf.format(nov)}!` : ""}</span></>}
         </div>
       );
     };
@@ -146,7 +148,7 @@ export function Orden({ viaje, estibas, materiales, origen, destino, verificador
         <div className="or-camion">
           {lado("ayudante")}
           {lado("conductor")}
-          <div className="or-cuenta"><b>{estibas.length}</b> de {4 * n} estibas</div>
+          <div className="or-cuenta"><b>{porLugar.size}</b> de {4 * n} estibas</div>
         </div>
         <div className="or-obs"><b>Observaciones:</b> {viaje.observacion ?? ""}</div>
         <div className="or-firmas">
