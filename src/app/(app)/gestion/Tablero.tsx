@@ -59,7 +59,7 @@ export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, res
   const [verTurnos, setVerTurnos] = useState(false);
   const [inactivos, setInactivos] = useState(false);
   const [celda, setCelda] = useState<{ i: Indicador; f: string; t?: Turno; r?: Resultado } | null>(null);
-  const [abre, setAbre] = useState<"area" | "fechas" | "param" | null>(null);
+  const [abre, setAbre] = useState<"fechas" | "param" | null>(null);
   const dropsRef = useRef<HTMLDivElement>(null);
   /* Los desplegables se cierran al tocar fuera. */
   useEffect(() => {
@@ -72,6 +72,14 @@ export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, res
   const [desde, setDesde] = useState(d);
   const [hasta, setHasta] = useState(h);
   useEffect(() => { setDesde(d); setHasta(h) }, [d, h]);
+  /* El área escogida se recuerda en este navegador: al volver al tablero abre en la misma. */
+  useEffect(() => {
+    try { const g = localStorage.getItem("gestion.area"); if (g) setArea(g) } catch { /* sin almacenamiento: queda «Todas» */ }
+  }, []);
+  const elegirArea = (id: string) => {
+    setArea(id);
+    try { localStorage.setItem("gestion.area", id) } catch { /* sin almacenamiento */ }
+  };
   /* Si el área escogida se desactivó o se eliminó, vuelve a «Todas». */
   useEffect(() => {
     if (area !== "todas" && area !== "ninguna" && !procesos.some((p) => p.activo && p.id === area)) setArea("todas");
@@ -86,6 +94,20 @@ export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, res
   const opcionesArea = [{ id: "todas", nombre: "Todas" }, ...procesos.filter((p) => p.activo),
     ...(indicadores.some((i) => i.activo && i.tipo === "pi" && (!i.proceso_id || !procesos.some((p) => p.activo && p.id === i.proceso_id))) ? [{ id: "ninguna", nombre: "Sin área" }] : [])];
   const enArea = (i?: Indicador) => !!i && (area === "todas" || (area === "ninguna" ? !i.proceso_id : i.proceso_id === area));
+  /* Para la barra de áreas: cuántos PI activos tiene cada una y cuántos disparadores siguen abiertos. */
+  const porArea = useMemo(() => {
+    const idDe = (i: Indicador) => (i.proceso_id && procesos.some((p) => p.activo && p.id === i.proceso_id) ? i.proceso_id : "ninguna");
+    const pis = new Map<string, number>(), alertas = new Map<string, number>();
+    for (const i of indicadores) if (i.activo && i.tipo === "pi") { const k = idDe(i); pis.set(k, (pis.get(k) ?? 0) + 1) }
+    for (const x of disparadores) {
+      if (x.estado !== "activo") continue;
+      const i = indicadores.find((y) => y.id === x.indicador_id); if (!i) continue;
+      const k = idDe(i); alertas.set(k, (alertas.get(k) ?? 0) + 1);
+    }
+    let tp = 0, ta = 0; pis.forEach((n) => { tp += n }); alertas.forEach((n) => { ta += n });
+    pis.set("todas", tp); alertas.set("todas", ta);
+    return { pis, alertas };
+  }, [indicadores, disparadores, procesos]);
 
   /* Resultado por indicador · fecha · turno ("-" = sin turno). */
   const res = useMemo(() => {
@@ -214,21 +236,6 @@ export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, res
               )}
             </div>
           )}
-          <div className="tb-dropw">
-            <button type="button" className={"tb-drop" + (abre === "area" ? " ab" : "")} aria-haspopup="listbox" aria-expanded={abre === "area"} onClick={() => setAbre(abre === "area" ? null : "area")}>
-              <small>Área</small><b>{opcionesArea.find((p) => p.id === area)?.nombre ?? "Todas"}</b><i aria-hidden>▾</i>
-            </button>
-            {abre === "area" && (
-              <div className="tb-pop tb-pop-area" role="listbox" aria-label="Área">
-                {opcionesArea.map((p) => (
-                  <button key={p.id} type="button" role="option" aria-selected={area === p.id} className={area === p.id ? "on" : ""} onClick={() => { setArea(p.id); setAbre(null) }}>
-                    {p.nombre}{area === p.id && <span aria-hidden>✓</span>}
-                  </button>
-                ))}
-                {puedeIndicador && <button type="button" className="tb-pop-ed" onClick={() => { setAbre(null); setVerAreas(true) }}>✎ Editar áreas</button>}
-              </div>
-            )}
-          </div>
           {hoja === "tablero" && (
             <div className="tb-dropw">
               <button type="button" className={"tb-drop" + (abre === "fechas" ? " ab" : "")} aria-haspopup="dialog" aria-expanded={abre === "fechas"} onClick={() => { setDesde(d); setHasta(h); setAbre(abre === "fechas" ? null : "fechas") }}>
@@ -253,6 +260,24 @@ export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, res
           )}
         </div>
       </div>
+
+      {/* LAS ÁREAS A LA VISTA: un toque y el tablero, el flujo y el plan quedan en esa área. */}
+      <nav className="tb-areas" aria-label="Área">
+        <span className="tb-areas-t">Área</span>
+        <div className="tb-areas-l" role="radiogroup" aria-label="Área">
+          {opcionesArea.map((p) => {
+            const on = area === p.id, n = porArea.pis.get(p.id) ?? 0, al = porArea.alertas.get(p.id) ?? 0;
+            return (
+              <button key={p.id} type="button" role="radio" aria-checked={on} className={on ? "on" : ""} onClick={() => elegirArea(p.id)}
+                title={al ? `${al} disparador${al === 1 ? "" : "es"} abierto${al === 1 ? "" : "s"}` : undefined}>
+                <span className="tb-a-top"><b>{p.nombre}</b>{al > 0 && <em aria-label={`${al} abiertos`}>{al}</em>}</span>
+                <small>{n} PI</small>
+              </button>
+            );
+          })}
+        </div>
+        {puedeIndicador && <button type="button" className="tb-areas-ed" onClick={() => setVerAreas(true)} title="Agregar, ordenar o activar áreas" aria-label="Editar áreas">✎</button>}
+      </nav>
 
       {faltaSql && <p className="gs-solover">Falta crear las tablas del 5W: corre <b>supabase/migraciones/2026-10-gestion-5why-plan.sql</b> y después <b>2026-11-gestion-tablero-relevo.sql</b>.</p>}
 
