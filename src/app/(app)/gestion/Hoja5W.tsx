@@ -33,7 +33,7 @@ export function Hoja5W({ d, i, turno, an, acciones, puede, hoy, cerrar }: {
   const [pq, setPq] = useState<string[]>(porquesDe(an));
   const [raiz, setRaiz] = useState(an?.causa_raiz ?? "");
   const [opl, setOpl] = useState(an?.opl ?? "");
-  const [nueva, setNueva] = useState<{ tipo: TipoAccion; accion: string; responsable: string; fecha: string }>({ tipo: "correctiva", accion: "", responsable: "", fecha: "" });
+  const [nueva, setNueva] = useState<{ tipo: TipoAccion; accion: string; responsable: string; inicio: string; fecha: string }>({ tipo: "correctiva", accion: "", responsable: "", inicio: hoy, fecha: "" });
 
   const paso = an?.paso ?? 1;
   const editable = puede && d.estado === "activo";
@@ -67,8 +67,8 @@ export function Hoja5W({ d, i, turno, an, acciones, puede, hoy, cerrar }: {
   };
   const agregar = () => correr(
     [...(!an || sucio ? [() => guardarAnalisis(datos())] : []),
-      () => guardarAccion({ disparador_id: d.id, tipo: nueva.tipo, accion: nueva.accion, responsable: nueva.responsable || resp, fecha_limite: nueva.fecha })],
-    "Acción registrada.", () => setNueva({ tipo: nueva.tipo, accion: "", responsable: "", fecha: "" }));
+      () => guardarAccion({ disparador_id: d.id, tipo: nueva.tipo, accion: nueva.accion, responsable: nueva.responsable || resp, fecha_inicio: nueva.inicio || undefined, fecha_limite: nueva.fecha })],
+    "Acción registrada.", () => setNueva({ tipo: nueva.tipo, accion: "", responsable: "", inicio: hoy, fecha: "" }));
 
   const hechas = acciones.filter((a) => a.estado === "hecha").length;
   const faltaCerrar = [
@@ -104,6 +104,10 @@ export function Hoja5W({ d, i, turno, an, acciones, puede, hoy, cerrar }: {
           })}
         </ol>
 
+        {an?.revision && d.estado === "activo" && (
+          <p className="h5-fin descartado"><b>Reversado · corregir:</b> {an.revision}</p>
+        )}
+        {an?.calificacion ? <p className="h5-fin cerrado"><b>Validado {an.calificacion}/5</b>{an.validado_nombre ? ` por ${an.validado_nombre}` : ""}</p> : null}
         {d.estado !== "activo" && (
           <p className={"h5-fin " + d.estado}><b>{d.estado === "cerrado" ? "Cerrado" : "Descartado"}</b>{d.cerrado_en ? ` el ${diaCorto(d.cerrado_en.slice(0, 10))}` : ""}{d.nota ? ` · ${d.nota}` : ""}</p>
         )}
@@ -144,7 +148,7 @@ export function Hoja5W({ d, i, turno, an, acciones, puede, hoy, cerrar }: {
                       <input type="checkbox" checked={a.estado === "hecha"} disabled={!editable || pend} aria-label={`Marcar «${a.accion}» como hecha`}
                              onChange={(e) => correr([() => marcarAccion(a.id, e.target.checked)], e.target.checked ? "Acción hecha." : "Acción reabierta.")} />
                       <span className={"tb-tipo " + tipo}>{tipo === "preventiva" ? "Preventiva" : "Correctiva"}</span>
-                      <div><b>{a.accion}</b><small>{a.responsable} · {ddmm(a.fecha_limite)}{vencida ? " · VENCIDA" : ""}</small></div>
+                      <div><b>{a.accion}</b><small>{a.responsable} · {a.fecha_inicio ? `${ddmm(a.fecha_inicio)} → ` : ""}{ddmm(a.fecha_limite)}{vencida ? " · VENCIDA" : ""}</small></div>
                       {editable && a.estado === "abierta" && <button type="button" className="h5-quitar" disabled={pend} onClick={() => correr([() => quitarAccion(a.id)], "Acción quitada.")} aria-label="Quitar acción">✕</button>}
                     </li>
                   );
@@ -161,7 +165,8 @@ export function Hoja5W({ d, i, turno, an, acciones, puede, hoy, cerrar }: {
                 <input value={nueva.accion} onChange={(e) => setNueva({ ...nueva, accion: e.target.value })} placeholder="Qué se va a hacer" />
                 <div className="h5-fila">
                   <input value={nueva.responsable} onChange={(e) => setNueva({ ...nueva, responsable: e.target.value })} placeholder={resp ? `Quién (${resp})` : "Quién"} />
-                  <CampoFecha min={hoy} value={nueva.fecha} onChange={(e) => setNueva({ ...nueva, fecha: e.target.value })} aria-label="Fecha límite" />
+                  <CampoFecha value={nueva.inicio} onChange={(e) => setNueva({ ...nueva, inicio: e.target.value })} aria-label="Fecha de inicio" />
+                  <CampoFecha min={nueva.inicio || hoy} value={nueva.fecha} onChange={(e) => setNueva({ ...nueva, fecha: e.target.value })} aria-label="Fecha de cierre" />
                   <button type="button" className="btn" disabled={pend || nueva.accion.trim().length < 5 || !nueva.fecha || !(nueva.responsable.trim() || resp.trim())} onClick={agregar}>+ Acción</button>
                 </div>
               </div>

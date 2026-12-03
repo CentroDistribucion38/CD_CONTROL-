@@ -76,6 +76,8 @@ export type Analisis = {
   causa_raiz: string; iniciado_en: string; actualizado_en: string;
   /** Estación del relevo (1 Sup OL · 2 Coord OL · 3 Sup AB · 4 OPL), los pases y la lección de un punto. */
   paso?: number; relevos?: Relevo[]; opl?: string;
+  /** El 5W se valida y se califica (1–5), o se reversa con la nota de qué está mal (vuelve al Sup OL). */
+  calificacion?: number | null; validado_nombre?: string | null; validado_en?: string | null; revision?: string | null; reversado_en?: string | null;
 };
 export type Relevo = { de: number; a: number; en: string; por: string | null };
 /** EL RELEVO DEL 5W: cada estación recibe, revisa y pasa a la siguiente; la última cierra con la OPL. */
@@ -90,6 +92,8 @@ export type TipoAccion = "correctiva" | "preventiva";
 export type Accion = {
   id: string; disparador_id: string; accion: string; responsable: string; fecha_limite: string;
   estado: "abierta" | "hecha"; hecha_en: string | null; creado_en: string; tipo?: TipoAccion;
+  /** Desde cuándo se trabaja (la de cierre es fecha_limite). */
+  fecha_inicio?: string | null;
 };
 /** Dónde va un disparador: PENDIENTE (sin análisis) → EN ANÁLISIS (tomado) → CERRADO; o DESCARTADO. */
 export type Etapa = "pendiente" | "analisis" | "cerrado" | "descartado";
@@ -106,7 +110,10 @@ export type Disparador = {
   valor: number; meta: string | null; regla: string | null;
   estado: "activo" | "cerrado" | "descartado"; nota: string | null;
   creado_en: string; cerrado_en: string | null;
+  /** Los planes de reacción que se escogieron y la causa a la que se llegó (común por tendencia, o nueva con 5W). */
+  reaccion?: PlanElegido[] | null; causa?: string | null; causa_nueva?: boolean;
 };
+export type PlanElegido = { area: string; fallo: string; causa: string };
 
 export function comparar(v: number | null, op: Op | null, ref: number | null): boolean {
   if (v == null || op == null || ref == null) return false;

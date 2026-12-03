@@ -13,6 +13,7 @@ import { BolsaArea } from "./BolsaArea";
 import { Turnos } from "./Turnos";
 import { Hoja5W } from "./Hoja5W";
 import { PlanAccion } from "./PlanAccion";
+import { Flujo } from "./Flujo";
 
 import { CampoFecha } from "@/components/CampoFecha";
 /* ---------- pequeñas utilidades ---------- */
@@ -330,6 +331,15 @@ export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, res
                 </tbody>
               </table>
             </div>
+          )}
+
+          {/* EL FLUJO DEL ÁREA: al filtrar un área, cada indicador con su cadena hasta el plan de acción. */}
+          {area !== "todas" ? (
+            <Flujo areaNombre={opcionesArea.find((p) => p.id === area)?.nombre ?? "el área"} indicadores={medibles.filter((i) => i.activo)}
+              resultados={resultados} disparadores={disparadores} analisis={anPor} acciones={acciones} turnos={turnoPorId}
+              hoy={hoy} d={d} h={h} puede={puede5w && !faltaSql} abrir5w={(id) => setAbierto(id)} />
+          ) : (
+            <p className="fl-pista">Escoge un <b>área</b> arriba para ver su flujo: indicador → disparador → plan de reacción → causa → 5 porqués → plan de acción.</p>
           )}
 
           <section className="tb-ocu" id="ocurrencias">

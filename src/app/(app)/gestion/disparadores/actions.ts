@@ -10,7 +10,9 @@ import { misPermisos } from "@/lib/permisos";
  * Estados: PENDIENTE (sin análisis) → EN ANÁLISIS (con responsable) → CERRADO (causa raíz + todas las acciones hechas).
  */
 const RUTA = "/gestion/disparadores";
-const msj = (m: string) => (/\b(paso|relevos|opl|tipo)\b/i.test(m) && /column|schema cache|Could not find/i.test(m)
+const msj = (m: string) => (/\b(reaccion|causa_nueva|calificacion|validado_\w+|revision|reversado_en|fecha_inicio)\b/i.test(m) && /column|schema cache|Could not find/i.test(m)
+  ? "Falta el flujo del tablero: corre supabase/migraciones/2026-12-gestion-flujo.sql en Supabase."
+  : /\b(paso|relevos|opl|tipo)\b/i.test(m) && /column|schema cache|Could not find/i.test(m)
   ? "Falta el relevo del 5W: corre supabase/migraciones/2026-11-gestion-tablero-relevo.sql en Supabase."
   : /does not exist|schema cache|Could not find/i.test(m)
   ? "Falta crear las tablas del 5 Why: corre supabase/migraciones/2026-10-gestion-5why-plan.sql en Supabase."
@@ -57,7 +59,7 @@ export async function guardarAnalisis(f: { disparador_id: string; responsable: s
 }
 
 /** Una acción del plan. Con `id` la corrige; sin `id` la crea. */
-export async function guardarAccion(f: { id?: string; disparador_id: string; accion: string; responsable: string; fecha_limite: string; tipo?: "correctiva" | "preventiva" }): Promise<Resp> {
+export async function guardarAccion(f: { id?: string; disparador_id: string; accion: string; responsable: string; fecha_limite: string; tipo?: "correctiva" | "preventiva"; fecha_inicio?: string }): Promise<Resp> {
   const q = await quien(); if ("error" in q) return { error: q.error };
   const accion = (f.accion ?? "").trim(), responsable = (f.responsable ?? "").trim();
   if (accion.length < 5) return { error: "Describe la acción (mínimo unas palabras)." };
@@ -67,9 +69,11 @@ export async function guardarAccion(f: { id?: string; disparador_id: string; acc
   if (!a) return { error: "Primero toma el disparador (guarda el responsable del análisis)." };
   /* El tipo solo va si lo mandan (el tablero); así la pantalla de Disparadores sigue andando sin el SQL nuevo. */
   const tipo = f.tipo === "preventiva" || f.tipo === "correctiva" ? { tipo: f.tipo } : {};
+  if (f.fecha_inicio && (!fechaOk(f.fecha_inicio) || f.fecha_inicio > f.fecha_limite)) return { error: "La fecha de inicio va antes del cierre." };
+  const inicio = f.fecha_inicio ? { fecha_inicio: f.fecha_inicio } : {};
   const { error } = f.id
-    ? await q.supabase.from("gestion_acciones").update({ accion, responsable, fecha_limite: f.fecha_limite, ...tipo }).eq("id", f.id).eq("estado", "abierta")
-    : await q.supabase.from("gestion_acciones").insert({ disparador_id: f.disparador_id, accion, responsable, fecha_limite: f.fecha_limite, creado_por: q.uid, ...tipo });
+    ? await q.supabase.from("gestion_acciones").update({ accion, responsable, fecha_limite: f.fecha_limite, ...tipo, ...inicio }).eq("id", f.id).eq("estado", "abierta")
+    : await q.supabase.from("gestion_acciones").insert({ disparador_id: f.disparador_id, accion, responsable, fecha_limite: f.fecha_limite, creado_por: q.uid, ...tipo, ...inicio });
   if (error) return { error: msj(error.message) };
   refrescar();
   return { ok: true };
@@ -144,6 +148,73 @@ export async function pasarRelevo(disparador_id: string, a: number): Promise<Res
   const relevos = [...(Array.isArray(an.data.relevos) ? an.data.relevos : []), { de, a, en: new Date().toISOString(), por: q.uid }];
   const { error } = await q.supabase.from("gestion_analisis")
     .update({ paso: a, relevos, actualizado_en: new Date().toISOString() }).eq("disparador_id", disparador_id);
+  if (error) return { error: msj(error.message) };
+  refrescar();
+  return { ok: true };
+}
+
+
+/* =============================================================================================================
+   EL FLUJO DEL TABLERO: plan de reacción escogido → causa (común por tendencia o nueva) → 5W validado y calificado.
+   ============================================================================================================= */
+async function activo(q: Ctx, id: string) {
+  const { data, error } = await q.supabase.from("gestion_disparadores").select("estado").eq("id", id).maybeSingle();
+  if (error) return msj(error.message);
+  return !data ? "No encontré ese disparador." : data.estado !== "activo" ? "Ese disparador ya no está abierto." : null;
+}
+
+/** Los planes de reacción (del Árbol de KPI) que se aplicaron a este disparador. */
+export async function elegirReaccion(id: string, planes: { area: string; fallo: string; causa: string }[]): Promise<Resp> {
+  const q = await quien(); if ("error" in q) return { error: q.error };
+  const e = await activo(q, id); if (e) return { error: e };
+  const limpio = (planes ?? []).slice(0, 20).map((p) => ({ area: String(p.area ?? "").slice(0, 60), fallo: String(p.fallo ?? "").slice(0, 300), causa: String(p.causa ?? "").slice(0, 300) }));
+  const { error } = await q.supabase.from("gestion_disparadores").update({ reaccion: limpio }).eq("id", id);
+  if (error) return { error: msj(error.message) };
+  refrescar();
+  return { ok: true };
+}
+
+/** La causa del disparador: una común (de las que ya se repitieron en este indicador) o una nueva, que pide 5W. */
+export async function ponerCausa(id: string, causa: string, nueva: boolean): Promise<Resp> {
+  const q = await quien(); if ("error" in q) return { error: q.error };
+  const e = await activo(q, id); if (e) return { error: e };
+  const c = (causa ?? "").trim().replace(/\s+/g, " ").slice(0, 200);
+  if (c.length < 3) return { error: "Escribe la causa." };
+  const { error } = await q.supabase.from("gestion_disparadores").update({ causa: c, causa_nueva: !!nueva }).eq("id", id);
+  if (error) return { error: msj(error.message) };
+  refrescar();
+  return { ok: true };
+}
+
+/** VALIDAR el 5W: quien revisa lo da por bueno y lo califica de 1 a 5. */
+export async function validar5w(id: string, calificacion: number): Promise<Resp> {
+  const q = await quien(); if ("error" in q) return { error: q.error };
+  const n = Math.round(Number(calificacion));
+  if (!(n >= 1 && n <= 5)) return { error: "Califica de 1 a 5." };
+  const { data: an, error: e0 } = await q.supabase.from("gestion_analisis").select("porque1, causa_raiz").eq("disparador_id", id).maybeSingle();
+  if (e0) return { error: msj(e0.message) };
+  if (!an || !(an.porque1 ?? "").trim() || (an.causa_raiz ?? "").trim().length < 10) return { error: "El 5W todavía no tiene los porqués y la causa raíz." };
+  const { data: p } = q.uid ? await q.supabase.from("perfiles").select("nombre").eq("id", q.uid).maybeSingle() : { data: null };
+  const { error } = await q.supabase.from("gestion_analisis").update({
+    calificacion: n, validado_por: q.uid, validado_nombre: (p?.nombre as string | null) ?? null, validado_en: new Date().toISOString(), revision: null,
+  }).eq("disparador_id", id);
+  if (error) return { error: msj(error.message) };
+  refrescar();
+  return { ok: true };
+}
+
+/** REVERSAR el 5W: está mal; vuelve al Sup OL (estación 1) con la nota de qué corregir y se borra la calificación. */
+export async function reversar5w(id: string, nota: string): Promise<Resp> {
+  const q = await quien(); if ("error" in q) return { error: q.error };
+  const t = (nota ?? "").trim();
+  if (t.length < 5) return { error: "Escribe qué está mal para que lo corrijan." };
+  const { data: an, error: e0 } = await q.supabase.from("gestion_analisis").select("paso, relevos").eq("disparador_id", id).maybeSingle();
+  if (e0) return { error: msj(e0.message) };
+  if (!an) return { error: "Ese disparador no tiene 5W." };
+  const relevos = [...((an.relevos as unknown[]) ?? []), { de: Number(an.paso ?? 1), a: 1, en: new Date().toISOString(), por: q.uid }];
+  const { error } = await q.supabase.from("gestion_analisis").update({
+    paso: 1, relevos, revision: t, reversado_en: new Date().toISOString(), calificacion: null, validado_por: null, validado_nombre: null, validado_en: null,
+  }).eq("disparador_id", id);
   if (error) return { error: msj(error.message) };
   refrescar();
   return { ok: true };

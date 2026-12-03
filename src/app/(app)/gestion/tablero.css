@@ -379,3 +379,104 @@
 .gs .gs-bloque .btn.plano { background: #fff }
 .gs .gs-bloque .btn.gs-borrar { background: #C8102E; border-color: #C8102E; color: #fff }
 .gs .gs-bloque .btn.gs-borrar:hover:not(:disabled) { background: #9b0d22; border-color: #9b0d22 }
+
+/* =====================================================================
+   EL FLUJO DEL ÁREA: una fila por indicador con la cadena de seis pasos; al tocarla se abre el detalle.
+   Recto, blanco con ámbar; rojo solo para lo que está mal.
+   ===================================================================== */
+.gs .fl-pista { margin: 6px 0 0; padding: 10px 12px; background: var(--fe-papel, #fff); border: 1px dashed var(--fe-linea); color: var(--fe-gris); font-size: 13px }
+.gs .fl { display: flex; flex-direction: column; gap: 8px; margin-top: 8px }
+.gs .fl-cab { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap }
+.gs .fl-cab h2 { margin: 0; font: 800 18px var(--fe-titulo); color: var(--fe-tinta); display: flex; gap: 8px; align-items: baseline }
+.gs .fl-cab h2 b { color: var(--gs-rojo) }
+.gs .fl-cab small { color: var(--fe-gris); font-size: 12.5px }
+.gs .fl-ojo { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 12px; border: 1px solid var(--fe-linea); background: var(--fe-papel, #fff); font: 700 13px var(--fe-titulo); color: var(--fe-tinta); cursor: pointer }
+.gs .fl-ojo svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round }
+.gs .fl-ojo.on { background: #FFF4C7; border-color: #F5B800; color: #6b5600 }
+.gs .fl-ind { background: var(--fe-papel, #fff); border: 1px solid var(--fe-linea); border-left: 4px solid var(--fe-linea) }
+.gs .fl-ind.ab { border-left-color: #F5B800 }
+.gs .fl-fila { width: 100%; display: grid; grid-template-columns: minmax(200px, 1fr) minmax(0, 3.4fr); gap: 12px; align-items: center; padding: 10px 12px; background: none; border: 0; text-align: left; cursor: pointer; font: inherit; color: inherit }
+.gs .fl-fila:hover { background: #fffbea }
+.gs .fl-nom b { display: block; font: 800 14px var(--fe-titulo) }
+.gs .fl-nom small { color: var(--fe-gris); font-size: 12px }
+.gs .fl-cadena { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px }
+.gs .fl-cadena li { padding: 6px 8px; border-top: 3px solid var(--fe-linea); background: var(--fe-fondo, #f4f4f2); min-width: 0 }
+.gs .fl-cadena li small { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--fe-gris); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.gs .fl-cadena li b { display: block; font: 700 13px var(--fe-titulo); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.gs .fl-cadena li.mal { border-top-color: var(--gs-rojo); background: color-mix(in srgb, var(--gs-rojo) 8%, #fff) }
+.gs .fl-cadena li.mal b { color: var(--gs-rojo) }
+.gs .fl-cadena li.va { border-top-color: #F5B800; background: #FFF8DC }
+.gs .fl-cadena li.ok { border-top-color: var(--gs-verde); background: color-mix(in srgb, var(--gs-verde) 8%, #fff) }
+.gs .fl-cadena li.ok b { color: var(--gs-verde) }
+.gs .fl-cadena li.gris b { color: var(--fe-gris) }
+
+.gs .fl-det { border-top: 1px solid var(--fe-linea); padding: 4px 12px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px }
+.gs .fl-blq { min-width: 0 }
+.gs .fl-blq { padding: 10px 0; border-bottom: 1px solid var(--fe-linea) }
+.gs .fl-blq:last-child { border-bottom: 0 }
+.gs .fl-blq h3 { margin: 0 0 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font: 800 14px var(--fe-titulo); color: var(--fe-tinta) }
+.gs .fl-blq h3 > span { width: 22px; height: 22px; display: inline-grid; place-items: center; background: #F5B800; color: #1a1a1a; font-size: 12px }
+.gs .fl-blq h3 small { font: 500 12px var(--fe-texto); color: var(--fe-gris); flex: 1 }
+.gs .fl-tend { display: flex; gap: 4px; flex-wrap: wrap }
+.gs .fl-tend > span { min-width: 64px; padding: 5px 7px; border: 1px solid var(--fe-linea); border-top: 3px solid var(--fe-linea) }
+.gs .fl-tend > span.rojo { border-top-color: var(--gs-rojo) } .gs .fl-tend > span.verde { border-top-color: var(--gs-verde) } .gs .fl-tend > span.amarillo { border-top-color: var(--gs-amar) }
+.gs .fl-tend b { display: block; font: 700 13px var(--fe-titulo); font-variant-numeric: tabular-nums }
+.gs .fl-tend small { color: var(--fe-gris); font-size: 11px }
+.gs .fl-disp, .gs .fl-plan { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px }
+.gs .fl-disp li { display: flex; gap: 10px; align-items: flex-start }
+.gs .fl-disp li b, .gs .fl-plan li b { display: block; font-size: 13.5px }
+.gs .fl-disp li small, .gs .fl-plan li small { color: var(--fe-gris); font-size: 12.5px }
+.gs .fl-plan li { padding: 6px 8px; border-left: 3px solid #F5B800; background: #fffdf3 }
+.gs .fl-plan li em { display: block; font-style: normal; font-size: 12.5px; margin-top: 3px }
+.gs .fl-esc { margin-top: 8px; border: 1px solid var(--fe-linea); border-top: 3px solid #F5B800 }
+.gs .fl-esc input[type=search] { width: 100%; min-height: 40px; border: 0; border-bottom: 1px solid var(--fe-linea); padding: 0 10px; font: inherit }
+.gs .fl-esc-l { max-height: 300px; overflow-y: auto; overscroll-behavior: contain }
+.gs .fl-esc-l label { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; cursor: pointer; border-bottom: 1px solid var(--fe-fondo, #f1f1f1) }
+.gs .fl-esc-l label:hover { background: #fffbea }
+.gs .fl-esc-l input { width: 18px; height: 18px; margin-top: 2px; accent-color: #b88a00; flex: none }
+.gs .fl-esc-l b { display: block; font-size: 13px } .gs .fl-esc-l small { color: var(--fe-gris); font-size: 12px }
+.gs .fl-esc-pie { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px }
+.gs .fl-causa { margin: 0 0 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
+.gs .fl-causas { width: 100%; border-collapse: collapse; font-size: 13px }
+.gs .fl-causas th { text-align: left; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--fe-gris); padding: 4px 6px; border-bottom: 1px solid var(--fe-linea) }
+.gs .fl-causas td { padding: 6px; border-bottom: 1px solid var(--fe-fondo, #f1f1f1) }
+.gs .fl-causas td:nth-child(2), .gs .fl-causas td:nth-child(3) { white-space: nowrap; color: var(--fe-gris) }
+.gs .fl-causas td:last-child { text-align: right }
+.gs .fl-causas tr.comun td:first-child { font-weight: 700 }
+.gs .fl-causas .tb-pill { margin-left: 8px }
+.gs .fl-otra { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap }
+.gs .fl-otra input { flex: 1 1 260px; min-height: 40px; border: 1px solid var(--fe-linea); padding: 0 10px; font: inherit }
+.gs .fl-rev { margin: 0 0 8px; padding: 8px 10px; border-left: 3px solid var(--gs-rojo); background: color-mix(in srgb, var(--gs-rojo) 7%, #fff); font-size: 13px }
+.gs .fl-pq { margin: 0 0 6px; padding-left: 22px; font-size: 13px; display: grid; gap: 2px }
+.gs .fl-raiz { margin: 0 0 8px; font-size: 13.5px; font-weight: 700 }
+.gs .fl-raiz small { display: block; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--fe-gris); font-weight: 700 }
+.gs .fl-val { margin: 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 13px }
+.gs .fl-estrellas, .gs .fl-cal [role=radiogroup] button { color: #b88a00; font-size: 18px; letter-spacing: 2px }
+.gs .fl-cal { display: flex; gap: 10px; align-items: center; flex-wrap: wrap }
+.gs .fl-cal > span { font-size: 12px; font-weight: 700; color: var(--fe-gris); text-transform: uppercase; letter-spacing: .08em }
+.gs .fl-cal [role=radiogroup] { display: flex }
+.gs .fl-cal [role=radiogroup] button { width: 40px; height: 40px; border: 1px solid var(--fe-linea); background: #fff; cursor: pointer; letter-spacing: 0 }
+.gs .fl-cal [role=radiogroup] button.on { background: #FFF4C7 }
+.gs .btn.peligro { color: var(--gs-rojo); border-color: color-mix(in srgb, var(--gs-rojo) 40%, #fff) }
+.gs .fl-gantt { display: grid; gap: 6px }
+.gs .fl-g-eje { display: flex; justify-content: space-between; font-size: 11px; color: var(--fe-gris); margin-left: calc(min(38%, 320px) + 10px) }
+.gs .fl-g-fila { display: grid; grid-template-columns: min(38%, 320px) 1fr; gap: 10px; align-items: center }
+.gs .fl-g-txt b { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.gs .fl-g-txt small { color: var(--fe-gris); font-size: 12px }
+.gs .fl-g-fila.vencida .fl-g-txt small { color: var(--gs-rojo); font-weight: 700 }
+.gs .fl-g-barra { position: relative; height: 16px; background: var(--fe-fondo, #f1f1f1) }
+.gs .fl-g-barra span { position: absolute; top: 0; bottom: 0 }
+.gs .fl-g-barra i.hoy { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--fe-tinta); z-index: 1 }
+.gs .fl-g-fila.vencida span, .gs .fl-g-ley .vencida { background: var(--gs-rojo) }
+.gs .fl-g-fila.porvencer span, .gs .fl-g-ley .porvencer { background: #F5B800 }
+.gs .fl-g-fila.curso span, .gs .fl-g-ley .curso { background: #c9cfd8 }
+.gs .fl-g-fila.hecha span, .gs .fl-g-fila.tarde span, .gs .fl-g-ley .hecha { background: var(--gs-verde) }
+.gs .fl-g-ley { margin: 4px 0 0; display: flex; gap: 6px 14px; flex-wrap: wrap; align-items: center; font-size: 11.5px; color: var(--fe-gris) }
+.gs .fl-g-ley span { display: inline-block; width: 12px; height: 10px; margin-right: 4px; vertical-align: -1px }
+@media (max-width: 860px) {
+  .gs .fl-fila { grid-template-columns: 1fr }
+  .gs .fl-cadena { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  .gs .fl-g-fila { grid-template-columns: 1fr } .gs .fl-g-eje { margin-left: 0 }
+  .gs .fl-blq h3 small { flex-basis: 100%; order: 3 }
+  .gs .fl-det { padding: 4px 10px 10px }
+}
