@@ -119,4 +119,4 @@
 .or-h1 .or-obs { min-height: .4in; font-size: 9px }
 .or-h1 .tm .or-rem { border: 0; padding: 0; background: none }
 .or-h1 .tm .or-c:not(.ok) { background: rgba(255, 255, 255, .6) }
-.or-h1 .tm { --tm-cab: 1.25in; --tm-rueda: .36in }
+.or-h1 .tm { --tm-cab: 1.75in; --tm-rueda: .38in }
