@@ -265,6 +265,7 @@ export function Cierre({ roturas, nombres, desde, hasta, turnos, filtros, cerrar
                   {lista("Por causa", "qué la rompió", x.porCausa, x.registros)}
                   {lista("Por proceso", "dónde pasó", x.porProceso, x.registros)}
                   {lista("Por área", "en qué zona", x.porArea, x.registros)}
+                  {lista("Por máquina", "en cuál pasó", x.porMaquina, x.registros)}
                   {lista("Quién registró", "en la app", x.porQuien, x.registros)}
                 </div>
               </details>
@@ -383,6 +384,7 @@ export function Cierre({ roturas, nombres, desde, hasta, turnos, filtros, cerrar
                 {lista("Por causa", "qué la rompió", t.porCausa, t.registros)}
                 {lista("Por proceso", "dónde pasó", t.porProceso, t.registros)}
                 {lista("Por área", "en qué zona", t.porArea, t.registros)}
+                {lista("Por máquina", "en cuál pasó", t.porMaquina, t.registros)}
                 {lista("Quién registró", "en la app", t.porQuien, t.registros)}
               </div>
             </>

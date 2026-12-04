@@ -6,7 +6,7 @@ import { MEDIDAS, type Dim, type Medida } from "@/modulos/roturas/medidas";
 import { Pareto } from "./Pareto";
 
 /**
- * LOS TRES PARETOS, REALES: causa, área y quién.
+ * LOS CUATRO PARETOS, REALES: causa, área, quién y máquina.
  *
  * «Me preocupa que los OPM no han reportado: la mayoría ha sido summar. Quiero esas gráficas reales.»
  *
@@ -92,6 +92,10 @@ export function ParetosSitio({ paretos, lectura, hayHL, sinHL }: {
             </div>
           </div>
           <Pareto d={p[quien]} medida={med.nombre.toLowerCase()} col={med.unidad} />
+        </div>
+        <div>
+          <p className="rot">POR MÁQUINA · EN CUÁL PASÓ</p>
+          <Pareto d={p.maquina} medida={med.nombre.toLowerCase()} col={med.unidad} />
         </div>
       </div>
     </>

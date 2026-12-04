@@ -264,6 +264,7 @@ export function dibujarCierre(JsPDFCtor: typeof JsPDF, c: Cierre, x: ExtraCierre
     lista("Por causa", "qué la rompió", t.porCausa);
     lista("Por proceso", "dónde pasó", t.porProceso);
     lista("Por área", "en qué zona", t.porArea);
+    lista("Por máquina", "en cuál pasó", t.porMaquina);
     lista("Quién registró", "en la app", t.porQuien);
   }
 

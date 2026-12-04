@@ -49,8 +49,9 @@ export function medidasDe(r: Rotura, maestro?: MaestroHL | null): Medidas {
 
 export const valorDe = (m: Medidas, medida: Medida): number | null => m[medida];
 
-/** Las dimensiones de los Paretos. «registro» y «opm» son las dos lecturas honestas de «quién». */
-export type Dim = "causa" | "area" | "registro" | "opm";
+/** Las dimensiones de los Paretos. «registro» y «opm» son las dos lecturas honestas de «quién»; «maquina» es el
+    número de la máquina que pusieron al registrar (obligatorio desde dic 2026). */
+export type Dim = "causa" | "area" | "registro" | "opm" | "maquina";
 
 export const SIN_OPM = "Sin OPM · encontrada sin dueño";
 
@@ -64,6 +65,8 @@ export function nombreDim(r: Rotura, dim: Dim, nombres: Record<string, string>):
     /* QUIÉN LA REPORTÓ DE VERDAD EN PISO: un OPM con su PIN. Las que alguien se encontró
        sin dueño no tienen OPM y se dice así, no «sin dato». */
     case "opm": return r.origen === "opm" ? (r.opm_nombre || "OPM sin nombre") : r.origen === "encontrada" ? SIN_OPM : (r.opm_nombre ?? null);
+    /* LA MÁQUINA: «Máq. 045». Las viejas que no la tienen caen en «Sin dato». */
+    case "maquina": return r.maquina ? `Máq. ${r.maquina}` : null;
   }
 }
 
