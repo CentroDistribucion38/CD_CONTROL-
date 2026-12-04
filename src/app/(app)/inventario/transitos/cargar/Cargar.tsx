@@ -59,9 +59,9 @@ const dm = (iso: string) => new Date(iso.slice(0, 10) + "T12:00:00").toLocaleDat
 const TANDA = 2000;
 
 const INFO: Record<Tipo, { nombre: string; modo: string; reemplaza: boolean; que: string }> = {
-  zltic: { nombre: "ZLTIC", modo: "Reemplaza", reemplaza: true, que: "Listado de tránsitos intercompañías, tal como baja de SAP (.XLS). La de hoy reemplaza la de ayer; las novedades puestas se conservan." },
+  zltic: { nombre: "ZLTIC", modo: "Reemplaza", reemplaza: true, que: "Listado de tránsitos intercompañías, tal como baja de SAP (.XLS). La de hoy reemplaza la de ayer; las novedades puestas se conservan. Borra lo agregado a mano en el Cruce ZEXI." },
   zcr1: { nombre: "ZCR1", modo: "Acumula", reemplaza: false, que: "Entradas de portería. Se va sumando: lo que ya estaba (misma entrada, documentos y placa) no entra dos veces." },
-  zexi: { nombre: "ZEXI", modo: "Reemplaza", reemplaza: true, que: "Stock del almacén de tránsito por material, para el cruce contra la ZLTIC." },
+  zexi: { nombre: "ZEXI", modo: "Reemplaza", reemplaza: true, que: "Stock del almacén de tránsito por material, para el cruce contra la ZLTIC. Es una existencia nueva: borra lo agregado a mano en el cruce." },
 };
 
 export function Cargar({ cargas, actuales, puedeEditar }: {
