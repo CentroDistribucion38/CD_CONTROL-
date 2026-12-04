@@ -179,7 +179,7 @@ export function dibujarDashboardCierre(c: Cierre, x: Extra): HTMLCanvasElement {
   const conTurnos = turnos.length > 0 && turnos.length !== 1;
   const colsT = 3, anchoT = (AN - (colsT - 1) * 14) / colsT, filasT = Math.ceil(turnos.length / colsT);
   const colsL = 3, wl = (AN - (colsL - 1) * 20) / colsL;
-  const listas: [string, string, Cuenta[]][] = [["Por causa", "qué la rompió", t.porCausa], ["Por proceso", "dónde pasó", t.porProceso], ["Por área", "en qué zona", t.porArea], ["Quién registró", "en la app", t.porQuien]];
+  const listas: [string, string, Cuenta[]][] = [["Por causa", "qué la rompió", t.porCausa], ["Por proceso", "dónde pasó", t.porProceso], ["Por área", "en qué zona", t.porArea], ["Por máquina", "en cuál pasó", t.porMaquina], ["Quién registró", "en la app", t.porQuien]];
   const altosFila: number[] = [];
   listas.forEach(([n, o, f], i) => { const r = Math.floor(i / colsL); altosFila[r] = Math.max(altosFila[r] ?? 0, lista(m, 0, 0, wl, n, o, f, t.registros, P, false)) });
   const altoListas = altosFila.reduce((s, h) => s + h, 0) + (altosFila.length - 1) * 16;

@@ -188,7 +188,7 @@ export default async function AnalisisEnSitioPage(
      ===================================================================== */
   /* TRES MEDIDAS × CUATRO LECTURAS, todo de la misma cuenta (`modulos/roturas/medidas`). La pantalla deja escoger la
      medida sin volver al servidor; el PDF usa cajas, que es lo que se registró. */
-  const DIMS: Dim[] = ["causa", "area", "registro", "opm"];
+  const DIMS: Dim[] = ["causa", "area", "registro", "opm", "maquina"];
   const medidasPorRotura = new Map(cuentan.map((r) => [r.id, medidasDe(r, maestro)]));
   const filasPareto = (dim: Dim, medida: Medida) =>
     cuentan.map((r) => ({

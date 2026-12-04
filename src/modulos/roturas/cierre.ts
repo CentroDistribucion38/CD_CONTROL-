@@ -143,6 +143,8 @@ export type FilaCierre = {
   causa: string;
   proceso: string;
   area: string;
+  /** La máquina que pusieron al registrar («Máq. 045»); vacío en las viejas que no la tienen. */
+  maquina: string;
   origen: OrigenR;
   /** Quién la registró en la app. */
   registro: string;
@@ -185,6 +187,7 @@ export type TurnoCierre = {
   porProceso: Cuenta[];
   porArea: Cuenta[];
   porQuien: Cuenta[];
+  porMaquina: Cuenta[];
   filas: FilaCierre[];
 };
 
@@ -241,6 +244,7 @@ function resumir(dia: string, turno: TurnoR, todas: FilaCierre[]): TurnoCierre {
     porProceso: cuenta(vivas, (f) => f.proceso),
     porArea: cuenta(vivas, (f) => f.area),
     porQuien: cuenta(vivas, (f) => f.registro),
+    porMaquina: cuenta(vivas, (f) => f.maquina),
     filas: todas,
   };
 }
@@ -260,7 +264,7 @@ export function armarCierre(
       id: r.id, codigo: r.codigo, dia, turno, hora: hhmm, hl: med.hl, cobro: r.cobro_total ?? null,
       material: r.material, material_nombre: r.material_nombre, tipo: r.tipo,
       rotas: r.unidades, contaminadas: r.tipo === "eer" ? 0 : (r.contaminadas ?? 0),
-      causa: r.causa_nombre, proceso: r.proceso_nombre, area: r.area_nombre ?? "",
+      causa: r.causa_nombre, proceso: r.proceso_nombre, area: r.area_nombre ?? "", maquina: r.maquina ? `Máq. ${r.maquina}` : "",
       origen: (r.origen === "opm" ? "opm" : r.origen === "encontrada" ? "encontrada" : "sin") as OrigenR,
       registro: nombres[r.reportada_por ?? ""] ?? "",
       opm: r.opm_nombre ?? "",
