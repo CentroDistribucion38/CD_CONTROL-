@@ -4,7 +4,7 @@
  * EL FORMATO DE VERIFICACIÓN DE DESPACHO IMPRESO (el de Archivo control verificador, hoja VERIFICACION), ya lleno:
  *   · Verificación en muelle y 360° del vehículo: por SKU, estibas, factor de estiba, cajas cubicadas, FV y verificador;
  *   · el camión dibujado por lado, con el total de estibas de madera y de PT / ERR;
- *   · Verificación con factura: No. factura, # cajas, destino, CNT, SKU, firma y observación del facturador;
+ *   · Verificación con factura: No. factura, # cajas, destino, CNT, SKU y observación del facturador; firma solo del verificador;
  *   · después, el soporte fotográfico (6 por hoja).
  */
 import { useMemo } from "react";
@@ -14,7 +14,7 @@ import { llave, nf, numero, type Estiba, type FotoRecibo, type Lado, type Nivel,
 const fecha = (iso: string) => new Intl.DateTimeFormat("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(iso));
 const fv = (d: string | null) => (d ? d.split("-").reverse().join("/") : "");
 
-export function OrdenDespacho({ viaje, estibas, factores, origen, destino, verificador, facturador, fotos }: {
+export function OrdenDespacho({ viaje, estibas, factores, origen, destino, verificador, fotos }: {
   viaje: Viaje; estibas: Estiba[]; factores: Record<string, number | null>; origen: string; destino: string;
   verificador: string; facturador: string; fotos: FotoRecibo[];
 }) {
@@ -115,9 +115,8 @@ export function OrdenDespacho({ viaje, estibas, factores, origen, destino, verif
         </table>
         <div className="or-obs"><b>Observación facturador:</b> {viaje.factura_obs ?? ""}</div>
         <div className="or-obs"><b>Observación verificador:</b> {viaje.observacion ?? ""}</div>
-        <div className="or-firmas or-firmas2">
+        <div className="or-firmas">
           <div><span>{verificador}</span><b>FIRMA VERIFICADOR</b></div>
-          <div><span>{facturador}</span><b>FIRMA FACTURADOR</b></div>
         </div>
       </section>
 
