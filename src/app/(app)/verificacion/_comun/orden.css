@@ -2,7 +2,19 @@
 .or { --or-l: #111; font-family: Arial, "Helvetica Neue", sans-serif; color: #111; background: #e9ebee; margin: -18px; padding: 0 0 30px; display: flex; flex-direction: column; align-items: center; gap: 16px }
 .or-barra { position: sticky; top: 0; z-index: 5; width: 100%; display: flex; align-items: center; gap: 14px; padding: 10px 16px; background: #fff; border-bottom: 1px solid #d5dce5; font: 600 13px "IBM Plex Sans", system-ui, sans-serif }
 .or-barra a { color: inherit }
-.or-barra button { margin-left: auto; min-height: 42px; padding: 0 16px; border: 0; background: #F5B800; font: 800 14px "Archivo", system-ui, sans-serif; cursor: pointer }
+.or-barra button { min-height: 42px; padding: 0 16px; border: 0; background: #F5B800; font: 800 14px "Archivo", system-ui, sans-serif; cursor: pointer; flex: none }
+.or-barra button:disabled { opacity: .7; cursor: progress }
+.or-barra button.or-sec-btn { margin-left: auto; background: #fff; border: 1px solid #c3ccd6; font-weight: 700 }
+.or-barra-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.or-barra-t em { font-style: normal; color: #C8102E }
+.or-hoja { flex: none }
+/* Celular: las hojas se encogen solas (BarraHojas); la barra deja solo lo necesario. */
+@media (max-width: 640px) {
+  .or { margin: -12px; gap: 10px; overflow-x: hidden }
+  .or-barra { gap: 8px; padding: 8px 10px }
+  .or-barra-t, .or-barra button.or-sec-btn { display: none }
+  .or-barra button { margin-left: auto }
+}
 .or-hoja { width: 8.5in; min-height: 11in; background: #fff; box-shadow: 0 2px 12px rgba(0, 0, 0, .12); padding: .35in .35in .3in; display: flex; flex-direction: column; gap: 8px; font-size: 7.2px }
 .or-cabeza { display: grid; grid-template-columns: 1.6in 1fr 1.6in; border: 1.5px solid var(--or-l); height: .5in }
 .or-cod { border-right: 1.5px solid var(--or-l); display: grid; place-items: center; font: 700 8px Arial; color: #555 }
@@ -75,7 +87,7 @@
   .sh-marco, .sh-marco.anclado { display: block !important; min-height: 0 !important; grid-template-columns: 1fr !important }
   .sh-main { padding: 0 !important; display: block !important; min-height: 0 !important }
   .or { margin: 0; padding: 0; background: #fff; display: block }
-  .or-hoja { box-shadow: none; width: 8.5in; height: 11in; min-height: 0; break-after: page; page-break-after: always; -webkit-print-color-adjust: exact; print-color-adjust: exact }
+  .or-hoja { transform: none !important; margin: 0 !important; box-shadow: none; width: 8.5in; height: 11in; min-height: 0; break-after: page; page-break-after: always; -webkit-print-color-adjust: exact; print-color-adjust: exact }
   .or-hoja:last-child { break-after: auto; page-break-after: auto }
 }
 .or-fotos-t { font: 700 11px Arial; margin: 6px 0 2px }

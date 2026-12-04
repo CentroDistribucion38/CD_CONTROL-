@@ -10,6 +10,7 @@
  */
 import { useMemo } from "react";
 import { Tractomula } from "./Tractomula";
+import { BarraHojas } from "./BarraHojas";
 import { llave, nf, novedadDe, numero, porPosicion, resumenRecibo, type Estiba, type FotoRecibo, type Lado, type Material, type Nivel, type Viaje } from "@/modulos/recibo/comun";
 
 type Suma = { cajas: number; estibas: number; rotura: number; falta: number; revision: number; sucio: number; vence: string | null };
@@ -102,11 +103,8 @@ export function Orden({ viaje, estibas, materiales, origen, destino, verificador
 
   return (
     <div className="or">
-      <div className="or-barra">
-        <a href={`/verificacion/recibo/${viaje.id}`}>← Volver</a>
-        <span>Orden de recibo · {viaje.placa} · {viaje.documento}</span>
-        <button type="button" onClick={() => window.print()}>Imprimir / Guardar PDF</button>
-      </div>
+      <BarraHojas volver={`/verificacion/recibo/${viaje.id}`} titulo={`Orden de recibo · ${viaje.placa} · ${viaje.documento}`}
+        archivo={`Orden de recibo ${viaje.placa} ${viaje.documento}`.replace(/[^\w .-]+/g, "")} />
 
       <section className="or-hoja or-h1">
         <Cabeza />

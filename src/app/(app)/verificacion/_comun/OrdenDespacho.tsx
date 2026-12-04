@@ -8,6 +8,7 @@
  *   · después, el soporte fotográfico (6 por hoja).
  */
 import { useMemo } from "react";
+import { BarraHojas } from "./BarraHojas";
 import { llave, nf, numero, type Estiba, type FotoRecibo, type Lado, type Nivel, type Viaje } from "@/modulos/recibo/comun";
 
 const fecha = (iso: string) => new Intl.DateTimeFormat("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(iso));
@@ -69,11 +70,8 @@ export function OrdenDespacho({ viaje, estibas, factores, origen, destino, verif
 
   return (
     <div className="or">
-      <div className="or-barra">
-        <a href={`/verificacion/despacho/${viaje.id}`}>← Volver</a>
-        <span>Verificación de despacho · {viaje.placa} · {viaje.documento}</span>
-        <button type="button" onClick={() => window.print()}>Imprimir / Guardar PDF</button>
-      </div>
+      <BarraHojas volver={`/verificacion/despacho/${viaje.id}`} titulo={`Verificación de despacho · ${viaje.placa} · ${viaje.documento}`}
+        archivo={`Despacho ${viaje.placa} ${viaje.documento}`.replace(/[^\w .-]+/g, "")} />
 
       <section className="or-hoja">
         <Cabeza />
