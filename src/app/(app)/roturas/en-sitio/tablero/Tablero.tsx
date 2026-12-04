@@ -485,13 +485,13 @@ export function Tablero({ roturas, nombres, manda, correcciones, revisadas, segu
                 <th>Código</th><th>Cuándo</th><th>Material</th>
                 <th className="tb-num">Rotas</th>
                 <th className="tb-num">Contam.</th>
-                <th>Causa</th><th className="tb-oculta">Proceso</th><th className="tb-oculta">Quién</th>
+                <th>Causa</th><th className="tb-oculta">Proceso</th><th className="tb-oculta tb-num">Máquina</th><th className="tb-oculta">Quién</th>
                 <th>Estado</th><th />
               </tr>
             </thead>
             <tbody>
               {vistas.length === 0 && (
-                <tr><td colSpan={10} className="tb-vacio">
+                <tr><td colSpan={11} className="tb-vacio">
                   {roturas.length === 0
                     ? "Todavía no hay roturas registradas."
                     : "Ninguna con ese filtro."}
@@ -541,6 +541,8 @@ export function Tablero({ roturas, nombres, manda, correcciones, revisadas, segu
                     </td>
                     <td className={r.grupo === "no_asumida" ? "tb-no" : ""}>{r.causa_nombre}</td>
                     <td className="tb-oculta">{r.proceso_nombre}</td>
+                    {/* La máquina que pusieron al registrar (hasta 3 dígitos); se busca con «máq 045». */}
+                    <td className="tb-oculta tb-num tb-maq">{r.maquina ? r.maquina : <span className="tb-na">—</span>}</td>
                     <td className="tb-oculta">{nombres[r.reportada_por ?? ""] ?? "—"}</td>
                     <td><span className={"tb-eti " + e.clase}>{e.txt}</span></td>
                     <td className="tb-acc" onClick={(e) => e.stopPropagation()}>

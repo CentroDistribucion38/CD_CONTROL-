@@ -2959,3 +2959,6 @@
 .rt .inf-bt-2 { background: var(--rt-papel); border-color: var(--rt-tinta); color: var(--rt-tinta) }
 .rt .inf-bt-2:hover:not(:disabled) { background: var(--rt-oro); border-color: var(--rt-oro); color: var(--rt-sobre-oro) }
 @media (max-width: 720px) { .rt .inf-botones { justify-content: stretch } .rt .inf-botones > * { flex: 1 1 100% } .rt .inf-bt { width: 100%; justify-content: center } }
+
+/* La máquina en el tablero: el número que pusieron al registrar (hasta 3 dígitos), en monoespaciada. */
+.rt .tb-maq { font-family: var(--fe-mono, ui-monospace, monospace); font-weight: 600; white-space: nowrap }
