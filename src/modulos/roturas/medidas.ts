@@ -64,7 +64,7 @@ export function nombreDim(r: Rotura, dim: Dim, nombres: Record<string, string>):
     case "registro": return nombres[r.reportada_por ?? ""] || null;
     /* QUIÉN LA REPORTÓ DE VERDAD EN PISO: un OPM con su PIN. Las que alguien se encontró
        sin dueño no tienen OPM y se dice así, no «sin dato». */
-    case "opm": return r.origen === "opm" ? (r.opm_nombre || "OPM sin nombre") : r.origen === "encontrada" ? SIN_OPM : (r.opm_nombre ?? null);
+    case "opm": return r.origen === "opm" ? (r.opm_nombre || "Reportada sin PIN") : r.origen === "encontrada" ? SIN_OPM : (r.opm_nombre ?? null);
     /* LA MÁQUINA: «Máq. 045». Las viejas que no la tienen caen en «Sin dato». */
     case "maquina": return r.maquina ? `Máq. ${r.maquina}` : null;
   }
