@@ -1303,8 +1303,10 @@ body {
    sitios donde se desincroniza.
    Se viste con los tokens del tema, así que los siete lo pintan solos.
    ===================================================================== */
+/* La confirmación va SIEMPRE encima de todo: se pide desde dentro de otras ventanas (la hoja de la estiba en
+   Recibo está en z-index 1000) y con 90 quedaba escondida detrás: tocabas «Vaciar» y parecía que no hacía nada. */
 .cf-velo {
-  position: fixed; inset: 0; z-index: 90;
+  position: fixed; inset: 0; z-index: 5000;
   background: var(--c-velo);
   display: grid; place-items: center; padding: 20px;
   overflow-y: auto;
