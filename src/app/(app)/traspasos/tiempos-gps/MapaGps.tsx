@@ -120,11 +120,15 @@ export function MapaGps({ zonas, vehiculos, flujos, capa, dibujo, alDibujar, alC
     const g = grupoZonas.current; g.clearLayers();
     for (const z of zonas) {
       if (z.poligono.length < 3) continue;
-      const p = L.current.polygon(z.poligono, { color: z.color, weight: 2.5, fillColor: z.color, fillOpacity: z.adentro > 0 ? 0.3 : 0.14, className: "tg-zona" + (z.adentro > 0 ? " activa" : "") }).addTo(g);
+      /* EL BORDE QUE RESALTA: tres trazos encimados (oscuro ancho, blanco y el color de la zona), como las rutas de
+         los mapas grandes: se ve sobre satélite, calles u oscuro. */
+      L.current.polygon(z.poligono, { color: "#0b0d10", weight: 9, opacity: 0.55, fill: false, interactive: false, lineJoin: "miter" }).addTo(g);
+      L.current.polygon(z.poligono, { color: "#ffffff", weight: 6, opacity: 0.9, fill: false, interactive: false, lineJoin: "miter" }).addTo(g);
+      const p = L.current.polygon(z.poligono, { color: z.color, weight: 3.5, opacity: 1, lineJoin: "miter", fillColor: z.color, fillOpacity: z.adentro > 0 ? 0.3 : 0.16, className: "tg-zona" + (z.adentro > 0 ? " activa" : "") }).addTo(g);
       /* La etiqueta va justo encima del borde de arriba, para no tapar a los vehículos de adentro. */
       const norte = Math.max(...z.poligono.map((q) => q[0]));
       const medio = (Math.min(...z.poligono.map((q) => q[1])) + Math.max(...z.poligono.map((q) => q[1]))) / 2;
-      L.current.marker([norte, medio], { interactive: false, keyboard: false, icon: L.current.divIcon({ className: "tg-etq-z", html: `<span class="tg-etq"><b>${escapar(z.nombre)}</b>${z.adentro > 0 ? `<i>${z.adentro}</i>` : ""}</span>`, iconSize: [0, 0] }) }).addTo(g);
+      L.current.marker([norte, medio], { interactive: false, keyboard: false, icon: L.current.divIcon({ className: "tg-etq-z", html: `<span class="tg-etq" style="--zc:${escapar(z.color)}"><b>${escapar(z.nombre)}</b>${z.adentro > 0 ? `<i>${z.adentro}</i>` : ""}</span>`, iconSize: [0, 0] }) }).addTo(g);
     }
   }, [listo, zonas]);
 
