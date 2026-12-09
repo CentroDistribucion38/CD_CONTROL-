@@ -283,7 +283,9 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
   }) : []), [foto, calc, zonaSel, zonaDeSel, sel]);
   /* En el mapa solo los vehículos que mandaron ubicación en las últimas 12 h: uno de hace días (una prueba, un celular
      que ya no se usa) tapaba la etiqueta de los que sí están andando. En la pestaña Vehículos siguen todos. */
-  const vehiculosMapa: VehiculoMapa[] = useMemo(() => (calc ? calc.vehs.filter((x) => ahoraMs - Date.parse(x.v.fixEn) < 12 * 3600_000).map((x) => ({ id: x.v.id, etiqueta: x.nombre, lat: x.v.lat, lng: x.v.lng, rumbo: x.v.rumbo, estado: x.estado, color: x.color, apagado: (x as { apagado?: boolean }).apagado })) : []), [calc, ahoraMs]);
+  const vehiculosMapa: VehiculoMapa[] = useMemo(() => (calc ? calc.vehs.filter((x) => ahoraMs - Date.parse(x.v.fixEn) < 12 * 3600_000).map((x) => ({ id: x.v.id, etiqueta: x.nombre,
+    detalle: x.zonaN ? `En ${x.zonaN} · ${corto(x.segs)}` : x.texto.startsWith("Sin señal") ? `Sin señal desde ${hhmm(x.v.fixEn)}` : x.estado === "transito" ? `En tránsito · ${corto(x.segs)}` : "",
+    lat: x.v.lat, lng: x.v.lng, rumbo: x.v.rumbo, estado: x.estado, color: x.color, apagado: (x as { apagado?: boolean }).apagado })) : []), [calc, ahoraMs]);
   const flujosMapa: FlujoMapa[] = useMemo(() => {
     if (!calc || !verFlujos) return [];
     return calc.flujos.flatMap((f) => {
