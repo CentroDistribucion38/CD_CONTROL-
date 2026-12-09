@@ -1,9 +1,17 @@
+import type { Metadata } from "next";
 import { misPermisos } from "@/lib/permisos";
 import "../traspasos.css";
 import "./compartir.css";
 import { Compartir } from "./Compartir";
 
 export const dynamic = "force-dynamic";
+
+/* En iPhone: «Agregar a inicio» desde aquí deja el ícono «CONTROL Conductor» que abre esta pantalla a pantalla completa. */
+export const metadata: Metadata = {
+  title: "CONTROL Conductor",
+  manifest: "/conductor/manifest",
+  appleWebApp: { capable: true, title: "CONTROL Conductor", statusBarStyle: "black" },
+};
 
 /**
  * TRASPASOS · COMPARTIR UBICACIÓN.

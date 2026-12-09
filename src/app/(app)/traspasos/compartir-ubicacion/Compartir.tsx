@@ -56,7 +56,11 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
   const [app, setApp] = useState(false);
   const nativoRef = useRef<{ id: string | null; url: string | null; ultimo: number }>({ id: null, url: null, ultimo: 0 });
   const [sinPermiso, setSinPermiso] = useState(false);
-  useEffect(() => { setPlaca(leerPlaca()); setApp(enApp()) }, []);
+  /* `detectado`: hasta saber si es la app o el navegador no se retoma nada (si no, la app arrancaría el GPS web). */
+  const [detectado, setDetectado] = useState(false);
+  useEffect(() => { setPlaca(leerPlaca()); setApp(enApp()); setDetectado(true) }, []);
+  /* MODO VIAJE (navegador, sobre todo iPhone): mientras se comparte, una pantalla oscura y simple tapa todo. */
+  const [tapa, setTapa] = useState(true);
 
   const pedirPantalla = useCallback(async () => {
     try {
@@ -87,9 +91,10 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
     setEnviados((n) => n + 1);
   }, []);
 
-  const parar = useCallback(() => {
+  /* `olvidar`: el conductor lo paró a propósito → al volver a abrir NO se retoma. Al salir de la pantalla no se olvida. */
+  const parar = useCallback((olvidar: boolean = true) => {
     if (nativoRef.current.id) { void pararNativo(nativoRef.current.id); nativoRef.current.id = null }
-    marcarActivo(false);
+    if (olvidar) marcarActivo(false);
     if (watchRef.current != null) navigator.geolocation.clearWatch(watchRef.current);
     watchRef.current = null;
     if (timerRef.current) clearInterval(timerRef.current);
@@ -132,14 +137,12 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
     nativoRef.current.id = id;
   }, []);
 
-  const empezar = useCallback(() => {
-    const p = limpiar(placa);
-    if (!/^[A-Z0-9]{5,7}$/.test(p)) { setMal("Escribe la placa del vehículo (por ejemplo ABC123)."); return }
-    if (app) { void empezarApp(p); return }
+  /* EN EL NAVEGADOR (iPhone o sin la app): GPS mientras la pantalla esté abierta y encendida. */
+  const empezarWeb = useCallback((p: string) => {
     if (!("geolocation" in navigator)) { setMal("Este celular no permite ubicación en el navegador."); return }
     setMal(null); setAviso(null); setEnviados(0); setUltimo(null); enviadoRef.current = 0; fixRef.current = null;
     placaRef.current = p; guardarPlaca(p); setPlaca(p);
-    setActivo(true); setEsperando(true);
+    setActivo(true); setEsperando(true); setTapa(true); marcarActivo(true);
     watchRef.current = navigator.geolocation.watchPosition(
       (pos) => {
         fixRef.current = { lat: pos.coords.latitude, lng: pos.coords.longitude, precision: pos.coords.accuracy, velocidad: pos.coords.speed != null ? pos.coords.speed * 3.6 : null, rumbo: pos.coords.heading != null && !Number.isNaN(pos.coords.heading) ? pos.coords.heading : null, en: pos.timestamp };
@@ -154,15 +157,33 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
     );
     timerRef.current = setInterval(() => void mandar(), CADA_MS);
     void pedirPantalla();
-  }, [placa, mandar, parar, pedirPantalla, app, empezarApp]);
+  }, [mandar, parar, pedirPantalla]);
 
-  /* En la app: si se cerró la pantalla de CONTROL con el seguimiento activo, al volver a abrirla se retoma solo. */
+  const empezar = useCallback(() => {
+    const p = limpiar(placa);
+    if (!/^[A-Z0-9]{5,7}$/.test(p)) { setMal("Escribe la placa del vehículo (por ejemplo ABC123)."); return }
+    if (app) void empezarApp(p); else empezarWeb(p);
+  }, [placa, app, empezarApp, empezarWeb]);
+
+  /* «Dejar de compartir» pregunta antes: apagarlo sin querer deja el viaje sin seguir. */
+  const pararConfirmado = useCallback(async () => {
+    const ok = await pedir({
+      titulo: "¿Dejar de compartir?",
+      dice: <>CONTROL deja de seguir el vehículo <b>{placaRef.current || placa}</b>: los viajes no arrancan ni se cierran solos hasta que vuelvas a empezar.</>,
+      confirmar: "Dejar de compartir", cancelar: "Seguir compartiendo", peligro: true,
+    });
+    if (ok) parar();
+  }, [pedir, parar, placa]);
+
+  /* SE RETOMA SOLO: si se cerró la pantalla (o el ícono de inicio en iPhone) con el seguimiento activo, al volver a
+     abrirla sigue compartiendo con la placa guardada, sin tocar «Empezar». Vale en la app y en el navegador. */
   useEffect(() => {
-    if (!app || activo || !estabaActivo()) return;
+    if (!detectado || activo || !estabaActivo()) return;
     const p = limpiar(leerPlaca());
-    if (/^[A-Z0-9]{5,7}$/.test(p)) void empezarApp(p);
+    if (!/^[A-Z0-9]{5,7}$/.test(p)) return;
+    if (app) void empezarApp(p); else empezarWeb(p);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [app]);
+  }, [detectado]);
 
   /* Al volver a la pantalla, se pide otra vez mantenerla encendida (el celular la suelta al cambiar de app). */
   /* Y si estuvo más de un minuto bloqueado o en otra app, se le dice: en ese tiempo no se mandó su ubicación
@@ -182,7 +203,7 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
     document.addEventListener("visibilitychange", v);
     return () => document.removeEventListener("visibilitychange", v);
   }, [activo, pedirPantalla, mandar, app]);
-  useEffect(() => parar, [parar]);
+  useEffect(() => () => parar(false), [parar]);
 
   /* ---------- PARTE 2: LOS VIAJES DE LA PLACA (en prueba, solo superadmin) ---------- */
   const placaLista = /^[A-Z0-9]{5,7}$/.test(placa) ? placa : "";
@@ -245,7 +266,7 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
 
         {!activo
           ? <button type="button" className="cu-boton" onClick={empezar}>Empezar a compartir</button>
-          : <button type="button" className="cu-boton parar" onClick={parar}>Dejar de compartir</button>}
+          : <button type="button" className="cu-boton parar" onClick={() => void pararConfirmado()}>Dejar de compartir</button>}
 
         {mal && <p className="cu-aviso mal" role="alert">{mal}</p>}
         {aviso && !mal && <p className="cu-aviso" role="status">{aviso}</p>}
@@ -319,13 +340,36 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
             <li><b>Puedes bloquear el celular o usar otras apps</b>: CONTROL sigue mandando la ubicación. Arriba queda el aviso «CONTROL está siguiendo el viaje».</li>
             <li>No cierres CONTROL Conductor desde las apps recientes, y quítale el <b>ahorro de batería</b> (Ajustes → Apps → CONTROL Conductor → Batería → Sin restricciones).</li>
           </>) : (<>
-            <li>Deja <b>esta pantalla encendida y abierta</b>. Si bloqueas el celular o cambias de aplicación, el GPS se pausa y no se registra el recorrido. Para que siga con el celular bloqueado, usa la app <b>CONTROL Conductor</b> (pídesela a tu supervisor).</li>
+            <li>Deja <b>esta pantalla encendida y abierta</b>. Si bloqueas el celular o cambias de aplicación, el GPS se pausa y no se registra el recorrido. En <b>Android</b>, para que siga con el celular bloqueado, instala la app <b>CONTROL Conductor</b> desde <b>/conductor</b>. En <b>iPhone</b>, agrega esta pantalla a inicio y déjala abierta en el soporte.</li>
             <li>Acepta el permiso de ubicación cuando el celular lo pida.</li>
           </>)}
           <li>Al llegar a Fábrica, Bodega 38 o Arenosa el sistema marca solo la entrada y la salida: no tienes que tocar nada.</li>
           {conViajes && <li>El viaje arranca solo al salir de tu zona de origen con la salida confirmada; también puedes marcarlo. Al llegar al destino se cierra solo.</li>}
         </ul>
       </div>
+      {/* MODO VIAJE (navegador): pantalla oscura y simple mientras se comparte. Oscura para gastar menos batería con la
+          pantalla encendida; el celular va en el soporte, cargando. «Ver mis viajes» la quita sin dejar de compartir. */}
+      {activo && !app && tapa && (
+        <div className="cu-viaje" role="status" aria-live="polite">
+          <div className="cu-viaje-placa">{placaRef.current || placa}</div>
+          <div className="cu-viaje-pulso" aria-hidden="true" />
+          <b className="cu-viaje-que">
+            {esperando && !ultimo ? "Buscando señal GPS…"
+              : enCurso ? `En camino a ${enCurso.destino ?? "destino"}`
+              : ultimo?.zona ? `En ${ultimo.zona}` : ultimo ? "En tránsito" : "Enviando…"}
+          </b>
+          {ultimo && <small>Último envío {ultimo.hora} · ±{Math.round(ultimo.precision)} m</small>}
+          {(mal || aviso || pausa) && <p className="cu-viaje-aviso">{mal ?? pausa ?? aviso}</p>}
+          <p className="cu-viaje-dice">Deja CONTROL <b>abierto</b>, en el soporte y cargando. Si bloqueas el celular o abres otra app, se deja de mandar tu ubicación.</p>
+          <div className="cu-viaje-botones">
+            <button type="button" onClick={() => setTapa(false)}>Ver mis viajes</button>
+            <button type="button" className="parar" onClick={() => void pararConfirmado()}>Dejar de compartir</button>
+          </div>
+        </div>
+      )}
+      {activo && !app && !tapa && (
+        <button type="button" className="cu-viaje-volver" onClick={() => setTapa(true)}>Volver al modo viaje</button>
+      )}
       {dialogo}
     </div>
   );
