@@ -426,3 +426,7 @@
 .tg-al-tabla .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap }
 .tg-al-tabla td.lleva b { color: var(--tg-rojo); font-size: .92rem }
 .tg-al-tabla .tipo { font-size: .7rem; font-weight: 700; color: #7c1111; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap }
+
+/* Escogida una placa, las demás se apagan (solo se ve esa) */
+.tg-veh[data-otro="1"] { opacity: .18 }
+.tg-veh[data-otro="1"] .tg-placa, .tg-veh[data-otro="1"] .tg-pulso { display: none }

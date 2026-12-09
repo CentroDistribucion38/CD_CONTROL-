@@ -226,7 +226,7 @@ export function MapaGps({ zonas, vehiculos, flujos, capa, dibujo, alDibujar, alC
       }
       const el: HTMLElement | undefined = m.getElement();
       if (el) {
-        el.dataset.estado = v.estado; el.dataset.sel = seleccion === v.id ? "1" : ""; el.dataset.apagado = v.apagado ? "1" : "";
+        el.dataset.estado = v.estado; el.dataset.sel = seleccion === v.id ? "1" : ""; el.dataset.otro = seleccion && seleccion !== v.id ? "1" : ""; el.dataset.apagado = v.apagado ? "1" : "";
         el.style.setProperty("--c", v.color);
         const placa = el.querySelector(".tg-placa"); if (placa && placa.textContent !== v.etiqueta) placa.textContent = v.etiqueta;
         const fl = el.querySelector<HTMLElement>(".tg-flecha"); if (fl) fl.style.transform = `rotate(${v.rumbo ?? 0}deg)`;
@@ -235,13 +235,23 @@ export function MapaGps({ zonas, vehiculos, flujos, capa, dibujo, alDibujar, alC
     for (const [id, m] of marcas.current) if (!hay.has(id)) { m.remove(); marcas.current.delete(id) }
   }, [listo, vehiculos, seleccion]);
 
-  /* Seguir al vehículo escogido. */
+  /* LA PLACA ESCOGIDA: el mapa vuela hasta ella y se acerca (nivel 19, se ve el patio y el camión); los demás
+     vehículos se apagan para ver solo esa. Si se mueve fuera de la vista, el mapa la sigue sin cambiar el zoom. */
   useEffect(() => {
     if (!listo || !seleccion) return;
     const v = vehiculos.find((x) => x.id === seleccion);
-    if (v) mapa.current.panTo([v.lat, v.lng], { animate: true, duration: 0.8 });
+    if (v) mapa.current.flyTo([v.lat, v.lng], Math.max(mapa.current.getZoom(), 19), { duration: 1 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listo, seleccion]);
+  const posSel = seleccion ? vehiculos.find((x) => x.id === seleccion) : undefined;
+  const ultimaSel = useRef<string | null>(null);
+  useEffect(() => {
+    if (!listo || !posSel) return;
+    if (ultimaSel.current !== seleccion) { ultimaSel.current = seleccion; return }   /* recién escogida: manda el vuelo de arriba */
+    const m = mapa.current;
+    if (!m.getBounds().pad(-0.15).contains([posSel.lat, posSel.lng])) m.panTo([posSel.lat, posSel.lng], { animate: true, duration: 0.8 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listo, posSel?.lat, posSel?.lng]);
 
   /* DIBUJAR UNA ZONA: rectángulo (dos clics) o polígono (clics y doble clic o Enter). Esc cancela. */
   useEffect(() => {
