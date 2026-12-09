@@ -394,3 +394,17 @@
 /* Cada vehículo con su color; el que no manda hace rato se ve claro */
 .tg-veh[data-apagado="1"] { opacity: .5 }
 .tg-leyenda span.apagado { opacity: .55 }
+
+/* SOLO GEOCERCAS · Placas, Ocio y ranking por zona */
+.tg-kpis .k-viajes { cursor: pointer }
+.tg-kpis .k-viajes:focus-visible { outline: 3px solid #1d9bd1; outline-offset: 1px }
+.tg-filtros { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px }
+.tg-filtros select { min-height: 40px; padding: 0 10px; border: 1px solid var(--tg-linea); background: #fff; font: inherit; font-size: .84rem; color: var(--tg-tinta) }
+.tg-paradas li.via { border-left: 3px solid #d64550; padding-left: 8px }
+.tg-paradas .tg-est { margin-left: 6px }
+.tg-link { padding: 0; border: 0; background: none; font: inherit; color: #1d6fb8; text-decoration: underline; cursor: pointer }
+.tg-pasos .tg-ocio { padding: 1px 6px; background: #fff4d6; border-left: 3px solid var(--tg-amarillo); color: #7a5600; font-size: .76rem }
+.tg-pasos .tg-ocio.via { background: #fdecec; border-left-color: #d64550; color: #8a1f2a }
+.tg-pasos li.p-tramo b { font-weight: 600; color: #4a515b }
+.tg-pasos li.mal > small b { color: var(--tg-rojo) }
+.tg-rec-l .tg-sw { margin-right: 6px }

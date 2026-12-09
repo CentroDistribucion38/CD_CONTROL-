@@ -11,7 +11,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { enviarAUsuarios, pushConfigurado } from "@/lib/push";
 import { esLarga, normalesDe, segundosParado, corto, type PosRuta } from "./seguimiento";
-import type { Seguimiento } from "./recorridos";
 
 export type TipoAviso = "parado" | "espera" | "llego" | "salio" | "tramo" | "senal";
 /** Desde cuántos segundos sin posición un viaje en curso cuenta como «sin señal». */
@@ -28,13 +27,15 @@ async function avisar(db: SupabaseClient, tipo: TipoAviso, clave: string, placa:
 
 export async function revisarAvisos(db: SupabaseClient, p: {
   placa: string; en: string; zonaId: string | null; zonaNombre: string | null;
-  seg: Seguimiento | null; arranco: { id: string; origen: string | null; destino: string | null } | null;
+  /** Geocercas: a la que acaba de entrar y de las que acaba de salir (sin viajes de facturación). */
+  entro: { id: string; nombre: string } | null; salio: { id: string; nombre: string }[];
 }): Promise<void> {
   if (!(await pushConfigurado(db))) return;
   const { placa } = p;
   try {
-    if (p.seg?.llegoAhora) await avisar(db, "llego", `llego:${p.seg.id}`, placa, `${placa} llegó a ${p.seg.destino ?? "su destino"}`, `${p.seg.km.toLocaleString("es-CO")} km recorridos.`);
-    if (p.arranco) await avisar(db, "salio", `salio:${p.arranco.id}`, placa, `${placa} salió hacia ${p.arranco.destino ?? "su destino"}`, `Desde ${p.arranco.origen ?? "su origen"}. El viaje arrancó solo.`);
+    const min = new Date(p.en).toISOString().slice(0, 16);
+    if (p.entro) await avisar(db, "llego", `entra:${placa}:${p.entro.id}:${min}`, placa, `${placa} entró a ${p.entro.nombre}`, "Desde ahora se cuenta su tiempo en la zona.");
+    for (const z of p.salio) await avisar(db, "salio", `sale:${placa}:${z.id}:${min}`, placa, `${placa} salió de ${z.nombre}`, "Va en tránsito: se traza su ruta hasta la próxima zona.");
     /* lo demás, una vez por minuto (las posiciones llegan cada ~10 s) */
     if (new Date(p.en).getUTCSeconds() >= 12) return;
     const ahora = Date.parse(p.en);
@@ -67,25 +68,25 @@ export async function revisarAvisos(db: SupabaseClient, p: {
 }
 
 /**
- * EL VIGÍA (cada minuto): los viajes en curso cuyo vehículo lleva 3 min o más sin mandar ubicación. Un aviso por
- * cada silencio (la clave lleva la hora de la última posición: si vuelve a mandar y se calla otra vez, avisa otra vez).
+ * EL VIGÍA (cada minuto), SOLO GEOCERCAS: un vehículo que iba EN TRÁNSITO (su última posición está fuera de las
+ * zonas) y lleva 3 min o más sin mandar ubicación (hasta 2 h: más que eso ya terminó su turno). Un aviso por cada
+ * silencio (la clave lleva la hora de la última posición: si vuelve a mandar y se calla otra vez, avisa otra vez).
  */
 export async function revisarSenal(db: SupabaseClient): Promise<{ enCurso: number; callados: number }> {
-  const { data } = await db.from("gps_recorridos").select("id, placa, inicio, ultimo_en, zona_destino").eq("estado", "en_curso");
-  const recs = (data ?? []) as { id: string; placa: string; inicio: string; ultimo_en: string | null; zona_destino: string | null }[];
-  if (!recs.length || !(await pushConfigurado(db))) return { enCurso: recs.length, callados: 0 };
   const ahora = Date.now();
+  const { data } = await db.from("gps_estado").select("fix_en, zona_id, gps_vehiculos!inner(placa, nombre, activo)")
+    .is("zona_id", null).gte("fix_en", new Date(ahora - 2 * 3600_000).toISOString()).lte("fix_en", new Date(ahora - SIN_SENAL_S * 1000).toISOString());
+  const filas = (data ?? []) as unknown as { fix_en: string; gps_vehiculos: { placa: string | null; nombre: string; activo: boolean } | { placa: string | null; nombre: string; activo: boolean }[] }[];
+  if (!filas.length || !(await pushConfigurado(db))) return { enCurso: filas.length, callados: 0 };
   let callados = 0;
-  for (const r of recs) {
-    const u = await db.from("gps_posiciones").select("en").eq("placa", r.placa).order("en", { ascending: false }).limit(1).maybeSingle();
-    const ultima = (u.data?.en as string | undefined) ?? r.ultimo_en ?? r.inicio;
-    const s = Math.round((ahora - Date.parse(ultima)) / 1000);
-    if (s < SIN_SENAL_S) continue;
+  for (const f of filas) {
+    const v = Array.isArray(f.gps_vehiculos) ? f.gps_vehiculos[0] : f.gps_vehiculos;
+    if (!v?.activo) continue;
+    const placa = v.placa || v.nombre;
+    const s = Math.round((ahora - Date.parse(f.fix_en)) / 1000);
     callados++;
-    let destino = "su destino";
-    if (r.zona_destino) { const z = await db.from("gps_zonas").select("nombre").eq("id", r.zona_destino).maybeSingle(); if (z.data?.nombre) destino = z.data.nombre as string }
-    await avisar(db, "senal", `senal:${r.id}:${ultima.slice(0, 16)}`, r.placa, `${r.placa} dejó de mandar su ubicación`,
-      `Hace ${corto(s)}, en camino a ${destino}. Puede tener el celular bloqueado, sin datos o con CONTROL cerrado.`);
+    await avisar(db, "senal", `senal:${placa}:${f.fix_en.slice(0, 16)}`, placa, `${placa} dejó de mandar su ubicación`,
+      `Hace ${corto(s)}, fuera de las zonas. Puede tener el celular bloqueado, sin datos o con CONTROL cerrado.`);
   }
-  return { enCurso: recs.length, callados };
+  return { enCurso: filas.length, callados };
 }

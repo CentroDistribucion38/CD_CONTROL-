@@ -1,24 +1,30 @@
 /**
  * TIEMPOS GPS · LO QUE PASA CON CADA POSICIÓN QUE LLEGA (servidor), venga de la página «Compartir ubicación» o de la
- * app Traccar Client: (1) se registra (zonas, entradas y salidas), (2) si acaba de salir de una zona y tiene un viaje
- * con salida confirmada que sale de ahí, el viaje arranca solo, (3) se guarda con su viaje y se cierra al llegar,
- * (4) se revisa qué avisar al celular.
+ * app Traccar Client. SOLO GEOCERCAS (sin los viajes de facturación): (1) se registra (zonas, entradas y salidas),
+ * (2) se guarda la posición para trazar la ruta y medir paradas, (3) se revisa qué avisar al celular.
+ * El tiempo se mide por entrar y salir de cada geocerca; nada se amarra a un viaje.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { registrarCelular } from "./celular";
-import { autoIniciar, seguirPosicion, type Seguimiento } from "./recorridos";
 import { revisarAvisos } from "./avisos";
+import { placaClave } from "./plan";
 
 export type Fix = { lat: number; lng: number; en: string; precision: number | null; velocidad: number | null; rumbo: number | null };
 export type Procesado =
-  | { ok: true; zona: string | null; entradas: number; salidas: number; recorrido: Seguimiento | null; arranco: boolean }
+  | { ok: true; zona: string | null; entradas: number; salidas: number; recorrido: null; arranco: false }
   | { ok: false; estado: number; error: string };
 
 export async function procesarPosicion(db: SupabaseClient, placa: string, fix: Fix): Promise<Procesado> {
   const r = await registrarCelular(db, { placa, ...fix });
   if (!r.ok) return r;
-  const arranco = await autoIniciar(db, placa, r.salioDe).catch(() => null);
-  const recorrido = await seguirPosicion(db, placa, fix, r.zonas).catch(() => null);
-  await revisarAvisos(db, { placa, en: fix.en, zonaId: r.zonaId, zonaNombre: r.zona, seg: recorrido, arranco });
-  return { ok: true, zona: r.zona, entradas: r.entradas, salidas: r.salidas, recorrido, arranco: !!arranco };
+  await db.from("gps_posiciones").insert({
+    placa: placaClave(placa), recorrido: null, lat: fix.lat, lng: fix.lng, precision: fix.precision, velocidad: fix.velocidad, rumbo: fix.rumbo, en: fix.en,
+  });
+  const nombre = (id: string) => r.zonas.find((z) => z.id === id)?.nombre ?? "una zona";
+  await revisarAvisos(db, {
+    placa, en: fix.en, zonaId: r.zonaId, zonaNombre: r.zona,
+    entro: r.entradas > 0 && r.zonaId ? { id: r.zonaId, nombre: r.zona ?? nombre(r.zonaId) } : null,
+    salio: r.salioDe.map((id) => ({ id, nombre: nombre(id) })),
+  });
+  return { ok: true, zona: r.zona, entradas: r.entradas, salidas: r.salidas, recorrido: null, arranco: false };
 }
