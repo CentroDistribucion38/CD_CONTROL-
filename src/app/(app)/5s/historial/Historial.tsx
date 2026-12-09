@@ -157,8 +157,8 @@ export function Historial({ filas, areas, formatos = [FORMATO_5S], puedeBorrar }
                           {f.responsable && <small style={{ display: "block", color: "var(--s5-gris)" }}>{f.responsable}</small>}</td>
                         <td>{f.auditor_nombre ?? "—"}</td>
                         <td>
-                          <span className="s5-mini" title={fdeFila(f).secciones.map((s) => `${s.corto} ${s.nombre}: ${pct(f.por_s[s.clave])}`).join(" · ")}>
-                            {fdeFila(f).secciones.map((s) => {
+                          <span className="s5-mini" title={fdeFila(f).secciones.filter((s) => f.por_s[s.clave] !== undefined).map((s) => `${s.corto} ${s.nombre}: ${pct(f.por_s[s.clave])}`).join(" · ")}>
+                            {fdeFila(f).secciones.filter((s) => f.por_s[s.clave] !== undefined).map((s) => {
                               const v = f.por_s[s.clave];
                               return <i key={s.clave} className={v == null ? "nada" : v < f.meta ? "bajo" : ""} style={v == null ? undefined : { height: `${Math.max(8, v)}%` }} />;
                             })}
