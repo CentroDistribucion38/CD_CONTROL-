@@ -92,7 +92,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
   const [busca, setBusca] = useState<{ texto: string; cargando: boolean; resultados: { nombre: string; lat: number; lng: number }[] | null }>({ texto: "", cargando: false, resultados: null });
   const [falta, setFalta] = useState(false);
   const [rango, setRango] = useState<Rango>("hoy");
-  const [capa, setCapa] = useState<CapaBase>("calles");
+  const [capa, setCapa] = useState<CapaBase>("satelite");
   const [tab, setTab] = useState<Pestania>("ahora");
   const [sel, setSel] = useState<string | null>(null);
   const [dibujo, setDibujo] = useState<null | "rect" | "poli" | "punto">(null);
@@ -308,11 +308,12 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
     const out: RutaMapa[] = [];
     for (const [pl, pts] of enVia) {
       if (ruta && placaClave(ruta.placa) === placaClave(pl)) continue;
+      if (placaSel && placaClave(placaSel) !== placaClave(pl)) continue;   /* escogida una placa, solo la suya */
       out.push({ id: `via:${pl}`, puntos: pts.map((q) => [q[0], q[1]] as Punto), enCurso: true, sel: false, color: colorDe.get(placaClave(pl)), texto: `${pl} · en tránsito desde ${hhmm(new Date(pts[0][2] * 1000).toISOString())}` });
     }
     if (ruta && ruta.puntos.length > 1) out.push({ id: `placa:${ruta.placa}`, puntos: ruta.puntos.map((q) => [q[0], q[1]] as Punto), enCurso: false, sel: true, color: colorDe.get(placaClave(ruta.placa)), texto: `${ruta.placa} · su ruta en el periodo` });
     return out;
-  }, [enVia, ruta, colorDe]);
+  }, [enVia, ruta, colorDe, placaSel]);
   const puntosRuta = useMemo(() => (ruta ? ruta.puntos.map((q) => [q[0], q[1]] as Punto) : []), [ruta]);
 
   /* OCIO: las paradas filtradas por zona (o fuera de las zonas) y por placa; en el mapa, las de la pestaña Ocio o las
@@ -593,7 +594,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
                    ajustar={ajuste} centroInicial={centroInicial}
                    rutas={rutasMapa} paradas={paradasMapa}
                    alRuta={(id) => { const pl = id.replace(/^(via|placa):/, ""); const v = calc?.vehs.find((x) => placaClave(x.nombre) === placaClave(pl)); if (v) { setSel(v.v.id); setTab("placas") } }}
-                   encuadrar={ruta && puntosRuta.length > 1 ? { puntos: puntosRuta, llave: `${ruta.placa}-${rango}` } : null}
+                   encuadrar={ruta && repite > 0 && puntosRuta.length > 1 ? { puntos: puntosRuta, llave: `${ruta.placa}-${repite}` } : null}
                    repetir={ruta && repite > 0 && puntosRuta.length > 1 ? { puntos: puntosRuta, llave: `${ruta.placa}-${repite}`, etiqueta: ruta.placa } : null} />
           {dibujo && (
             <div className="tg-guia" role="status">
