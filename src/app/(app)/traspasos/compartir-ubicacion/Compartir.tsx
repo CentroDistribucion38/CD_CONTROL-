@@ -61,6 +61,10 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
   useEffect(() => { setPlaca(leerPlaca()); setApp(enApp()); setDetectado(true) }, []);
   /* MODO VIAJE (navegador, sobre todo iPhone): mientras se comparte, una pantalla oscura y simple tapa todo. */
   const [tapa, setTapa] = useState(true);
+  /* La hora grande del modo viaje (se actualiza cada 15 s). */
+  const ahoraHm = () => new Date().toLocaleTimeString("es-CO", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "America/Bogota" });
+  const [reloj, setReloj] = useState("");
+  useEffect(() => { setReloj(ahoraHm()); const i = setInterval(() => setReloj(ahoraHm()), 15_000); return () => clearInterval(i) }, []);
 
   const pedirPantalla = useCallback(async () => {
     try {
@@ -250,125 +254,160 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
     if (ok) await accion({ accion: "llegue", recorrido: v.recorrido.id }, v.id);
   };
   const enCurso = viajes?.find((v) => v.recorrido?.estado === "en_curso") ?? null;
-  const hechos = viajes?.filter((v) => v.recorrido?.estado === "llego").length ?? 0;
+
+  const pendientes = viajes?.filter((v) => !v.recorrido || v.recorrido.estado === "cancelado") ?? [];
+  const terminados = viajes?.filter((v) => v.recorrido?.estado === "llego") ?? [];
+  const rc = enCurso?.recorrido ?? null;
+  const estadoTxt = !activo ? null
+    : esperando && !ultimo ? "Buscando señal GPS…"
+    : !ultimo ? "Enviando…"
+    : enCurso ? `En camino a ${enCurso.destino ?? "destino"}`
+    : ultimo.zona ? `Estás en ${ultimo.zona}` : "En tránsito";
 
   return (
     <div className="cu">
+      {/* CABEZA: quién es (la placa) y si se está compartiendo, siempre a la vista. */}
       <header className="cu-cab">
-        <p>Traspasos · Compartir ubicación</p>
-        <h1>{activo ? "Compartiendo tu ubicación" : "Compartir ubicación"}</h1>
+        <div>
+          <p>CONTROL Conductor</p>
+          <h1>{activo ? "Compartiendo el viaje" : "Compartir ubicación"}</h1>
+        </div>
+        {activo && <span className="cu-cab-placa"><i aria-hidden="true" />{placaRef.current || placa}</span>}
       </header>
 
       <div className="cu-caja">
-        <label className="cu-campo">Placa del vehículo
-          <input value={placa} onChange={(e) => setPlaca(limpiar(e.target.value))} disabled={activo} placeholder="ABC123" maxLength={7} autoCapitalize="characters" autoComplete="off" inputMode="text" />
-        </label>
-
-        {!activo
-          ? <button type="button" className="cu-boton" onClick={empezar}>Empezar a compartir</button>
-          : <button type="button" className="cu-boton parar" onClick={() => void pararConfirmado()}>Dejar de compartir</button>}
+        {/* 1 · ARRANCAR: la placa y un solo botón. Mientras se comparte no se ve: la placa ya está arriba. */}
+        {!activo && (<>
+          <label className="cu-campo">Placa del vehículo
+            <input value={placa} onChange={(e) => setPlaca(limpiar(e.target.value))} placeholder="ABC123" maxLength={7} autoCapitalize="characters" autoComplete="off" inputMode="text" />
+          </label>
+          <button type="button" className="cu-boton" onClick={empezar}>Empezar a compartir</button>
+        </>)}
 
         {mal && <p className="cu-aviso mal" role="alert">{mal}</p>}
         {aviso && !mal && <p className="cu-aviso" role="status">{aviso}</p>}
-
-        {activo && (
-          <div className="cu-estado" role="status" aria-live="polite">
-            <div className="cu-pulso" aria-hidden="true" />
-            <div>
-              {esperando && !ultimo ? <b>Buscando señal GPS…</b> : ultimo ? (<>
-                <b>{enCurso ? `En camino a ${enCurso.destino ?? "destino"} · ${km(enCurso.recorrido!.km)}` : ultimo.zona ? `Estás en ${ultimo.zona}` : "En tránsito (fuera de las zonas)"}</b>
-                <small>Último envío {ultimo.hora} · precisión ±{Math.round(ultimo.precision)} m · {enviados} {enviados === 1 ? "envío" : "envíos"}</small>
-              </>) : <b>Enviando…</b>}
-            </div>
-          </div>
-        )}
-
         {sinPermiso && <p className="cu-aviso mal" role="alert">Para seguir el viaje con el celular bloqueado, dale a CONTROL Conductor el permiso de ubicación <b>«Permitir todo el tiempo»</b> o «Mientras se usa la app». <button type="button" className="cu-mini fuerte" onClick={() => void ajustesNativo()}>Abrir ajustes</button></p>}
         {pausa && <p className="cu-aviso mal" role="alert">{pausa} <button type="button" className="cu-mini" onClick={() => setPausa(null)}>Entendido</button></p>}
         {llegada && <p className="cu-aviso bien" role="status">{llegada}</p>}
 
+        {/* 2 · EL ESTADO DEL GPS, en una línea. */}
+        {activo && (
+          <div className={"cu-estado" + (esperando && !ultimo ? " busca" : "")} role="status" aria-live="polite">
+            <div className="cu-pulso" aria-hidden="true" />
+            <div>
+              <b>{estadoTxt}</b>
+              {ultimo && <small>Último envío {ultimo.hora} · ±{Math.round(ultimo.precision)} m · {enviados} {enviados === 1 ? "envío" : "envíos"}</small>}
+            </div>
+          </div>
+        )}
+
+        {/* 3 · LOS VIAJES: el que va en curso, grande; los que siguen, en lista; los hechos, cerrados. */}
         {conViajes && placaLista && (
           <section className="cu-viajes" aria-label="Tus viajes">
-            <div className="cu-viajes-cab">
-              <h2>Tus viajes · {placaLista}</h2>
-              {viajes && viajes.length > 0 && <span>{hechos} de {viajes.length} hechos</span>}
-              <button type="button" className="cu-mini" onClick={() => void cargar()}>Actualizar</button>
-            </div>
             {errViajes && <p className="cu-aviso mal" role="alert">{errViajes}</p>}
             {viajes === null && !errViajes && <p className="cu-vacio">Buscando tus viajes…</p>}
-            {viajes?.length === 0 && <p className="cu-vacio">Todavía no tienes viajes con la salida confirmada. Cuando facturación confirme la salida del vehículo, aparecen aquí en orden.</p>}
-            {viajes && viajes.length > 0 && (
-              <ol className="cu-lista">
-                {viajes.map((v, i) => {
-                  const r = v.recorrido;
-                  const est = r?.estado === "llego" ? "llego" : r?.estado === "en_curso" ? "curso" : "pendiente";
-                  return (
-                    <li key={v.id} className={`cu-viaje ${est}`}>
-                      <span className="cu-num" aria-hidden="true">{est === "llego" ? "✓" : i + 1}</span>
-                      <div className="cu-viaje-cuerpo">
-                        <p className="cu-ruta"><b>{v.origen ?? "—"}</b><span aria-label="hacia">→</span><b>{v.destino ?? "—"}</b></p>
-                        <p className="cu-meta">{v.tipoNombre ?? "Viaje"}{v.vacio ? " · vacío" : v.documento ? ` · doc ${v.documento}` : ""} · {v.salida ? `salió ${hm(v.salida)}` : `registrado ${hm(v.registrado)}`}</p>
+            {viajes?.length === 0 && <p className="cu-vacio">Todavía no tienes viajes con la salida confirmada. Cuando facturación confirme la salida, aparecen aquí.</p>}
 
-                        {est === "pendiente" && (
-                          <button type="button" className="cu-check" disabled={!!enCurso || ocupado === v.id} onClick={() => void iniciar(v)}>
-                            <span className="cu-caja-check" aria-hidden="true" />
-                            {ocupado === v.id ? "Iniciando…" : enCurso ? "Termina el viaje en curso primero" : "Iniciar este viaje"}
-                          </button>
-                        )}
-                        {est === "curso" && r && (<>
-                          <p className="cu-sigue"><b>En curso</b> · {km(r.km)} · desde {hm(r.inicio)} ({minutos(r.inicio, null)})</p>
-                          <p className="cu-nota">{v.geocercaDestino ? <>Se cierra solo cuando entres a <b>{v.geocercaDestino}</b>.</> : <>El destino no tiene geocerca: al llegar toca <b>Llegué</b>.</>}</p>
-                          <div className="cu-botones">
-                            {!v.geocercaDestino && <button type="button" className="cu-mini fuerte" disabled={ocupado === v.id} onClick={() => void llegue(v)}>Llegué</button>}
-                            <button type="button" className="cu-mini" disabled={ocupado === v.id} onClick={() => void cancelar(v)}>Cancelar viaje</button>
-                          </div>
-                        </>)}
-                        {est === "llego" && r && (
-                          <p className="cu-sigue">Llegó {hm(r.fin)} · {minutos(r.inicio, r.fin)} · {km(r.km)}{r.cierre === "manual" ? " · marcado a mano" : ""}</p>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
+            {enCurso && rc && (
+              <article className="cu-actual" aria-label="Viaje en curso">
+                <span className="cu-et">En curso</span>
+                <p className="cu-actual-ruta"><span>{enCurso.origen ?? "—"}</span><i aria-hidden="true">→</i><b>{enCurso.destino ?? "—"}</b></p>
+                <p className="cu-meta">{enCurso.tipoNombre ?? "Viaje"}{enCurso.vacio ? " · vacío" : enCurso.documento ? ` · doc ${enCurso.documento}` : ""}</p>
+                <dl className="cu-cifras">
+                  <div><dt>Desde</dt><dd>{hm(rc.inicio)}</dd></div>
+                  <div><dt>Tiempo</dt><dd>{minutos(rc.inicio, null)}</dd></div>
+                  <div><dt>Recorrido</dt><dd>{km(rc.km)}</dd></div>
+                </dl>
+                <p className={"cu-cierre" + (enCurso.geocercaDestino ? "" : " mano")}>
+                  {enCurso.geocercaDestino ? <>Se cierra solo al entrar a <b>{enCurso.geocercaDestino}</b>.</> : <>{enCurso.destino ?? "El destino"} no tiene geocerca: al llegar toca <b>Llegué</b>.</>}
+                </p>
+                <div className="cu-botones">
+                  {!enCurso.geocercaDestino && <button type="button" className="cu-boton chico" disabled={ocupado === enCurso.id} onClick={() => void llegue(enCurso)}>Llegué</button>}
+                  <button type="button" className="cu-mini" disabled={ocupado === enCurso.id} onClick={() => void cancelar(enCurso)}>Cancelar viaje</button>
+                </div>
+              </article>
+            )}
+
+            {pendientes.length > 0 && (<>
+              <div className="cu-viajes-cab">
+                <h2>{enCurso ? "Siguen" : "Por hacer"} · {pendientes.length}</h2>
+                <button type="button" className="cu-mini" onClick={() => void cargar()}>Actualizar</button>
+              </div>
+              <ol className="cu-lista">
+                {pendientes.map((v, i) => (
+                  <li key={v.id} className="cu-viaje">
+                    <span className="cu-num" aria-hidden="true">{i + 1}</span>
+                    <div className="cu-viaje-cuerpo">
+                      <p className="cu-ruta"><b>{v.origen ?? "—"}</b><span aria-label="hacia">→</span><b>{v.destino ?? "—"}</b></p>
+                      <p className="cu-meta">{v.tipoNombre ?? "Viaje"}{v.vacio ? " · vacío" : v.documento ? ` · doc ${v.documento}` : ""} · {v.salida ? `salida ${hm(v.salida)}` : `registrado ${hm(v.registrado)}`}</p>
+                      <button type="button" className="cu-check" disabled={!!enCurso || ocupado === v.id} onClick={() => void iniciar(v)}>
+                        <span className="cu-caja-check" aria-hidden="true" />
+                        {ocupado === v.id ? "Iniciando…" : enCurso ? "Primero termina el viaje en curso" : "Iniciar este viaje"}
+                      </button>
+                    </div>
+                  </li>
+                ))}
               </ol>
+              <p className="cu-nota">Al salir de la zona de origen el viaje arranca solo; el botón es por si quieres marcarlo antes.</p>
+            </>)}
+
+            {terminados.length > 0 && (
+              <details className="cu-plegable">
+                <summary>Hechos hoy · {terminados.length}</summary>
+                <ul className="cu-hechos">
+                  {terminados.map((v) => (
+                    <li key={v.id}>
+                      <b>{v.origen ?? "—"} → {v.destino ?? "—"}</b>
+                      <span>Llegó {hm(v.recorrido!.fin)} · {minutos(v.recorrido!.inicio, v.recorrido!.fin)} · {km(v.recorrido!.km)}{v.recorrido!.cierre === "manual" ? " · a mano" : ""}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
             )}
           </section>
         )}
 
-        <ul className="cu-notas">
-          {app ? (<>
-            <li><b>Puedes bloquear el celular o usar otras apps</b>: CONTROL sigue mandando la ubicación. Arriba queda el aviso «CONTROL está siguiendo el viaje».</li>
-            <li>No cierres CONTROL Conductor desde las apps recientes, y quítale el <b>ahorro de batería</b> (Ajustes → Apps → CONTROL Conductor → Batería → Sin restricciones).</li>
-          </>) : (<>
-            <li>Deja <b>esta pantalla encendida y abierta</b>. Si bloqueas el celular o cambias de aplicación, el GPS se pausa y no se registra el recorrido. En <b>Android</b>, para que siga con el celular bloqueado, instala la app <b>CONTROL Conductor</b> desde <b>/conductor</b>. En <b>iPhone</b>, agrega esta pantalla a inicio y déjala abierta en el soporte.</li>
-            <li>Acepta el permiso de ubicación cuando el celular lo pida.</li>
-          </>)}
-          <li>Al llegar a Fábrica, Bodega 38 o Arenosa el sistema marca solo la entrada y la salida: no tienes que tocar nada.</li>
-          {conViajes && <li>El viaje arranca solo al salir de tu zona de origen con la salida confirmada; también puedes marcarlo. Al llegar al destino se cierra solo.</li>}
-        </ul>
+        {/* 4 · CÓMO FUNCIONA: cerrado, al final. */}
+        <details className="cu-plegable">
+          <summary>Cómo funciona</summary>
+          <ul className="cu-notas">
+            {app ? (<>
+              <li><b>Puedes bloquear el celular o usar otras apps</b>: CONTROL sigue mandando la ubicación (arriba queda el aviso «CONTROL está siguiendo el viaje»).</li>
+              <li>No cierres CONTROL Conductor desde las apps recientes y quítale el <b>ahorro de batería</b> (Ajustes → Apps → CONTROL Conductor → Batería → Sin restricciones).</li>
+            </>) : (<>
+              <li>Deja <b>esta pantalla abierta y encendida</b>, en el soporte y cargando. Si bloqueas el celular o cambias de app, se deja de mandar la ubicación.</li>
+              <li>En <b>iPhone</b>, agrégala a la pantalla de inicio (botón compartir → Agregar a inicio): al abrir el ícono sigue compartiendo sola.</li>
+            </>)}
+            <li>En las zonas con geocerca el sistema marca solo la llegada y la salida: no tienes que tocar nada.</li>
+          </ul>
+        </details>
+
+        {activo && <button type="button" className="cu-parar" onClick={() => void pararConfirmado()}>Dejar de compartir</button>}
       </div>
+
       {/* MODO VIAJE (navegador): pantalla oscura y simple mientras se comparte. Oscura para gastar menos batería con la
           pantalla encendida; el celular va en el soporte, cargando. «Ver mis viajes» la quita sin dejar de compartir. */}
       {activo && !app && tapa && (
-        <div className="cu-viaje" role="status" aria-live="polite">
-          <div className="cu-viaje-placa">{placaRef.current || placa}</div>
-          <div className="cu-viaje-pulso" aria-hidden="true" />
-          <b className="cu-viaje-que">
-            {esperando && !ultimo ? "Buscando señal GPS…"
-              : enCurso ? `En camino a ${enCurso.destino ?? "destino"}`
-              : ultimo?.zona ? `En ${ultimo.zona}` : ultimo ? "En tránsito" : "Enviando…"}
-          </b>
+        <div className="cu-modo" role="status" aria-live="polite">
+          <svg className="cu-modo-pin" viewBox="0 0 48 48" aria-hidden="true">
+            <path d="M24 4c-8.3 0-15 6.6-15 14.8C9 30 24 44 24 44s15-14 15-25.2C39 10.6 32.3 4 24 4Z" fill="#ffc20e" stroke="#15171a" strokeWidth="2.5" strokeLinejoin="miter" />
+            <rect x="18.5" y="13.5" width="11" height="11" fill="#fff" stroke="#15171a" strokeWidth="2.5" />
+          </svg>
+          <div className="cu-modo-placa">{placaRef.current || placa}</div>
+          <div className="cu-modo-hora">{reloj}</div>
+          <b className="cu-modo-que">{estadoTxt}</b>
+          {enCurso && rc && <small>{km(rc.km)} · {minutos(rc.inicio, null)}{enCurso.geocercaDestino ? " · se cierra solo al llegar" : ""}</small>}
           {ultimo && <small>Último envío {ultimo.hora} · ±{Math.round(ultimo.precision)} m</small>}
-          {(mal || aviso || pausa) && <p className="cu-viaje-aviso">{mal ?? pausa ?? aviso}</p>}
-          <p className="cu-viaje-dice">Deja CONTROL <b>abierto</b>, en el soporte y cargando. Si bloqueas el celular o abres otra app, se deja de mandar tu ubicación.</p>
-          <div className="cu-viaje-botones">
+          {(mal || aviso || pausa) && <p className="cu-modo-aviso">{mal ?? pausa ?? aviso}</p>}
+          <p className="cu-modo-dice">Deja CONTROL <b>abierto</b>, en el soporte y cargando. Si bloqueas el celular o abres otra app, se deja de mandar tu ubicación.</p>
+          <div className="cu-modo-botones">
             <button type="button" onClick={() => setTapa(false)}>Ver mis viajes</button>
             <button type="button" className="parar" onClick={() => void pararConfirmado()}>Dejar de compartir</button>
           </div>
         </div>
       )}
       {activo && !app && !tapa && (
-        <button type="button" className="cu-viaje-volver" onClick={() => setTapa(true)}>Volver al modo viaje</button>
+        <button type="button" className="cu-modo-volver" onClick={() => setTapa(true)}>Volver al modo viaje</button>
       )}
       {dialogo}
     </div>

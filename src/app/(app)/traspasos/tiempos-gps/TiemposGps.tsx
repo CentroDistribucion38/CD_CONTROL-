@@ -261,7 +261,9 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
   }, [foto, d, ahoraIso, ahoraMs]);
 
   const zonasMapa: ZonaMapa[] = useMemo(() => (foto && calc ? foto.zonas.map((z) => ({ ...z, adentro: calc.dentro.get(z.id) ?? 0 })) : []), [foto, calc]);
-  const vehiculosMapa: VehiculoMapa[] = useMemo(() => (calc ? calc.vehs.map((x) => ({ id: x.v.id, etiqueta: x.nombre, lat: x.v.lat, lng: x.v.lng, rumbo: x.v.rumbo, estado: x.estado, color: x.color })) : []), [calc]);
+  /* En el mapa solo los vehículos que mandaron ubicación en las últimas 12 h: uno de hace días (una prueba, un celular
+     que ya no se usa) tapaba la etiqueta de los que sí están andando. En la pestaña Vehículos siguen todos. */
+  const vehiculosMapa: VehiculoMapa[] = useMemo(() => (calc ? calc.vehs.filter((x) => ahoraMs - Date.parse(x.v.fixEn) < 12 * 3600_000).map((x) => ({ id: x.v.id, etiqueta: x.nombre, lat: x.v.lat, lng: x.v.lng, rumbo: x.v.rumbo, estado: x.estado, color: x.color })) : []), [calc, ahoraMs]);
   const flujosMapa: FlujoMapa[] = useMemo(() => {
     if (!calc || !verFlujos) return [];
     return calc.flujos.flatMap((f) => {
@@ -588,7 +590,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
                     <li key={r.id}>
                       <button type="button" className={"tg-rec-b curso" + (selRec === r.id ? " sel" : "") + (parado || sinSenal ? " mal" : "")} onClick={() => escogerRec(selRec === r.id ? null : r.id)} aria-pressed={selRec === r.id}>
                         <span className="tg-rec-l"><b>{r.placa}</b> · {r.origen ?? "?"} → {r.destino ?? "?"}</span>
-                        <span className="tg-rec-eta">{sinSenal ? <>sin señal hace <b>{corto(callado)}</b></> : parado ? <>parado <b>{Math.round(v!.parado / 60)} min</b></> : !v || v.etaMin == null ? "sin geocerca destino" : <><b>{v.etaMin} min</b> · llega ~{hhmm(v.llegaEn!)}</>}</span>
+                        <span className="tg-rec-eta">{sinSenal ? <>sin señal hace <b>{corto(callado)}</b></> : parado ? <>parado <b>{Math.round(v!.parado / 60)} min</b></> : !v ? "esperando la primera ubicación del celular" : v.etaMin == null ? (r.destinoZona ? "calculando la llegada…" : "sin geocerca destino") : <><b>{v.etaMin} min</b> · llega ~{hhmm(v.llegaEn!)}</>}</span>
                         <span className="tg-rec-barra"><i style={{ width: `${Math.round((v?.avance ?? 0) * 100)}%` }} /></span>
                         <small>salió {hhmm(r.inicio)} · {kmTxt(r.km)}{v ? ` · ${Math.round(v.velocidad)} km/h` : ""}{v?.faltaKm != null ? ` · faltan ${kmTxt(v.faltaKm)}` : ""}</small>
                       </button>
