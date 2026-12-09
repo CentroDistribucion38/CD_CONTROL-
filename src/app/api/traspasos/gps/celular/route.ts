@@ -45,5 +45,7 @@ export async function POST(req: Request) {
   /* registrar · el viaje arranca solo al salir de su origen · se guarda con su viaje y se cierra al llegar · avisos */
   const r = await procesarPosicion(db, placa, fix);
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.estado });
+  /* quién la manda: así se sabe de quién es una placa que sale en el mapa */
+  await db.from("gps_vehiculos").update({ ultimo_usuario: user.email ?? user.id, ultimo_envio: fix.en }).eq("placa", placa);
   return NextResponse.json({ ok: true, zona: r.zona, entradas: r.entradas, salidas: r.salidas, recorrido: r.recorrido, arranco: r.arranco });
 }
