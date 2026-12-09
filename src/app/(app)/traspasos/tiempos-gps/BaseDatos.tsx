@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { createClient } from "@/lib/supabase/client";
 import { placaClave } from "@/modulos/traspasos/gps/plan";
 
@@ -219,28 +219,23 @@ export function BaseDatos({ supabase, movs, placas, zonas, desde, rango, rangos,
           <span className="bd-cuantas">{elegidas.size ? `${elegidas.size} de ${placas.length} placas` : "Todas las placas"}</span>
         </div>
         <div className="bd-fila">
-          <label className="bd-campo"><span className="bd-lab">Periodo</span>
+          <div className="bd-campo"><span className="bd-lab">Periodo</span>
             <span className="bd-seg" role="group" aria-label="Periodo">
               {rangos.map(([r, et]) => <button key={r} type="button" aria-pressed={rango === r} onClick={() => setRango(r as never)}>{et}</button>)}
             </span>
-          </label>
-          <label className="bd-campo"><span className="bd-lab">Zona</span>
-            <select value={zona} onChange={(e) => setZona(e.target.value)}>
-              <option value="">Todas las zonas</option>
-              {zonas.map((z) => <option key={z.nombre} value={z.nombre}>{z.nombre}</option>)}
-              <option value="__fuera">Fuera de las zonas</option>
-            </select>
-          </label>
-          <label className="bd-campo"><span className="bd-lab">Evento</span>
-            <select value={evento} onChange={(e) => setEvento(e.target.value as typeof evento)}>
-              <option value="">Todos</option><option value="zona">En zona</option><option value="transito">Tránsito</option><option value="via">Parado en vía</option>
-            </select>
-          </label>
-          <label className="bd-campo"><span className="bd-lab">Tiempo</span>
-            <select value={soloLargas ? "1" : ""} onChange={(e) => setSoloLargas(e.target.value === "1")}>
-              <option value="">Todos los tiempos</option><option value="1">Solo lo que pasó de lo normal</option>
-            </select>
-          </label>
+          </div>
+          <div className="bd-campo"><span className="bd-lab">Zona</span>
+            <Desplegable etiqueta="Zona" valor={zona} alCambiar={setZona}
+              opciones={[{ v: "", t: "Todas las zonas" }, ...zonas.map((z) => ({ v: z.nombre, t: z.nombre, color: z.color })), { v: "__fuera", t: "Fuera de las zonas", color: "#e8590c", nota: "paradas en vía" }]} />
+          </div>
+          <div className="bd-campo"><span className="bd-lab">Evento</span>
+            <Desplegable etiqueta="Evento" valor={evento} alCambiar={(v) => setEvento(v as typeof evento)}
+              opciones={[{ v: "", t: "Todos los eventos" }, { v: "zona", t: "En zona", color: "#1c7ed6", nota: "dentro de una geocerca" }, { v: "transito", t: "Tránsito", color: "#868e96", nota: "andando entre dos zonas" }, { v: "via", t: "Parado en vía", color: "#e8590c", nota: "15 min o más quieto fuera de zonas" }]} />
+          </div>
+          <div className="bd-campo"><span className="bd-lab">Tiempo</span>
+            <Desplegable etiqueta="Tiempo" valor={soloLargas ? "1" : ""} alCambiar={(v) => setSoloLargas(v === "1")}
+              opciones={[{ v: "", t: "Todos los tiempos" }, { v: "1", t: "Solo lo que pasó de lo normal", color: "#e03131" }]} />
+          </div>
           <label className="bd-campo bd-busca"><span className="bd-lab">Buscar</span>
             <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Placa, zona o quién manda…" />
           </label>
@@ -272,9 +267,8 @@ export function BaseDatos({ supabase, movs, placas, zonas, desde, rango, rangos,
               ))}
             </div>
             {sub === "mov" && (
-              <select className="bd-orden" value={orden} onChange={(e) => setOrden(e.target.value as typeof orden)} aria-label="Ordenar">
-                <option value="nuevo">Lo más nuevo primero</option><option value="viejo">Lo más viejo primero</option><option value="dura">Lo que más duró</option>
-              </select>
+              <Desplegable chico etiqueta="Ordenar" valor={orden} alCambiar={(v) => setOrden(v as typeof orden)}
+                opciones={[{ v: "nuevo", t: "Lo más nuevo primero" }, { v: "viejo", t: "Lo más viejo primero" }, { v: "dura", t: "Lo que más duró" }]} />
             )}
             <span className="bd-cnt">{num(total)} {total === 1 ? "fila" : "filas"}</span>
           </div>
@@ -399,6 +393,58 @@ export function BaseDatos({ supabase, movs, placas, zonas, desde, rango, rangos,
           </section>
         </aside>
       </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ Desplegable propio (blanco, línea ámbar)
+   En lugar del <select> del sistema (azul, distinto en cada equipo): botón blanco con borde y, abierto, una lista
+   blanca con la opción escogida marcada en ámbar. Teclado: flechas, Enter y Esc. */
+type Opcion = { v: string; t: string; color?: string; nota?: string };
+function Desplegable({ etiqueta, valor, opciones, alCambiar, chico }: { etiqueta: string; valor: string; opciones: Opcion[]; alCambiar: (v: string) => void; chico?: boolean }) {
+  const [abierto, setAbierto] = useState(false);
+  const [foco, setFoco] = useState(0);
+  const caja = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const actual = opciones.find((o) => o.v === valor) ?? opciones[0];
+  useEffect(() => {
+    if (!abierto) return;
+    const fuera = (e: MouseEvent) => { if (!caja.current?.contains(e.target as Node)) setAbierto(false) };
+    document.addEventListener("mousedown", fuera);
+    return () => document.removeEventListener("mousedown", fuera);
+  }, [abierto]);
+  const abrir = () => { setFoco(Math.max(0, opciones.findIndex((o) => o.v === valor))); setAbierto(true) };
+  const escoger = (v: string) => { alCambiar(v); setAbierto(false) };
+  const tecla = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") { setAbierto(false); return }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!abierto) { abrir(); return }
+      setFoco((f) => (f + (e.key === "ArrowDown" ? 1 : -1) + opciones.length) % opciones.length);
+    }
+    if ((e.key === "Enter" || e.key === " ") && abierto) { e.preventDefault(); escoger(opciones[foco].v) }
+  };
+  const cambiado = valor !== opciones[0].v;
+  return (
+    <div className={"bd-dd" + (abierto ? " abierto" : "") + (cambiado ? " cambiado" : "") + (chico ? " chico" : "")} ref={caja}>
+      <button type="button" className="bd-dd-b" aria-haspopup="listbox" aria-expanded={abierto} aria-controls={id} aria-label={`${etiqueta}: ${actual.t}`}
+        onClick={() => (abierto ? setAbierto(false) : abrir())} onKeyDown={tecla}>
+        {actual.color && <i style={{ background: actual.color }} aria-hidden="true" />}
+        <span>{actual.t}</span>
+        <svg viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" /></svg>
+      </button>
+      {abierto && (
+        <ul className="bd-dd-l" role="listbox" id={id} aria-label={etiqueta}>
+          {opciones.map((o, i) => (
+            <li key={o.v} role="option" aria-selected={o.v === valor} className={i === foco ? "foco" : undefined}
+              onMouseEnter={() => setFoco(i)} onMouseDown={(e) => { e.preventDefault(); escoger(o.v) }}>
+              {o.color ? <i style={{ background: o.color }} aria-hidden="true" /> : <i className="vacio" aria-hidden="true" />}
+              <span>{o.t}{o.nota && <small>{o.nota}</small>}</span>
+              {o.v === valor && <svg viewBox="0 0 14 10" aria-hidden="true"><path d="M1 5l4 4 8-8" /></svg>}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
