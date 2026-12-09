@@ -54,6 +54,19 @@ const desdeDe = (r: Rango): string => {
   return new Date(hoyBogota() + "T00:00:00-05:00").toISOString();
 };
 const GRIS = "#8a94a0", AMBAR = "#ffc20e";
+/* Cada vehículo con su color (distinto de los otros que están en el mapa). Sale de la placa, así el mismo vehículo
+   tiene el mismo color cada día; si dos chocan, el segundo toma el siguiente libre. */
+const COLORES_VEH = ["#1f6feb", "#e8590c", "#7c3aed", "#0ca678", "#d6336c", "#0b7285", "#f59f00", "#5c940d", "#c2255c", "#3b5bdb", "#862e9c", "#2b8a3e"];
+function coloresDe(placas: string[]): Map<string, string> {
+  const h = (t: string) => { let x = 0x811c9dc5; for (let i = 0; i < t.length; i++) { x ^= t.charCodeAt(i); x = Math.imul(x, 0x01000193) >>> 0 } return x };
+  const out = new Map<string, string>(), usados = new Set<number>();
+  for (const p of [...placas].sort()) {
+    let k = h(p) % COLORES_VEH.length;
+    for (let n = 0; n < COLORES_VEH.length && usados.has(k); n++) k = (k + 1) % COLORES_VEH.length;
+    usados.add(k); out.set(p, COLORES_VEH[k]);
+  }
+  return out;
+}
 const ESTADO_VIAJE: Record<EstadoViaje, { texto: string; clase: string }> = {
   llego: { texto: "Llegó", clase: "ok" }, en_camino: { texto: "En camino", clase: "ruta" }, en_origen: { texto: "En origen", clase: "ruta" },
   sin_salir: { texto: "Sin salir", clase: "aviso" }, sin_gps: { texto: "Sin GPS", clase: "nada" }, sin_placa: { texto: "Sin placa", clase: "nada" }, sin_zona: { texto: "Falta zona", clase: "aviso" },
@@ -262,6 +275,8 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
       const texto = estado === "dentro" ? `En ${zonaN} · ${duracion(segs)}` : estado === "transito" ? `En tránsito desde ${d.nombreZ.get(uc!.zona) ?? "?"} · ${duracion(segs)}` : "Sin pasar por una zona";
       return { v, estado, color, texto, segs, zonaN, nombre: v.placa || v.nombre };
     }).sort((a, b) => a.nombre.localeCompare(b.nombre, "es", { numeric: true }));
+    const colV = coloresDe(vehs.map((x) => x.nombre));
+    for (const x of vehs) { (x as { apagado?: boolean }).apagado = x.color === GRIS && x.texto.startsWith("Sin señal"); x.color = colV.get(x.nombre) ?? x.color }
     const enZonas = vehs.filter((x) => x.estado === "dentro").length;
     const enTransito = vehs.filter((x) => x.estado === "transito").length;
     const entradas = foto.visitas.length;
@@ -272,7 +287,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
   const zonasMapa: ZonaMapa[] = useMemo(() => (foto && calc ? foto.zonas.map((z) => ({ ...z, adentro: calc.dentro.get(z.id) ?? 0 })) : []), [foto, calc]);
   /* En el mapa solo los vehículos que mandaron ubicación en las últimas 12 h: uno de hace días (una prueba, un celular
      que ya no se usa) tapaba la etiqueta de los que sí están andando. En la pestaña Vehículos siguen todos. */
-  const vehiculosMapa: VehiculoMapa[] = useMemo(() => (calc ? calc.vehs.filter((x) => ahoraMs - Date.parse(x.v.fixEn) < 12 * 3600_000).map((x) => ({ id: x.v.id, etiqueta: x.nombre, lat: x.v.lat, lng: x.v.lng, rumbo: x.v.rumbo, estado: x.estado, color: x.color })) : []), [calc, ahoraMs]);
+  const vehiculosMapa: VehiculoMapa[] = useMemo(() => (calc ? calc.vehs.filter((x) => ahoraMs - Date.parse(x.v.fixEn) < 12 * 3600_000).map((x) => ({ id: x.v.id, etiqueta: x.nombre, lat: x.v.lat, lng: x.v.lng, rumbo: x.v.rumbo, estado: x.estado, color: x.color, apagado: (x as { apagado?: boolean }).apagado })) : []), [calc, ahoraMs]);
   const flujosMapa: FlujoMapa[] = useMemo(() => {
     if (!calc || !verFlujos) return [];
     return calc.flujos.flatMap((f) => {
@@ -529,9 +544,8 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
             </form>
           )}
           <div className="tg-leyenda" aria-hidden="true">
-            <span><i style={{ background: "#2fa66a" }} /> dentro de una zona</span>
-            <span><i style={{ background: AMBAR }} /> en tránsito</span>
-            <span><i style={{ background: GRIS }} /> sin zonas aún</span>
+            {vehiculosMapa.length === 0 ? <span>Sin vehículos con ubicación</span> : vehiculosMapa.slice(0, 10).map((v) => <span key={v.id} className={v.apagado ? "apagado" : undefined}><i style={{ background: v.color }} /> {v.etiqueta}</span>)}
+            {vehiculosMapa.some((v) => v.apagado) && <span className="apagado">claro = sin señal</span>}
           </div>
         </div>
 
