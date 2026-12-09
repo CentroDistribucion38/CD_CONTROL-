@@ -39,7 +39,8 @@ const CAPAS: Record<CapaBase, { url: string; atrib: string; sub?: string; nativo
   satelite: { url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", atrib: "Imágenes © Esri", nativo: 19 },
 };
 
-export type ZonaMapa = { id: string; nombre: string; color: string; poligono: Punto[]; adentro: number; /** escogida otra zona: esta se apaga */ apagada?: boolean };
+export type ZonaMapa = { id: string; nombre: string; color: string; poligono: Punto[]; adentro: number; /** escogida otra zona: esta se apaga */ apagada?: boolean;
+  /** la zona de la placa escogida: borde grueso con brillo para verla bien sobre el satélite */ destacada?: boolean };
 export type VehiculoMapa = { id: string; etiqueta: string; lat: number; lng: number; rumbo: number | null; estado: "dentro" | "transito" | "quieto"; color: string; /** sin señal hace rato: se pinta claro */ apagado?: boolean };
 export type FlujoMapa = { origen: Punto; destino: Punto; viajes: number; texto: string };
 /** La línea de un recorrido (parte 3): en curso en rojo; la escogida, más gruesa y encima. */
@@ -123,12 +124,12 @@ export function MapaGps({ zonas, vehiculos, flujos, capa, dibujo, alDibujar, alC
       /* EL BORDE QUE RESALTA: tres trazos encimados (oscuro ancho, blanco y el color de la zona), como las rutas de
          los mapas grandes: se ve sobre satélite, calles u oscuro. Los nombres van en la barra «Zonas» de arriba, no
          sobre el mapa (no tapan el satélite). Escogida una zona, las demás se apagan. */
-      const ap = !!z.apagada;
+      const ap = !!z.apagada, de = !!z.destacada;
       if (!ap) {
-        L.current.polygon(z.poligono, { color: "#0b0d10", weight: 9, opacity: 0.55, fill: false, interactive: false, lineJoin: "miter" }).addTo(g);
-        L.current.polygon(z.poligono, { color: "#ffffff", weight: 6, opacity: 0.9, fill: false, interactive: false, lineJoin: "miter" }).addTo(g);
+        L.current.polygon(z.poligono, { color: "#0b0d10", weight: de ? 14 : 9, opacity: de ? 0.7 : 0.55, fill: false, interactive: false, lineJoin: "miter" }).addTo(g);
+        L.current.polygon(z.poligono, { color: "#ffffff", weight: de ? 9 : 6, opacity: 1, fill: false, interactive: false, lineJoin: "miter" }).addTo(g);
       }
-      L.current.polygon(z.poligono, { color: z.color, weight: ap ? 2 : 3.5, opacity: ap ? 0.45 : 1, lineJoin: "miter", fillColor: z.color, fillOpacity: ap ? 0.05 : z.adentro > 0 ? 0.3 : 0.16, className: "tg-zona" + (z.adentro > 0 && !ap ? " activa" : "") })
+      L.current.polygon(z.poligono, { color: z.color, weight: ap ? 2 : de ? 5 : 3.5, opacity: ap ? 0.45 : 1, lineJoin: "miter", fillColor: z.color, fillOpacity: ap ? 0.05 : de ? 0.22 : z.adentro > 0 ? 0.3 : 0.16, className: "tg-zona" + (de ? " destacada" : z.adentro > 0 && !ap ? " activa" : "") })
         .bindTooltip(`${escapar(z.nombre)}${z.adentro ? ` · ${z.adentro} adentro` : ""}`, { sticky: true, className: "tg-tip" }).addTo(g);
     }
   }, [listo, zonas]);
@@ -240,12 +241,17 @@ export function MapaGps({ zonas, vehiculos, flujos, capa, dibujo, alDibujar, alC
     for (const [id, m] of marcas.current) if (!hay.has(id)) { m.remove(); marcas.current.delete(id) }
   }, [listo, vehiculos, seleccion]);
 
-  /* LA PLACA ESCOGIDA: el mapa vuela hasta ella y se acerca (nivel 19, se ve el patio y el camión); los demás
+  /* LA PLACA ESCOGIDA: el mapa vuela hasta ella y encuadra su geocerca (borde resaltado, las demás apagadas); los demás
      vehículos se apagan para ver solo esa. Si se mueve fuera de la vista, el mapa la sigue sin cambiar el zoom. */
   useEffect(() => {
     if (!listo || !seleccion) return;
     const v = vehiculos.find((x) => x.id === seleccion);
-    if (v) mapa.current.flyTo([v.lat, v.lng], Math.max(mapa.current.getZoom(), 19), { duration: 1 });
+    if (!v) return;
+    /* Si está (o estuvo por última vez) en una zona, se encuadra la geocerca completa con el camión adentro:
+       se ve el borde entero, no solo el patio a nivel 19. Fuera de zonas, se acerca al camión. */
+    const z = zonas.find((x) => x.destacada && x.poligono.length >= 3);
+    if (z) mapa.current.flyToBounds(L.current.latLngBounds([...z.poligono, [v.lat, v.lng]]), { padding: [70, 70], maxZoom: 19, duration: 1 });
+    else mapa.current.flyTo([v.lat, v.lng], Math.max(mapa.current.getZoom(), 18), { duration: 1 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listo, seleccion]);
   const posSel = seleccion ? vehiculos.find((x) => x.id === seleccion) : undefined;

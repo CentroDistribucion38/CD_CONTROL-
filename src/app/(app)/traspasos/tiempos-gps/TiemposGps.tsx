@@ -273,7 +273,14 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
     return { tiempos, tramos, flujos, centros, dentro, vehs, enZonas, enTransito, entradas, promedio: entradas ? Math.round(totalSegs / entradas) : 0 };
   }, [foto, d, ahoraIso, ahoraMs]);
 
-  const zonasMapa: ZonaMapa[] = useMemo(() => (foto && calc ? foto.zonas.map((z) => ({ ...z, adentro: calc.dentro.get(z.id) ?? 0, apagada: !!zonaSel && zonaSel.id !== z.id })) : []), [foto, calc, zonaSel]);
+  /* Zona de la placa escogida (donde está o donde la vio por última vez): se resalta y las demás se apagan. La
+     barra «Zonas» manda sobre esto. */
+  const zonaDeSel = sel ? foto?.vehiculos.find((v) => v.id === sel)?.zonaId ?? null : null;
+  useEffect(() => { if (sel) setZonaSel(null) }, [sel]);
+  const zonasMapa: ZonaMapa[] = useMemo(() => (foto && calc ? foto.zonas.map((z) => {
+    const foco = sel ? zonaDeSel : zonaSel?.id ?? null;
+    return { ...z, adentro: calc.dentro.get(z.id) ?? 0, apagada: !!foco && foco !== z.id, destacada: !!foco && foco === z.id };
+  }) : []), [foto, calc, zonaSel, zonaDeSel, sel]);
   /* En el mapa solo los vehículos que mandaron ubicación en las últimas 12 h: uno de hace días (una prueba, un celular
      que ya no se usa) tapaba la etiqueta de los que sí están andando. En la pestaña Vehículos siguen todos. */
   const vehiculosMapa: VehiculoMapa[] = useMemo(() => (calc ? calc.vehs.filter((x) => ahoraMs - Date.parse(x.v.fixEn) < 12 * 3600_000).map((x) => ({ id: x.v.id, etiqueta: x.nombre, lat: x.v.lat, lng: x.v.lng, rumbo: x.v.rumbo, estado: x.estado, color: x.color, apagado: (x as { apagado?: boolean }).apagado })) : []), [calc, ahoraMs]);
@@ -601,10 +608,10 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
           {/* LA BARRA «ZONAS»: los nombres y colores de las geocercas (no van sobre el mapa). Tocar una encuadra el mapa en ella. */}
           <div className="tg-zbar" role="group" aria-label="Zonas">
             <span className="tg-zbar-k">Zonas</span>
-            <button type="button" className="tg-zc todas" aria-pressed={!zonaSel} onClick={() => { setZonaSel(null); setAjuste((n) => n + 1) }}>Todas</button>
+            <button type="button" className="tg-zc todas" aria-pressed={!zonaSel} onClick={() => { setZonaSel(null); setSel(null); setAjuste((n) => n + 1) }}>Todas</button>
             {(foto?.zonas ?? []).map((z) => (
               <button key={z.id} type="button" className="tg-zc" aria-pressed={zonaSel?.id === z.id}
-                onClick={() => setZonaSel((a) => (a?.id === z.id ? null : { id: z.id, n: (a?.n ?? 0) + 1 }))}>
+                onClick={() => { setSel(null); setZonaSel((a) => (a?.id === z.id ? null : { id: z.id, n: (a?.n ?? 0) + 1 })) }}>
                 <i style={{ background: z.color }} />{z.nombre}<em>{calc?.dentro.get(z.id) ?? 0}</em>
               </button>
             ))}
@@ -639,8 +646,10 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
             </form>
           )}
           <div className="tg-leyenda" aria-hidden="true">
-            {vehiculosMapa.length === 0 ? <span>Sin vehículos con ubicación</span> : vehiculosMapa.slice(0, 10).map((v) => <span key={v.id} className={v.apagado ? "apagado" : undefined}><i style={{ background: v.color }} /> {v.etiqueta}</span>)}
-            {vehiculosMapa.some((v) => v.apagado) && <span className="apagado">claro = sin señal</span>}
+            {(() => { const vis = sel ? vehiculosMapa.filter((v) => v.id === sel) : vehiculosMapa; return <>
+              {vis.length === 0 ? <span>Sin vehículos con ubicación</span> : vis.slice(0, 10).map((v) => <span key={v.id} className={v.apagado ? "apagado" : undefined}><i style={{ background: v.color }} /> {v.etiqueta}</span>)}
+              {vis.some((v) => v.apagado) && <span className="apagado">claro = sin señal</span>}
+            </> })()}
           </div>
         </div>
 

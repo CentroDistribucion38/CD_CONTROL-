@@ -41,6 +41,7 @@
 .tg-mapa .leaflet-container { font-family: inherit; background: #dfe5ea }
 .tg-mapa .tg-zona { transition: fill-opacity .4s }
 .tg-mapa .tg-zona.activa { filter: drop-shadow(0 0 6px rgba(0,0,0,.25)) }
+.tg-mapa .tg-zona.destacada { filter: drop-shadow(0 0 10px rgba(255,255,255,.55)) }
 .tg-mapa .tg-etq-z { background: none; border: 0 }
 .tg-mapa .tg-etq-z .tg-etq { position: absolute; left: 0; bottom: 4px; transform: translateX(-50%) }
 .tg-mapa .tg-etq { background: transparent; border: 0; box-shadow: none; padding: 0; font: 800 .8rem "Archivo", Arial, sans-serif; color: #14161a; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 6px #fff; white-space: nowrap }
@@ -428,7 +429,7 @@
 .tg-al-tabla .tipo { font-size: .7rem; font-weight: 700; color: #7c1111; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap }
 
 /* Escogida una placa, las demás se apagan (solo se ve esa) */
-.tg-veh[data-otro="1"] { opacity: .18 }
+.tg-veh[data-otro="1"] { display: none }
 .tg-veh[data-otro="1"] .tg-placa, .tg-veh[data-otro="1"] .tg-pulso { display: none }
 
 /* Etiqueta de la geocerca: ficha blanca con la barra del color de la zona (se lee en satélite; sin bloques negros) */
