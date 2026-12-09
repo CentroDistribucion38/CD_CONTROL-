@@ -281,6 +281,7 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
           <label className="cu-campo">Placa del vehículo
             <input value={placa} onChange={(e) => setPlaca(limpiar(e.target.value))} placeholder="ABC123" maxLength={7} autoCapitalize="characters" autoComplete="off" inputMode="text" />
           </label>
+          {enCurso && <p className="cu-aviso mal" role="alert"><b>No estás mandando tu ubicación.</b> El viaje de {enCurso.origen ?? "—"} a {enCurso.destino ?? "—"} está en curso, pero el mapa no ve este vehículo. Toca <b>Empezar a compartir</b> y, cuando el celular pregunte, dale <b>Permitir</b>.</p>}
           <button type="button" className="cu-boton" onClick={empezar}>Empezar a compartir</button>
         </>)}
 
@@ -388,21 +389,74 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
       {/* MODO VIAJE (navegador): pantalla oscura y simple mientras se comparte. Oscura para gastar menos batería con la
           pantalla encendida; el celular va en el soporte, cargando. «Ver mis viajes» la quita sin dejar de compartir. */}
       {activo && !app && tapa && (
-        <div className="cu-modo" role="status" aria-live="polite">
-          <svg className="cu-modo-pin" viewBox="0 0 48 48" aria-hidden="true">
-            <path d="M24 4c-8.3 0-15 6.6-15 14.8C9 30 24 44 24 44s15-14 15-25.2C39 10.6 32.3 4 24 4Z" fill="#ffc20e" stroke="#15171a" strokeWidth="2.5" strokeLinejoin="miter" />
-            <rect x="18.5" y="13.5" width="11" height="11" fill="#fff" stroke="#15171a" strokeWidth="2.5" />
-          </svg>
-          <div className="cu-modo-placa">{placaRef.current || placa}</div>
-          <div className="cu-modo-hora">{reloj}</div>
-          <b className="cu-modo-que">{estadoTxt}</b>
-          {enCurso && rc && <small>{km(rc.km)} · {minutos(rc.inicio, null)}{enCurso.geocercaDestino ? " · se cierra solo al llegar" : ""}</small>}
-          {ultimo && <small>Último envío {ultimo.hora} · ±{Math.round(ultimo.precision)} m</small>}
-          {(mal || aviso || pausa) && <p className="cu-modo-aviso">{mal ?? pausa ?? aviso}</p>}
-          <p className="cu-modo-dice">Deja CONTROL <b>abierto</b>, en el soporte y cargando. Si bloqueas el celular o abres otra app, se deja de mandar tu ubicación.</p>
-          <div className="cu-modo-botones">
-            <button type="button" onClick={() => setTapa(false)}>Ver mis viajes</button>
-            <button type="button" className="parar" onClick={() => void pararConfirmado()}>Dejar de compartir</button>
+        <div className="cu-modo claro" role="status" aria-live="polite">
+          <div className="cu-modo-marca" aria-hidden="true">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/marca/logo-b-hd.png" alt="" /><span>BAVARIA</span>
+          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="cu-modo-agua" src="/marca/logo-b-hd.png" alt="" aria-hidden="true" />
+
+          <div className="cu-modo-cuerpo">
+            <div className="cu-modo-placa">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C8.1 2 5 5.1 5 9c0 5.2 7 13 7 13s7-7.8 7-13c0-3.9-3.1-7-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z" fill="#ffc20e" /></svg>
+              <i aria-hidden="true" />
+              <b>{placaRef.current || placa}</b>
+            </div>
+
+            <div className="cu-modo-hora">
+              <svg viewBox="0 0 48 32" aria-hidden="true"><path d="M8 14 13 5h22l5 9h3a3 3 0 0 1 3 3v8a2 2 0 0 1-2 2h-3a5 5 0 0 1-10 0H17a5 5 0 0 1-10 0H4a2 2 0 0 1-2-2v-8a3 3 0 0 1 3-3h3Zm6-1h20l-3-6H17l-3 6Z" fill="#fff" /><circle cx="12" cy="27" r="2.5" fill="#15171a" /><circle cx="36" cy="27" r="2.5" fill="#15171a" /></svg>
+              <i aria-hidden="true" />
+              <b>{reloj}</b>
+            </div>
+            <div className="cu-modo-que">
+              <svg viewBox="0 0 48 32" aria-hidden="true"><path d="M14 2h6l-4 28H2L14 2Zm14 0h6l12 28H32L28 2Z" fill="#15171a" /><path d="M23 4h2v5h-2zm0 9h2v6h-2zm0 10h2v7h-2z" fill="#15171a" /></svg>
+              <i aria-hidden="true" />
+              <b>{estadoTxt}</b>
+            </div>
+
+            {enCurso && rc && (
+              <div className="cu-modo-cifras">
+                <div>
+                  <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 13c-3 0-5 2.2-5 5 0 3.5 5 9 5 9s5-5.5 5-9c0-2.8-2-5-5-5Zm16-10c-3 0-5 2.2-5 5 0 3.5 5 9 5 9s5-5.5 5-9c0-2.8-2-5-5-5Z" fill="none" stroke="#fff" strokeWidth="2.2" /><path d="M11 25c4 0 6-2 6-5s3-5 6-5" fill="none" stroke="#fff" strokeWidth="2.2" strokeDasharray="2.5 2.5" /></svg>
+                  <b>{km(rc.km)}</b>
+                </div>
+                <div>
+                  <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="none" stroke="#fff" strokeWidth="2.6" /><path d="M16 9v8h6" fill="none" stroke="#fff" strokeWidth="2.6" /></svg>
+                  <b>{minutos(rc.inicio, null)}</b>
+                </div>
+                <div>
+                  <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 30V3" stroke="#fff" strokeWidth="2.4" /><path d="M8 4h20v14H8z" fill="#fff" /><path d="M8 4h5v4.7H8zm10 0h5v4.7h-5zM13 8.7h5v4.6h-5zm10 0h5v4.6h-5zM8 13.3h5V18H8zm10 0h5V18h-5z" fill="#15171a" /></svg>
+                  <span>{enCurso.geocercaDestino ? "Se cierra solo al llegar" : "Al llegar toca Llegué"}</span>
+                </div>
+              </div>
+            )}
+
+            {ultimo && (
+              <div className="cu-modo-fila">
+                <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="none" stroke="#fff" strokeWidth="2.6" /><path d="M16 9v8h6" fill="none" stroke="#fff" strokeWidth="2.6" /></svg>
+                <i aria-hidden="true" />
+                <span>Último envío: <b>{ultimo.hora}</b> · ±{Math.round(ultimo.precision)} m</span>
+              </div>
+            )}
+
+            {(mal || aviso || pausa) && <p className="cu-modo-aviso mal">{mal ?? pausa ?? aviso}</p>}
+            <div className="cu-modo-aviso">
+              <svg viewBox="0 0 48 42" aria-hidden="true"><path d="M24 2 46 40H2L24 2Z" fill="#ffc20e" /><path d="M22 14h4l-.6 14h-2.8L22 14Zm2 18a2.4 2.4 0 1 1 0 4.8 2.4 2.4 0 0 1 0-4.8Z" fill="#15171a" /></svg>
+              <i aria-hidden="true" />
+              <p><b>Deja CONTROL abierto,</b> en el soporte y cargando. Si bloqueas el celular o abres otra app, se deja de mandar tu ubicación.</p>
+            </div>
+
+            <div className="cu-modo-botones">
+              <button type="button" onClick={() => setTapa(false)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 3 10.5l7.5 3L13.5 21 21 3Z" fill="#fff" /></svg>
+                <i aria-hidden="true" />Ver mis viajes
+              </button>
+              <button type="button" className="parar" onClick={() => void pararConfirmado()}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3" fill="#fff" /><circle cx="6" cy="12" r="3" fill="#fff" /><circle cx="18" cy="19" r="3" fill="#fff" /><path d="m8.6 10.7 6.8-4m-6.8 6.6 6.8 4" stroke="#fff" strokeWidth="2" /></svg>
+                <i aria-hidden="true" />Dejar de compartir
+              </button>
+            </div>
           </div>
         </div>
       )}
