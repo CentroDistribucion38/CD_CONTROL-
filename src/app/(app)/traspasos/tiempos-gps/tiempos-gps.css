@@ -628,3 +628,10 @@
 .bd-zona .n { font: 800 .8rem "Archivo", Arial, sans-serif } .bd-zona .n.g { font-weight: 600; font-size: .72rem }
 @media (max-width: 1280px) { .bd-cuerpo { grid-template-columns: 1fr } .bd-lado { display: grid; grid-template-columns: 1fr 1fr } .bd-kpis { grid-template-columns: repeat(3, 1fr) } }
 @media (max-width: 760px) { .bd-placas { grid-template-columns: 1fr } .bd-lado { grid-template-columns: 1fr } .bd-kpis { grid-template-columns: repeat(2, 1fr) } .bd-acc { margin-left: 0; width: 100% } .bd-acc .tg-btn { flex: 1 } }
+
+.bd-ev[tabindex] { cursor: help }
+.bd-ev[tabindex]:focus-visible { outline: 2px solid var(--tg-amarillo); outline-offset: 1px }
+.bd-tip { position: fixed; z-index: 2000; width: 280px; transform: translate(-50%, -100%); background: var(--tg-tinta); color: #fff; border-top: 3px solid var(--tg-amarillo); padding: 9px 12px; font: 600 .76rem/1.4 "Archivo", Arial, sans-serif; box-shadow: 0 8px 22px rgba(0,0,0,.3); pointer-events: none }
+.bd-tip::after { content: ""; position: absolute; left: 50%; bottom: -6px; margin-left: -6px; border: 6px solid transparent; border-bottom: 0; border-top-color: var(--tg-tinta) }
+.bd-tip.abajo { transform: translate(-50%, 0); border-top: 0; border-bottom: 3px solid var(--tg-amarillo) }
+.bd-tip.abajo::after { bottom: auto; top: -6px; border-top: 0; border-bottom: 6px solid var(--tg-tinta) }
