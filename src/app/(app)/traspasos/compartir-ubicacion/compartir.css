@@ -1,4 +1,4 @@
-.cu { max-width: 520px; margin: 0 auto; font-family: Arial, Helvetica, sans-serif; color: #15171a }
+.cu { width: 100%; max-width: 520px; min-width: 0; margin: 0 auto; font-family: Arial, Helvetica, sans-serif; color: #15171a }
 .cu-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px 12px; background: #fff; color: #15171a; border: 1px solid #d8dce0; border-bottom: 4px solid #ffc20e }
 .cu-cab p { margin: 0 0 2px; font: 700 .66rem "IBM Plex Mono", ui-monospace, monospace; letter-spacing: .16em; text-transform: uppercase; color: #5a6470 }
 .cu-cab h1 { margin: 0; font-size: 1.25rem; line-height: 1.15 }
@@ -168,3 +168,11 @@
 .cu-modo.claro .cu-modo-botones button i { background: #ffc20e }
 .cu-modo.claro .cu-modo-marca span { color: #fff }
 .cu-modo.claro .cu-modo-cifras svg path[fill="#15171a"] { fill: #fff; stroke: none }
+
+/* EN EL CELULAR: el campo de la placa tiene un ancho propio de 20 letras (con la letra grande y espaciada pasaba de
+   370 px) y, como va dentro de columnas flex, empujaba la tarjeta fuera de la pantalla: la página quedaba más ancha
+   que el celular, cortada a la derecha y con una franja blanca. Todo lo de adentro se encoge al ancho que hay. */
+.cu-caja, .cu-campo, .cu-viajes, .cu-actual, .cu-lista, .cu-viaje { min-width: 0 }
+.cu-campo input { width: 100%; min-width: 0 }
+.cu-boton, .cu-check, .cu-parar { max-width: 100% }
+@media (max-width: 420px) { .cu-campo input { font-size: 1.45rem; letter-spacing: .1em } }
