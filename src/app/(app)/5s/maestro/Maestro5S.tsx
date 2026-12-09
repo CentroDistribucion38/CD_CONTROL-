@@ -337,7 +337,11 @@ export function Maestro5S({ meta, areas, responsables, puntos, zonas = [], forma
               {puedeEditar && <button type="button" className="s5-bt osc" style={{ alignSelf: "end" }}
                 onClick={() => setEdit({ que: "punto", v: { area_id: para || null, pesoTxt: "1", exige_foto: false, formato_id: fmt.id, s: fmt.secciones[0]?.clave } })}>+ Nuevo punto</button>}
             </div>
-            <p>{areaPara ? `Los ${generales} generales y los propios de ${areaPara.nombre}. Un punto propio solo se le pregunta a esta área.` : "Estos puntos se le preguntan a todas las áreas. Cada punto es de una sección."}</p>
+            <p>{areaPara
+              ? (propios(areaPara.id)
+                ? `${areaPara.nombre} tiene ${propios(areaPara.id)} preguntas propias en este formato: se le preguntan solo esas (las ${generales} generales no le aplican).`
+                : `${areaPara.nombre} no tiene preguntas propias: se le preguntan las ${generales} generales. Al crearle una propia, su checklist pasa a ser solo las suyas.`)
+              : "Estos puntos se le preguntan a todas las áreas que no tengan preguntas propias. Cada punto es de una sección."}</p>
           </header>
           {fmt.secciones.map((s) => {
             const de = verPuntos.filter((p) => p.s === s.clave);

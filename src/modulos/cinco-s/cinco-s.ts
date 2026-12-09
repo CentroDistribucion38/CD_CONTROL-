@@ -98,8 +98,12 @@ export type Hallazgo5S = {
 /** Los puntos que se le preguntan a un área en un formato: los generales (sin área) y los suyos, activos, por sección y orden. */
 export function checklistDe(puntos: Punto5S[], areaId: string | null, formato: Formato5S = FORMATO_5S): Punto5S[] {
   const iS = (s: ClaveS) => { const i = formato.secciones.findIndex((x) => x.clave === s); return i < 0 ? 99 : i };
-  return puntos
-    .filter((p) => p.activo && (p.area_id === null || p.area_id === areaId) && (!formato.id || !p.formato_id || p.formato_id === formato.id))
+  const delFmt = puntos.filter((p) => p.activo && (!formato.id || !p.formato_id || p.formato_id === formato.id));
+  /* PREGUNTAS PROPIAS DEL ÁREA = SU CHECKLIST. Si el área tiene preguntas propias en este formato, se le preguntan
+     SOLO esas (p. ej. el ALMACÉN DE REPUESTOS en la PTL: las generales son de producción y no le aplican).
+     Un área sin preguntas propias responde las generales. */
+  const propias = areaId ? delFmt.filter((p) => p.area_id === areaId) : [];
+  return (propias.length ? propias : delFmt.filter((p) => p.area_id === null))
     .sort((a, b) => iS(a.s) - iS(b.s) || a.orden - b.orden || a.pregunta.localeCompare(b.pregunta));
 }
 
