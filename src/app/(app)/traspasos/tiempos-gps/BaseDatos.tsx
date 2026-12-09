@@ -173,21 +173,29 @@ export function BaseDatos({ supabase, movs, placas, zonas, desde, rango, rangos,
   const bajar = async () => {
     setBajando(true);
     try {
-      const X = await import("xlsx");
-      const libro = X.utils.book_new();
-      const mov = filtrados.map((m) => ({ Fecha: fecha(m.ini), Entra: hora(m.ini), Sale: m.fin ? hora(m.fin) : "sigue", Placa: m.placa, Evento: EVENTO[m.tipo], Dónde: m.donde,
-        "Duró (h:mm)": hm(m.segundos), "Minutos": Math.round(m.segundos / 60), "Normal (h:mm)": m.normal ? hm(m.normal) : "", "Diferencia (min)": m.normal ? Math.round((m.segundos - m.normal) / 60) : "",
-        "Pasó de lo normal": m.larga ? "Sí" : "", "Lo manda": m.quien ?? "" }));
-      X.utils.book_append_sheet(libro, X.utils.json_to_sheet(mov), "Movimientos");
+      const { armarLibroGps } = await import("./libroGps");
+      let puntos: Punto[] = [], lista: Aviso[] = avisosF;
       if (!enDemo) {
-        let c = supabase.from("gps_posiciones").select("placa, lat, lng, precision, velocidad, rumbo, en").gte("en", desde);
+        let c = supabase.from("gps_posiciones").select("id, placa, lat, lng, precision, velocidad, rumbo, en").gte("en", desde);
         if (elegidas.size) c = c.in("placa", claves);
         const r = await c.order("en", { ascending: false }).limit(20000);
-        X.utils.book_append_sheet(libro, X.utils.json_to_sheet(((r.data ?? []) as Punto[]).map((p) => ({ Fecha: fecha(p.en), Hora: horaS(p.en), Placa: p.placa, Latitud: p.lat, Longitud: p.lng,
-          "Velocidad (km/h)": p.velocidad == null ? "" : Math.round(p.velocidad * 3.6), "Precisión (m)": p.precision == null ? "" : Math.round(p.precision), Rumbo: p.rumbo == null ? "" : Math.round(p.rumbo) }))), "Puntos GPS");
-        if (avisosF.length) X.utils.book_append_sheet(libro, X.utils.json_to_sheet(avisosF.map((a) => ({ Fecha: fecha(a.en), Hora: hora(a.en), Placa: a.placa ?? "", Tipo: AVISO[a.tipo] ?? a.tipo, Aviso: a.titulo, Detalle: a.cuerpo, Celulares: a.enviadas }))), "Alertas");
+        puntos = (r.data ?? []) as Punto[];
+        if (sub !== "al") {
+          const a = await supabase.from("gps_alertas_enviadas").select("id, tipo, placa, titulo, cuerpo, enviadas, en").gte("en", desde).order("en", { ascending: false }).limit(2000);
+          lista = ((a.data ?? []) as Aviso[]).filter((x) => pasaPlaca(x.placa) && (!q || `${x.placa ?? ""} ${x.titulo} ${x.cuerpo}`.toLowerCase().includes(q)));
+        }
       }
-      X.writeFile(libro, `tiempos-gps-${new Date().toLocaleDateString("sv", { timeZone: TZ })}.xlsx`);
+      const filtros = [
+        elegidas.size ? `placas ${placas.filter((p) => elegidas.has(p.id)).map((p) => p.placa).join(", ")}` : "todas las placas",
+        zona ? (zona === "__fuera" ? "fuera de las zonas" : `zona ${zona}`) : "", evento ? EVENTO[evento].toLowerCase() : "",
+        soloLargas ? "solo lo que pasó de lo normal" : "", q ? `«${busca.trim()}»` : "",
+      ].filter(Boolean).join(" · ");
+      const blob = await armarLibroGps({ movs: filtrados, puntos, avisos: lista, periodo: rangos.find(([r]) => r === rango)?.[1] ?? "", filtros, normalesZona });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `tiempos-gps-${new Date().toLocaleDateString("sv", { timeZone: TZ })}.xlsx`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     } finally { setBajando(false) }
   };
 
