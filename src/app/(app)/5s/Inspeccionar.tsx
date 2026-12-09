@@ -451,7 +451,7 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
               <li key={s.clave}>
                 <span>{s.corto}{s.corto.toLowerCase() !== s.nombre.toLowerCase() && <> <em>{s.nombre}</em></>}</span>
                 <div aria-hidden><i style={{ width: `${s.pct ?? 0}%` }} className={s.pct != null && s.pct < meta ? "bajo" : ""} /></div>
-                <b>{s.pct == null ? "—" : Math.round(s.pct)}</b>
+                <b title={`${s.hechos} de ${s.puntos} respondidas`}>{s.pct == null ? `${s.hechos}/${s.puntos}` : `${Math.round(s.pct)} %`}</b>
               </li>
             ))}
           </ul>
