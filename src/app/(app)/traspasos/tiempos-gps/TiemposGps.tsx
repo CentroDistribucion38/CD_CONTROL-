@@ -332,13 +332,15 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
   const rutasMapa: RutaMapa[] = useMemo(() => {
     const out: RutaMapa[] = [];
     for (const [pl, pts] of enVia) {
-      if (ruta && placaClave(ruta.placa) === placaClave(pl)) continue;
+      if (ruta && repite > 0 && placaClave(ruta.placa) === placaClave(pl)) continue;
       if (placaSel && placaClave(placaSel) !== placaClave(pl)) continue;   /* escogida una placa, solo la suya */
       out.push({ id: `via:${pl}`, puntos: pts.map((q) => [q[0], q[1]] as Punto), enCurso: true, sel: false, color: colorDe.get(placaClave(pl)), texto: `${pl} · en tránsito desde ${hhmm(new Date(pts[0][2] * 1000).toISOString())}` });
     }
-    if (ruta && ruta.puntos.length > 1) out.push({ id: `placa:${ruta.placa}`, puntos: ruta.puntos.map((q) => [q[0], q[1]] as Punto), enCurso: false, sel: true, color: colorDe.get(placaClave(ruta.placa)), texto: `${ruta.placa} · su ruta en el periodo` });
+    /* La ruta completa (línea roja) solo sale cuando se pide con «Ver su ruta en el mapa». */
+    if (ruta && repite > 0 && ruta.puntos.length > 1) out.push({ id: `placa:${ruta.placa}`, puntos: ruta.puntos.map((q) => [q[0], q[1]] as Punto), enCurso: false, sel: true, color: colorDe.get(placaClave(ruta.placa)), texto: `${ruta.placa} · su ruta en el periodo` });
     return out;
-  }, [enVia, ruta, colorDe, placaSel]);
+  }, [enVia, ruta, colorDe, placaSel, repite]);
+  useEffect(() => { setRepite(0) }, [sel]);
   const puntosRuta = useMemo(() => (ruta ? ruta.puntos.map((q) => [q[0], q[1]] as Punto) : []), [ruta]);
 
   /* OCIO: las paradas filtradas por zona (o fuera de las zonas) y por placa; en el mapa, las de la pestaña Ocio o las
@@ -947,6 +949,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
             </ol>
             <div className="tg-det-acc">
               <button type="button" className="tg-btn tg-btn-ruta" disabled={puntosRuta.length < 2} onClick={() => setRepite((n) => n + 1)}><svg viewBox="0 0 14 16" aria-hidden="true"><path d="M1 1l12 7-12 7z" /></svg>{repite ? "Repetir otra vez" : "Ver su ruta en el mapa"}</button>
+              {repite > 0 && <button type="button" className="tg-btn" onClick={() => setRepite(0)}>Ocultar la ruta</button>}
             </div>
           </>) : (
             <div className="tg-det-vacio">
