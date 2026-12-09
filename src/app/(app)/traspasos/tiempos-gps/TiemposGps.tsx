@@ -15,6 +15,7 @@ import { alertasDe, calorPorHora, corto, esLarga, SIN_SENAL_S, lineaDeTiempo, no
 import { LineaTiempo, CalorEspera } from "./LineaTiempo";
 import { AvisosCelular } from "./AvisosCelular";
 import { ElegirColor } from "./ElegirColor";
+import { BaseDatos, type MovBD } from "./BaseDatos";
 
 /* ===================================================================
    TIEMPOS GPS — el mapa de los vehículos y sus tiempos por zona
@@ -108,6 +109,8 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
   const [rango, setRango] = useState<Rango>("hoy");
   const [capa, setCapa] = useState<CapaBase>("satelite");
   const [tab, setTab] = useState<Pestania>("ahora");
+  /* Mapa (lo de siempre) o Base de datos (todo lo del periodo en tabla, con filtros por placa y Excel). */
+  const [vista, setVista] = useState<"mapa" | "datos">("mapa");
   const [sel, setSel] = useState<string | null>(null);
   const [dibujo, setDibujo] = useState<null | "rect" | "poli" | "punto">(null);
   const [nueva, setNueva] = useState<{ poligono: Punto[]; nombre: string; color: string; punto: string } | null>(null);
@@ -526,6 +529,26 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
   }, [foto, d, calc, seg3, paradas, ahoraMs]);
   const placaDet = placas.find((p) => p.id === sel) ?? null;
 
+  /* BASE DE DATOS: el flujo de cada placa aplanado en filas (zona, tramo y cada parada en vía). Sin historia para
+     sacar «lo normal», el tope es 45 min (el mismo que usan las alertas). */
+  const movsBD: MovBD[] = useMemo(() => {
+    const quien = new Map((foto?.vehiculos ?? []).map((v) => [v.id, v.quien ?? null]));
+    const out: MovBD[] = [];
+    for (const p of placas) {
+      p.pasos.forEach((q, i) => {
+        const base = { vehiculo: p.id, placa: p.placa, color: p.color, quien: quien.get(p.id) ?? null };
+        if (q.tipo === "zona") {
+          out.push({ ...base, key: `${p.id}:z${i}`, tipo: "zona", donde: q.zona, colorDonde: q.color, zona: q.zona, ini: q.ini, fin: q.fin, segundos: q.segundos, normal: q.normal ?? 45 * 60, larga: q.larga });
+        } else {
+          out.push({ ...base, key: `${p.id}:t${i}`, tipo: "transito", donde: q.destino ? `${q.origen} → ${q.destino}` : `saliendo de ${q.origen}`, colorDonde: GRIS, zona: null, ini: q.ini, fin: q.fin, segundos: q.segundos, normal: q.normal ?? (q.destino ? 45 * 60 : null), larga: q.larga });
+          q.via.forEach((v, j) => out.push({ ...base, key: `${p.id}:v${i}-${j}`, tipo: "via", donde: "fuera de las zonas", colorDonde: "#e8590c", zona: null, ini: v.inicio, fin: v.sigue ? null : v.fin, segundos: v.segundos, normal: null, larga: false }));
+        }
+      });
+    }
+    return out;
+  }, [placas, foto]);
+  const normalesZonaBD = useMemo(() => new Map([...(seg3?.normales.zona ?? new Map())].map(([z, x]) => [z as string, (x as { normal: number | null }).normal ?? null])), [seg3]);
+
   /* RANKING POR ZONA: espera, ocio y qué placas se demoran más en cada una. */
   const ranking = useMemo(() => {
     if (!calc || !foto || !d) return [];
@@ -575,15 +598,19 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
           <h1>Seguimiento de flota</h1>
         </div>
         <div className="tg-controles">
+          <div className="tg-seg tg-vista" role="group" aria-label="Vista">
+            <button type="button" aria-pressed={vista === "mapa"} onClick={() => setVista("mapa")}>Mapa</button>
+            <button type="button" aria-pressed={vista === "datos"} onClick={() => setVista("datos")}>Base de datos</button>
+          </div>
           <button type="button" className="tg-btn tg-btn-avisos" onClick={() => setVerAvisos(true)}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4z" /><path d="M10 20a2 2 0 0 0 4 0" /></svg>Avisos al celular
           </button>
-          <div className="tg-seg" role="group" aria-label="Periodo">
+          {vista === "mapa" && <div className="tg-seg" role="group" aria-label="Periodo">
             {RANGOS.map(([k, et]) => <button key={k} type="button" aria-pressed={rango === k} onClick={() => setRango(k)}>{et}</button>)}
-          </div>
-          <div className="tg-seg" role="group" aria-label="Fondo del mapa">
+          </div>}
+          {vista === "mapa" && <div className="tg-seg" role="group" aria-label="Fondo del mapa">
             {([["calles", "Calles"], ["oscuro", "Oscuro"], ["satelite", "Satélite"]] as [CapaBase, string][]).map(([k, et]) => <button key={k} type="button" aria-pressed={capa === k} onClick={() => setCapa(k)}>{et}</button>)}
-          </div>
+          </div>}
         </div>
       </header>
 
@@ -603,6 +630,16 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
         </button>
       </section>
 
+      {verAvisos && <AvisosCelular cerrar={() => setVerAvisos(false)} />}
+
+      {vista === "datos" ? (
+        <BaseDatos supabase={supabase} movs={movsBD} enDemo={enDemo} ahoraIso={ahoraIso} normalesZona={normalesZonaBD}
+          placas={placas.map((p) => ({ id: p.id, placa: p.placa, color: p.color, quien: foto?.vehiculos.find((v) => v.id === p.id)?.quien ?? null }))
+            .sort((a, b) => a.placa.localeCompare(b.placa, "es", { numeric: true }))}
+          zonas={(foto?.zonas ?? []).map((z) => ({ nombre: z.nombre, color: z.color }))}
+          desde={desdeDe(rango)} rango={rango} rangos={RANGOS} setRango={setRango as (r: never) => void}
+          alVer={(veh) => { setVista("mapa"); setSel(veh); setRepite(0); setTab("placas") }} />
+      ) : (<>
       <div className="tg-cuerpo tres">
         <div className={"tg-mapa-col con-barra" + (dibujo ? " dibujando" : "")}>
           {/* LA BARRA «ZONAS»: los nombres y colores de las geocercas (no van sobre el mapa). Tocar una encuadra el mapa en ella. */}
@@ -961,8 +998,6 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
         </section>
       </div>
 
-      {verAvisos && <AvisosCelular cerrar={() => setVerAvisos(false)} />}
-
       <div className="tg-abajo">
       {seg3 && (
         <LineaTiempo filas={seg3.filas} desde={seg3.ventana.ini} hasta={seg3.ventana.fin} ahora={ahoraIso} rango={rango}
@@ -973,6 +1008,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
         <CalorEspera calor={seg3.calor} normales={seg3.normales.zona} colores={new Map((foto?.zonas ?? []).map((z) => [z.nombre, z.color]))} />
       )}
       </div>
+      </>)}
     </div>
   );
 }
