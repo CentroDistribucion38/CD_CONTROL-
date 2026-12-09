@@ -408,3 +408,21 @@
 .tg-pasos li.p-tramo b { font-weight: 600; color: #4a515b }
 .tg-pasos li.mal > small b { color: var(--tg-rojo) }
 .tg-rec-l .tg-sw { margin-right: 6px }
+
+/* Pantalla completa del mapa (doble clic o botón) */
+.tg-mapa-col:fullscreen, .tg-mapa-col.pantalla { width: 100vw; height: 100vh; max-height: none; min-height: 0; border: 0 }
+.tg-mapa-col.pantalla { position: fixed; inset: 0; z-index: 1000 }
+.tg-pantalla { position: absolute; top: 10px; right: 10px; z-index: 900; width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 1px solid var(--tg-tinta); background: #fff; cursor: pointer }
+.tg-pantalla svg { width: 22px; height: 22px; fill: none; stroke: var(--tg-tinta); stroke-width: 2.2; stroke-linecap: square }
+.tg-pantalla:hover { background: var(--tg-amarillo) }
+.tg-pantalla:focus-visible { outline: 3px solid #1d9bd1; outline-offset: 1px }
+
+/* Alertas en tabla: placa · dónde · qué · lleva (h:mm) · normal */
+.tg-al-tabla { width: 100%; border-collapse: collapse; font-size: .8rem }
+.tg-al-tabla th { padding: 5px 6px; text-align: left; font-size: .64rem; letter-spacing: .06em; text-transform: uppercase; color: var(--tg-gris); border-bottom: 2px solid var(--tg-tinta); white-space: nowrap }
+.tg-al-tabla td { padding: 6px; border-bottom: 1px solid var(--tg-linea); vertical-align: top }
+.tg-al-tabla tr { cursor: pointer }
+.tg-al-tabla tbody tr:hover td { background: #fffbe8 }
+.tg-al-tabla .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap }
+.tg-al-tabla td.lleva b { color: var(--tg-rojo); font-size: .92rem }
+.tg-al-tabla .tipo { font-size: .7rem; font-weight: 700; color: #7c1111; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap }

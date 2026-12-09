@@ -82,7 +82,9 @@ export function MapaGps({ zonas, vehiculos, flujos, capa, dibujo, alDibujar, alC
     cargarLeaflet().then((leaf) => {
       if (!vivo || !caja.current || mapa.current) return;
       L.current = leaf;
-      const m = leaf.map(caja.current, { zoomControl: false, zoomSnap: 0.25 }).setView(centroInicial, 16);
+      /* Zoom fino con la rueda (medio nivel por paso, hasta ver la calle de cerca); el doble clic NO acerca: abre o cierra
+         la pantalla completa. */
+      const m = leaf.map(caja.current, { zoomControl: false, zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 140, wheelDebounceTime: 20, doubleClickZoom: false, maxZoom: 22 }).setView(centroInicial, 16);
       leaf.control.zoom({ position: "bottomright" }).addTo(m);
       m.attributionControl.setPrefix(false);
       grupoZonas.current = leaf.layerGroup().addTo(m);
@@ -92,6 +94,7 @@ export function MapaGps({ zonas, vehiculos, flujos, capa, dibujo, alDibujar, alC
       grupoDibujo.current = leaf.layerGroup().addTo(m);
       grupoEdicion.current = leaf.layerGroup().addTo(m);
       m.on("click", () => { if (!dibujando.current) cb.current.alSeleccionar(null) });
+      m.on("dblclick", () => { if (!dibujando.current) alternarRef.current() });
       mapa.current = m;
       setTimeout(() => m.invalidateSize(), 60);
       if (typeof ResizeObserver !== "undefined" && caja.current) { obs = new ResizeObserver(() => m.invalidateSize()); obs.observe(caja.current) }
@@ -106,7 +109,7 @@ export function MapaGps({ zonas, vehiculos, flujos, capa, dibujo, alDibujar, alC
     if (!listo) return;
     const c = CAPAS[capa];
     base.current?.remove();
-    base.current = L.current.tileLayer(c.url, { attribution: c.atrib, subdomains: c.sub ?? "abc", maxZoom: 20, maxNativeZoom: c.nativo }).addTo(mapa.current);
+    base.current = L.current.tileLayer(c.url, { attribution: c.atrib, subdomains: c.sub ?? "abc", maxZoom: 22, maxNativeZoom: c.nativo }).addTo(mapa.current);
     base.current.bringToBack();
     caja.current?.setAttribute("data-capa", capa);
   }, [listo, capa]);
@@ -288,7 +291,7 @@ export function MapaGps({ zonas, vehiculos, flujos, capa, dibujo, alDibujar, alC
     return () => {
       m.off("click", clic); m.off("mousemove", mover); m.off("dblclick", doble);
       document.removeEventListener("keydown", tecla);
-      m.getContainer().style.cursor = ""; m.doubleClickZoom.enable();
+      m.getContainer().style.cursor = "";
       dibujando.current = false;
       g.clearLayers();
     };
@@ -330,8 +333,33 @@ export function MapaGps({ zonas, vehiculos, flujos, capa, dibujo, alDibujar, alC
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listo, edPol, edColor, llaveEd]);
 
+  /* PANTALLA COMPLETA: doble clic en el mapa o el botón. Con la API del navegador si existe (Esc la cierra); si no
+     (iPhone), la columna del mapa se fija encima de todo. */
+  const [completa, setCompleta] = useState(false);
+  const alternar = () => {
+    const col = (caja.current?.closest(".tg-mapa-col") as HTMLElement | null) ?? caja.current?.parentElement ?? null;
+    if (!col) return;
+    if (document.fullscreenElement) { void document.exitFullscreen(); return }
+    if (col.classList.contains("pantalla")) { col.classList.remove("pantalla"); setCompleta(false); return }
+    if (col.requestFullscreen) col.requestFullscreen().catch(() => { col.classList.add("pantalla"); setCompleta(true) });
+    else { col.classList.add("pantalla"); setCompleta(true) }
+  };
+  const alternarRef = useRef(alternar);
+  alternarRef.current = alternar;
+  useEffect(() => {
+    const f = () => { setCompleta(!!document.fullscreenElement); setTimeout(() => mapa.current?.invalidateSize(), 80) };
+    document.addEventListener("fullscreenchange", f);
+    return () => document.removeEventListener("fullscreenchange", f);
+  }, []);
+  useEffect(() => { setTimeout(() => mapa.current?.invalidateSize(), 80) }, [completa]);
+
   return (
     <div className="tg-mapa-caja">
+      <button type="button" className="tg-pantalla" onClick={alternar} aria-label={completa ? "Salir de pantalla completa" : "Ver el mapa en pantalla completa"} title={completa ? "Salir (Esc o doble clic)" : "Pantalla completa (o doble clic en el mapa)"}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">{completa
+          ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+          : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}</svg>
+      </button>
       <div ref={caja} className="tg-mapa" role="application" aria-label="Mapa de zonas y vehículos" />
       {!listo && !error && <p className="tg-mapa-msg">Cargando el mapa…</p>}
       {error && <p className="tg-mapa-msg mal" role="alert">{error}</p>}
