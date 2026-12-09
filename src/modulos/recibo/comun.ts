@@ -76,7 +76,7 @@ export function resumenRecibo(estibas: { codigo: string; boom: boolean; cajas: n
     else if (m && m.familia === "envase") {
       /* EL ENVASE SIEMPRE LLEGA EN SU CAJA: entran las cajas y los envases (cajas × unidades por caja del maestro). */
       const u = Number(m.boom_unidades) > 0 ? Number(m.boom_unidades) : 1;
-      for (const [c, k] of partesBoom(m)) sumar(c, cajas * k, 1, c === m.codigo ? `${u} por caja` : `cajas del ${m.codigo}`);
+      for (const [c, k] of partesBoom(m)) sumar(c, cajas * k, 1, c === m.codigo ? `${u} por caja${m.boom_caja ? "" : " · falta su caja en el Maestro"}` : `cajas del ${m.codigo}`);
     }
     else sumar(e.codigo, cajas, 1, "", e.descripcion);
   }
