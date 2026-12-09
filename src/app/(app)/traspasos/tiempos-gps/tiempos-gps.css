@@ -390,3 +390,7 @@
 .tg-av-tabla input[type="checkbox"] { width: 20px; height: 20px; accent-color: #c99700; cursor: pointer }
 .tg-av-tabla tr.con td:first-child { box-shadow: inset 4px 0 0 var(--tg-amarillo) }
 @media (max-width: 640px) { .tg-av-tabla .c { width: 64px } .tg-modal-fondo { padding: 0; place-items: stretch } .tg-modal { max-height: 100vh; border-left: 0; border-right: 0 } }
+
+/* Cada vehículo con su color; el que no manda hace rato se ve claro */
+.tg-veh[data-apagado="1"] { opacity: .5 }
+.tg-leyenda span.apagado { opacity: .55 }

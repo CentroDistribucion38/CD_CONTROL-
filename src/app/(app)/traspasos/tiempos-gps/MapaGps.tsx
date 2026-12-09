@@ -40,7 +40,7 @@ const CAPAS: Record<CapaBase, { url: string; atrib: string; sub?: string; nativo
 };
 
 export type ZonaMapa = { id: string; nombre: string; color: string; poligono: Punto[]; adentro: number };
-export type VehiculoMapa = { id: string; etiqueta: string; lat: number; lng: number; rumbo: number | null; estado: "dentro" | "transito" | "quieto"; color: string };
+export type VehiculoMapa = { id: string; etiqueta: string; lat: number; lng: number; rumbo: number | null; estado: "dentro" | "transito" | "quieto"; color: string; /** sin señal hace rato: se pinta claro */ apagado?: boolean };
 export type FlujoMapa = { origen: Punto; destino: Punto; viajes: number; texto: string };
 /** La línea de un recorrido (parte 3): en curso en rojo; la escogida, más gruesa y encima. */
 export type RutaMapa = { id: string; puntos: Punto[]; enCurso: boolean; sel: boolean; texto: string };
@@ -208,7 +208,7 @@ export function MapaGps({ zonas, vehiculos, flujos, capa, dibujo, alDibujar, alC
       }
       const el: HTMLElement | undefined = m.getElement();
       if (el) {
-        el.dataset.estado = v.estado; el.dataset.sel = seleccion === v.id ? "1" : "";
+        el.dataset.estado = v.estado; el.dataset.sel = seleccion === v.id ? "1" : ""; el.dataset.apagado = v.apagado ? "1" : "";
         el.style.setProperty("--c", v.color);
         const placa = el.querySelector(".tg-placa"); if (placa && placa.textContent !== v.etiqueta) placa.textContent = v.etiqueta;
         const fl = el.querySelector<HTMLElement>(".tg-flecha"); if (fl) fl.style.transform = `rotate(${v.rumbo ?? 0}deg)`;
@@ -288,6 +288,9 @@ export function MapaGps({ zonas, vehiculos, flujos, capa, dibujo, alDibujar, alC
     if (pts.length) mapa.current.fitBounds(L.current.latLngBounds(pts), { padding: [70, 70], maxZoom: 18 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listo, llaveEd]);
+  /* Se rehace SOLO si cambian los puntos, el color o la zona: antes dependía del objeto `edicion`, que es nuevo en cada
+     render (el reloj de la pantalla renderiza cada segundo) y borraba el cuadrito a mitad del arrastre. */
+  const edPol = edicion?.poligono ?? null, edColor = edicion?.color ?? null;
   useEffect(() => {
     if (!listo) return;
     const g = grupoEdicion.current, leaf = L.current;
@@ -309,7 +312,8 @@ export function MapaGps({ zonas, vehiculos, flujos, capa, dibujo, alDibujar, alC
       const mk = leaf.marker(mid, { icon: medio, zIndexOffset: 800, keyboard: false, title: "Agregar una esquina aquí" }).addTo(g);
       mk.on("click", (e: any) => { leaf.DomEvent.stopPropagation(e); const n = [...pts]; n.splice(k + 1, 0, mid); cb.current.alEditar?.(n) });
     });
-  }, [listo, edicion]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listo, edPol, edColor, llaveEd]);
 
   return (
     <div className="tg-mapa-caja">
