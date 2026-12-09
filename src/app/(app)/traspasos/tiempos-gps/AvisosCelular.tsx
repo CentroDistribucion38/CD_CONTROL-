@@ -154,7 +154,7 @@ export function AvisosCelular({ cerrar }: { cerrar: () => void }) {
                   </tbody>
                 </table>
               </div>
-              <p className="tg-nota">Cada persona marcada tiene que abrir CONTROL en su celular y tocar <b>Activar avisos aquí</b> una vez. En rojo, los que están en la lista sin ningún equipo activo. <b>Sin señal</b>: un viaje en curso lleva 3 min sin mandar ubicación (celular bloqueado o sin datos). <b>Parado</b>: 15 min sin moverse fuera de las zonas. <b>Espera larga</b>: mucho más que lo normal en una zona. <b>Llegó</b> y <b>Salió</b>: cada viaje.</p>
+              <p className="tg-nota">Cada persona marcada tiene que abrir CONTROL en su celular y tocar <b>Activar avisos aquí</b> una vez. En rojo, los que están en la lista sin ningún equipo activo. <b>Sin señal</b>: un vehículo que iba fuera de las zonas lleva 3 min sin mandar ubicación (celular bloqueado o sin datos). <b>Parado</b>: 15 min sin moverse fuera de las zonas. <b>Espera larga</b>: mucho más que lo normal en una zona. <b>Llegó</b> y <b>Salió</b>: cada entrada y salida de una geocerca.</p>
             </section>
           )}
         </div>

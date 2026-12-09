@@ -195,7 +195,7 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
   const pararConfirmado = useCallback(async () => {
     const ok = await pedir({
       titulo: "¿Dejar de compartir?",
-      dice: <>CONTROL deja de seguir el vehículo <b>{placaRef.current || placa}</b>: los viajes no arrancan ni se cierran solos hasta que vuelvas a empezar.</>,
+      dice: <>CONTROL deja de seguir el vehículo <b>{placaRef.current || placa}</b>: no se miden sus tiempos en las zonas ni se traza su ruta hasta que vuelvas a empezar.</>,
       confirmar: "Dejar de compartir", cancelar: "Seguir compartiendo", peligro: true,
     });
     if (ok) parar();
@@ -402,7 +402,7 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
               <li>Deja <b>esta pantalla abierta y encendida</b>, en el soporte y cargando. Si bloqueas el celular o cambias de app, se deja de mandar la ubicación.</li>
               <li>En <b>iPhone</b>, agrégala a la pantalla de inicio (botón compartir → Agregar a inicio): al abrir el ícono sigue compartiendo sola.</li>
             </>)}
-            <li>En las zonas con geocerca el sistema marca solo la llegada y la salida: no tienes que tocar nada.</li>
+            <li>En las zonas con geocerca el sistema marca solo la entrada y la salida y mide el tiempo; entre zonas va trazando tu ruta. No tienes que tocar nada.</li>
           </ul>
         </details>
 
@@ -410,7 +410,7 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
       </div>
 
       {/* MODO VIAJE (navegador): pantalla oscura y simple mientras se comparte. Oscura para gastar menos batería con la
-          pantalla encendida; el celular va en el soporte, cargando. «Ver mis viajes» la quita sin dejar de compartir. */}
+          pantalla encendida; el celular va en el soporte, cargando. «Ver detalle» la quita sin dejar de compartir. */}
       {activo && !app && tapa && (
         <div className="cu-modo claro" role="status" aria-live="polite">
           <div className="cu-modo-marca" aria-hidden="true">
@@ -473,7 +473,7 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
             <div className="cu-modo-botones">
               <button type="button" onClick={() => setTapa(false)}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 3 10.5l7.5 3L13.5 21 21 3Z" fill="#fff" /></svg>
-                <i aria-hidden="true" />Ver mis viajes
+                <i aria-hidden="true" />Ver detalle
               </button>
               <button type="button" className="parar" onClick={() => void pararConfirmado()}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3" fill="#fff" /><circle cx="6" cy="12" r="3" fill="#fff" /><circle cx="18" cy="19" r="3" fill="#fff" /><path d="m8.6 10.7 6.8-4m-6.8 6.6 6.8 4" stroke="#fff" strokeWidth="2" /></svg>

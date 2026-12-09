@@ -43,13 +43,15 @@ export type ZonaMapa = { id: string; nombre: string; color: string; poligono: Pu
 export type VehiculoMapa = { id: string; etiqueta: string; lat: number; lng: number; rumbo: number | null; estado: "dentro" | "transito" | "quieto"; color: string; /** sin señal hace rato: se pinta claro */ apagado?: boolean };
 export type FlujoMapa = { origen: Punto; destino: Punto; viajes: number; texto: string };
 /** La línea de un recorrido (parte 3): en curso en rojo; la escogida, más gruesa y encima. */
-export type RutaMapa = { id: string; puntos: Punto[]; enCurso: boolean; sel: boolean; texto: string };
+export type RutaMapa = { id: string; puntos: Punto[]; enCurso: boolean; sel: boolean; texto: string; /** el color del vehículo */ color?: string };
+/** Una parada: OCIO (dentro de una zona) o EN VÍA (fuera). El círculo crece con los minutos. */
+export type ParadaMapa = { id: string; lat: number; lng: number; segundos: number; color: string; enVia: boolean; texto: string };
 
 const escapar = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c] as string));
 
-export function MapaGps({ zonas, vehiculos, flujos, capa, dibujo, alDibujar, alCancelarDibujo, seleccion, alSeleccionar, ajustar, centroInicial, edicion, alEditar, rutas = [], alRuta, encuadrar, repetir }: {
+export function MapaGps({ zonas, vehiculos, flujos, capa, dibujo, alDibujar, alCancelarDibujo, seleccion, alSeleccionar, ajustar, centroInicial, edicion, alEditar, rutas = [], alRuta, encuadrar, repetir, paradas = [] }: {
   zonas: ZonaMapa[]; vehiculos: VehiculoMapa[]; flujos: FlujoMapa[]; capa: CapaBase;
-  rutas?: RutaMapa[]; alRuta?: (id: string) => void;
+  rutas?: RutaMapa[]; alRuta?: (id: string) => void; paradas?: ParadaMapa[];
   /** Encuadrar el mapa sobre estos puntos cada vez que cambia la llave (al escoger un recorrido). */
   encuadrar?: { puntos: Punto[]; llave: string } | null;
   /** Repetir un recorrido: un camión recorre la línea en ~12 s. Cambia la llave para volver a empezar. */
@@ -65,7 +67,7 @@ export function MapaGps({ zonas, vehiculos, flujos, capa, dibujo, alDibujar, alC
   const mapa = useRef<any>(null);
   const L = useRef<any>(null);
   const base = useRef<any>(null);
-  const grupoZonas = useRef<any>(null), grupoFlujos = useRef<any>(null), grupoDibujo = useRef<any>(null), grupoEdicion = useRef<any>(null), grupoRutas = useRef<any>(null);
+  const grupoZonas = useRef<any>(null), grupoFlujos = useRef<any>(null), grupoDibujo = useRef<any>(null), grupoEdicion = useRef<any>(null), grupoRutas = useRef<any>(null), grupoParadas = useRef<any>(null);
   const marcas = useRef(new Map<string, any>());
   const dibujando = useRef(false);
   const cb = useRef({ alDibujar, alCancelarDibujo, alSeleccionar, alEditar, alRuta });
@@ -86,6 +88,7 @@ export function MapaGps({ zonas, vehiculos, flujos, capa, dibujo, alDibujar, alC
       grupoZonas.current = leaf.layerGroup().addTo(m);
       grupoFlujos.current = leaf.layerGroup().addTo(m);
       grupoRutas.current = leaf.layerGroup().addTo(m);
+      grupoParadas.current = leaf.layerGroup().addTo(m);
       grupoDibujo.current = leaf.layerGroup().addTo(m);
       grupoEdicion.current = leaf.layerGroup().addTo(m);
       m.on("click", () => { if (!dibujando.current) cb.current.alSeleccionar(null) });
@@ -150,7 +153,7 @@ export function MapaGps({ zonas, vehiculos, flujos, capa, dibujo, alDibujar, alC
       if (r.puntos.length < 2) continue;
       const w = r.sel ? 6 : r.enCurso ? 4 : 3;
       L.current.polyline(r.puntos, { color: "#ffffff", weight: w + 4, opacity: r.sel || r.enCurso ? 0.9 : 0.5, interactive: false, lineJoin: "round", lineCap: "round" }).addTo(g);
-      const l = L.current.polyline(r.puntos, { color: r.enCurso ? "#d64550" : r.sel ? "#15171a" : "#5a6470", weight: w, opacity: r.sel || r.enCurso ? 1 : 0.55, lineJoin: "round", lineCap: "round", className: "tg-ruta" }).addTo(g);
+      const l = L.current.polyline(r.puntos, { color: r.color ?? (r.enCurso ? "#d64550" : r.sel ? "#15171a" : "#5a6470"), weight: w, opacity: r.sel || r.enCurso ? 1 : 0.55, lineJoin: "round", lineCap: "round", className: "tg-ruta" }).addTo(g);
       l.bindTooltip(escapar(r.texto), { sticky: true, className: "tg-tip" });
       l.on("click", (e: any) => { L.current.DomEvent.stopPropagation(e); cb.current.alRuta?.(r.id) });
       if (r.sel) {
@@ -159,6 +162,18 @@ export function MapaGps({ zonas, vehiculos, flujos, capa, dibujo, alDibujar, alC
       }
     }
   }, [listo, rutas]);
+
+  /* LAS PARADAS: un círculo por parada, más grande mientras más minutos (raíz, para que una de 3 h no tape todo).
+     Ocio (en zona) relleno del color del vehículo; en vía, con borde rojo. */
+  useEffect(() => {
+    if (!listo) return;
+    const g = grupoParadas.current; g.clearLayers();
+    for (const p of paradas) {
+      const r = Math.min(26, 6 + Math.sqrt(p.segundos / 60) * 2);
+      const c = L.current.circleMarker([p.lat, p.lng], { radius: r, color: p.enVia ? "#d64550" : "#14161a", weight: p.enVia ? 3 : 2, fillColor: p.color, fillOpacity: 0.55, className: "tg-parada" }).addTo(g);
+      c.bindTooltip(escapar(p.texto), { sticky: true, className: "tg-tip" });
+    }
+  }, [listo, paradas]);
 
   /* Encuadrar sobre el recorrido escogido. */
   useEffect(() => {

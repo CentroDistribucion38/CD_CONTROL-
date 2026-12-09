@@ -8,9 +8,10 @@ import { centro, circuloComoPoligono, leerUbicacion, type Punto } from "@/modulo
 import { duracion, flujosEntreZonas, tiemposPorZona, tramosDe, type Visita, type Zona } from "@/modulos/traspasos/gps/motor";
 import { COLORES_ZONA, type Instantanea, type VehiculoVivo, type VisitaGps } from "@/modulos/traspasos/gps/tipos";
 import { Demo, ZONAS_DEMO } from "@/modulos/traspasos/gps/demo";
-import { cruzarViajes, norm, placaClave, promedioPorRuta, resumenPorTipo, type EstadoViaje, type LineaPlan, type ViajePlan, type ZonaLigada } from "@/modulos/traspasos/gps/plan";
-import { MapaGps, type CapaBase, type FlujoMapa, type RutaMapa, type VehiculoMapa, type ZonaMapa } from "./MapaGps";
-import { adelgazar, alertasDe, calorPorHora, corto, enVivo, esLarga, SIN_SENAL_S, lineaDeTiempo, normalesDe, type PosRuta, type Vivo } from "@/modulos/traspasos/gps/seguimiento";
+import { placaClave } from "@/modulos/traspasos/gps/plan";
+import { clasificarParadas, OCIO_ZONA_S, PARADA_VIA_S, type Parada, type ParadaBase } from "@/modulos/traspasos/gps/paradas";
+import { MapaGps, type CapaBase, type FlujoMapa, type ParadaMapa, type RutaMapa, type VehiculoMapa, type ZonaMapa } from "./MapaGps";
+import { alertasDe, calorPorHora, corto, esLarga, SIN_SENAL_S, lineaDeTiempo, normalesDe } from "@/modulos/traspasos/gps/seguimiento";
 import { LineaTiempo, CalorEspera } from "./LineaTiempo";
 import { AvisosCelular } from "./AvisosCelular";
 
@@ -21,15 +22,15 @@ import { AvisosCelular } from "./AvisosCelular";
    traen de las geocercas de Traccar. Cuando un vehículo ENTRA a una zona se marca el inicio; cuando SALE se
    marca el final y queda EN TRÁNSITO hasta que entra a la siguiente. De ahí salen los tiempos de cada zona
    y los flujos (de dónde a dónde va y cuánto tarda).
+   SOLO GEOCERCAS: nada se amarra a los viajes de facturación. Fuera de las zonas y en movimiento el vehículo va
+   en tránsito y se le traza la ruta; quieto 40 min o más dentro de una zona es OCIO; quieto 15 min o más fuera de
+   las zonas es una PARADA EN VÍA. Por placa se ve su flujo (zona → tramo → zona) y dónde se demora.
    Sin Traccar conectado la pantalla corre en MODO DEMO, con vehículos simulados que no se guardan.
    =================================================================== */
 type Rango = "hoy" | "24h" | "7d";
-type Pestania = "ahora" | "viajes" | "plan" | "tiempos" | "flujos" | "zonas";
-/** Un recorrido con seguimiento (parte 2/3): el viaje que el conductor marcó, con su línea de posiciones. */
-type Rec = {
-  id: string; viaje: string; placa: string; estado: "en_curso" | "llego"; cierre: string | null; inicio: string; fin: string | null; km: number;
-  zonaDestino: string | null; zonaOrigen: string | null; codigo: string | null; origen: string | null; destino: string | null; tipo: string | null; puntos: PosRuta[];
-};
+type Pestania = "ahora" | "placas" | "tiempos" | "ocio" | "flujos" | "zonas";
+/** La ruta de una placa: [lat, lng, segundos epoch]. */
+type PuntoRuta = [number, number, number];
 /** Trae todas las filas de a 1.000 (lo máximo que entrega Supabase por consulta). */
 async function todas<T>(arma: (a: number, b: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>, max = 30_000) {
   const out: T[] = [];
@@ -41,7 +42,11 @@ async function todas<T>(arma: (a: number, b: number) => PromiseLike<{ data: T[] 
   }
   return { data: out, error: null as { message: string } | null };
 }
-type PuntoT = { clave: string; nombre: string };
+
+/** Un paso del flujo de una placa: una estancia en una zona (con su ocio) o un tramo entre zonas (con sus paradas en vía). */
+type Paso =
+  | { tipo: "zona"; zona: string; color: string; ini: string; fin: string | null; segundos: number; normal: number | null; larga: boolean; ocio: Parada[] }
+  | { tipo: "tramo"; origen: string; destino: string | null; ini: string; fin: string | null; segundos: number; normal: number | null; larga: boolean; via: Parada[] };
 
 const RANGOS: [Rango, string][] = [["hoy", "Hoy"], ["24h", "24 horas"], ["7d", "7 días"]];
 const hoyBogota = () => new Date().toLocaleDateString("sv", { timeZone: "America/Bogota" });
@@ -67,19 +72,11 @@ function coloresDe(placas: string[]): Map<string, string> {
   }
   return out;
 }
-const ESTADO_VIAJE: Record<EstadoViaje, { texto: string; clase: string }> = {
-  llego: { texto: "Llegó", clase: "ok" }, en_camino: { texto: "En camino", clase: "ruta" }, en_origen: { texto: "En origen", clase: "ruta" },
-  sin_salir: { texto: "Sin salir", clase: "aviso" }, sin_gps: { texto: "Sin GPS", clase: "nada" }, sin_placa: { texto: "Sin placa", clase: "nada" }, sin_zona: { texto: "Falta zona", clase: "aviso" },
-};
-
 export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
   const supabase = useMemo(() => createClient(), []);
   const [pedir, dialogo] = useConfirmar();
   const [conectado, setConectado] = useState<boolean | null>(null);
   const [real, setReal] = useState<Instantanea | null>(null);
-  const [viajes, setViajes] = useState<ViajePlan[]>([]);
-  const [lineasPlan, setLineasPlan] = useState<LineaPlan[]>([]);
-  const [puntos, setPuntos] = useState<PuntoT[]>([]);
   const [puntoDeZona, setPuntoDeZona] = useState<Map<string, string | null>>(new Map());
   /* LA ZONA QUE SE ESTÁ ARMANDO O AJUSTANDO: por dirección (o tocando el mapa) se pone un círculo de N metros y luego
      se arrastran sus esquinas en el mapa hasta que encierre el patio. Con id = se está ajustando una que ya existe. */
@@ -88,7 +85,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
   const [falta, setFalta] = useState(false);
   const [rango, setRango] = useState<Rango>("hoy");
   const [capa, setCapa] = useState<CapaBase>("calles");
-  const [tab, setTab] = useState<Pestania>("viajes");
+  const [tab, setTab] = useState<Pestania>("ahora");
   const [sel, setSel] = useState<string | null>(null);
   const [dibujo, setDibujo] = useState<null | "rect" | "poli" | "punto">(null);
   const [nueva, setNueva] = useState<{ poligono: Punto[]; nombre: string; color: string; punto: string } | null>(null);
@@ -100,15 +97,15 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
   const [reloj, setReloj] = useState(() => Date.now());
   const [demo, setDemo] = useState<Instantanea | null>(null);
   const demoRef = useRef<Demo | null>(null);
-  /* PARTE 3: los recorridos con seguimiento, el recorrido escogido, su repetición y la historia de 14 días para «lo normal». */
-  const [recs, setRecs] = useState<Rec[]>([]);
-  const [faltaRec, setFaltaRec] = useState(false);
-  const [selRec, setSelRec] = useState<string | null>(null);
+  /* La historia de 14 días para «lo normal», las paradas del periodo, la ruta de la placa escogida y la de los que
+     van en tránsito (se traza mientras andan entre zonas). */
   const [repite, setRepite] = useState(0);
   const [hist, setHist] = useState<VisitaGps[]>([]);
   const [verAvisos, setVerAvisos] = useState(false);
-  const ultimoId = useRef(0);
-  const puntosRef = useRef(new Map<string, PosRuta[]>());
+  const [paradasBase, setParadasBase] = useState<ParadaBase[]>([]);
+  const [ruta, setRuta] = useState<{ placa: string; puntos: PuntoRuta[] } | null>(null);
+  const [enVia, setEnVia] = useState<Map<string, PuntoRuta[]>>(new Map());
+  const [filtroOcio, setFiltroOcio] = useState<{ zona: string; placa: string; tipo: "" | "ocio" | "via" }>({ zona: "", placa: "", tipo: "" });
 
   /* ------------------------------------------------------------ lo que hay en la base */
   const cargar = useCallback(async () => {
@@ -133,53 +130,14 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
     setReal({ zonas, vehiculos, visitas, ahora: new Date().toISOString(), demo: false });
   }, [supabase, rango]);
 
-  /* Lo de Traspasos: los viajes registrados hoy, el plan de hoy y los puntos. Si la pantalla no existe o no hay permiso, simplemente no hay. */
-  const cargarViajes = useCallback(async () => {
-    const hoy = hoyBogota();
-    const [vj, pl, pu] = await Promise.all([
-      supabase.from("v_traspasos_viajes").select("codigo, placa, tipo, tipo_nombre, turno, hora, origen, origen_nombre, destino, destino_nombre, vacio").eq("fecha", hoy).eq("vale", true).limit(1000),
-      supabase.from("v_traspasos_control").select("tipo, tipo_nombre, turno, planeado, cumplido, faltan").eq("fecha", hoy).limit(500),
-      supabase.from("traspasos_puntos").select("clave, nombre").order("nombre"),
-    ]);
-    setViajes(vj.error ? [] : (vj.data ?? []).map((x) => ({
-      codigo: (x.codigo as string | null) ?? null, placa: (x.placa as string | null) ?? null, tipo: (x.tipo as string | null) ?? null, tipoNombre: (x.tipo_nombre as string | null) ?? null,
-      turno: (x.turno as string | null) ?? null, hora: (x.hora as string | null) ?? null, origen: (x.origen as string | null) ?? null, origenNombre: (x.origen_nombre as string | null) ?? null,
-      destino: (x.destino as string | null) ?? null, destinoNombre: (x.destino_nombre as string | null) ?? null, vacio: !!x.vacio,
-    })));
-    setLineasPlan(pl.error ? [] : (pl.data ?? []).map((x) => ({ tipo: x.tipo as string, tipoNombre: (x.tipo_nombre as string) ?? (x.tipo as string), turno: x.turno as string, planeado: Number(x.planeado) || 0, cumplido: Number(x.cumplido) || 0, faltan: Number(x.faltan) || 0 })));
-    setPuntos(pu.error ? [] : ((pu.data ?? []) as PuntoT[]));
-  }, [supabase]);
-
-  /* LOS RECORRIDOS DE HOY (y los que sigan en curso) con sus posiciones. Las posiciones se piden solo las nuevas
-     (id mayor que la última que ya se tiene), así cada vuelta de 10 s trae poco. */
-  const cargarRecorridos = useCallback(async () => {
-    const desde = desdeDe(rango === "7d" ? "24h" : rango);
-    const r = await supabase.from("gps_recorridos").select("id, viaje, placa, estado, cierre, inicio, fin, km, zona_destino, zona_origen")
-      .or(`inicio.gte.${desde},estado.eq.en_curso`).neq("estado", "cancelado").order("inicio", { ascending: true }).limit(500);
-    if (r.error) { setFaltaRec(/gps_recorridos|schema cache|does not exist/i.test(r.error.message)); setRecs([]); return }
-    setFaltaRec(false);
-    const filas = (r.data ?? []) as { id: string; viaje: string; placa: string; estado: "en_curso" | "llego"; cierre: string | null; inicio: string; fin: string | null; km: number | string; zona_destino: string | null; zona_origen: string | null }[];
-    if (!filas.length) { setRecs([]); return }
-    const ids = filas.map((x) => x.id);
-    const [vj, ps] = await Promise.all([
-      supabase.from("v_traspasos_viajes").select("id, codigo, origen_nombre, destino_nombre, tipo_nombre").in("id", filas.map((x) => x.viaje)),
-      todas<{ id: number; recorrido: string; lat: number; lng: number; velocidad: number | null; en: string }>((a, b) =>
-        supabase.from("gps_posiciones").select("id, recorrido, lat, lng, velocidad, en").in("recorrido", ids).gt("id", ultimoId.current).order("id", { ascending: true }).range(a, b)),
-    ]);
-    const pm = puntosRef.current;
-    for (const k of [...pm.keys()]) if (!ids.includes(k)) pm.delete(k);
-    for (const x of ps.data) {
-      (pm.get(x.recorrido) ?? pm.set(x.recorrido, []).get(x.recorrido)!).push({ lat: x.lat, lng: x.lng, en: x.en, velocidad: x.velocidad });
-      if (x.id > ultimoId.current) ultimoId.current = x.id;
-    }
-    const info = new Map(((vj.data ?? []) as { id: string; codigo: string | null; origen_nombre: string | null; destino_nombre: string | null; tipo_nombre: string | null }[]).map((x) => [x.id, x]));
-    setRecs(filas.map((x) => {
-      const i = info.get(x.viaje);
-      return { id: x.id, viaje: x.viaje, placa: x.placa, estado: x.estado, cierre: x.cierre, inicio: x.inicio, fin: x.fin, km: Number(x.km) || 0, zonaDestino: x.zona_destino, zonaOrigen: x.zona_origen,
-        codigo: i?.codigo ?? null, origen: i?.origen_nombre ?? null, destino: i?.destino_nombre ?? null, tipo: i?.tipo_nombre ?? null, puntos: [...(pm.get(x.id) ?? [])] };
-    }));
+  /* LAS PARADAS del periodo (la base las calcula: quieto 15 min o más en un círculo de 40 m). */
+  const cargarParadas = useCallback(async () => {
+    const r = await supabase.rpc("gps_paradas", { p_desde: desdeDe(rango), p_hasta: new Date().toISOString(), p_min_seg: PARADA_VIA_S });
+    if (r.error) return;
+    setParadasBase(((r.data ?? []) as { placa: string; inicio: string; fin: string; segundos: number; lat: number; lng: number }[])
+      .map((x) => ({ placa: x.placa, inicio: x.inicio, fin: x.fin, segundos: Number(x.segundos) || 0, lat: Number(x.lat), lng: Number(x.lng) })));
   }, [supabase, rango]);
-  useEffect(() => { ultimoId.current = 0; puntosRef.current = new Map() }, [rango]);
+  useEffect(() => { void cargarParadas(); const t = setInterval(() => { if (!document.hidden) void cargarParadas() }, 60_000); return () => clearInterval(t) }, [cargarParadas]);
 
   /* LA HISTORIA PARA «LO NORMAL»: las visitas cerradas de los últimos 14 días (una vez al abrir y cada 10 min). */
   const cargarHistoria = useCallback(async () => {
@@ -197,7 +155,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
     return () => { vivo = false };
   }, []);
 
-  useEffect(() => { void cargar(); void cargarViajes() }, [cargar, cargarViajes]);
+  useEffect(() => { void cargar() }, [cargar]);
 
   /* Mientras la pantalla está abierta: con Traccar se sincroniza cada 15 s; sin él solo se relee la base. */
   useEffect(() => {
@@ -209,12 +167,12 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
         const j = r ? ((await r.json().catch(() => ({}))) as { error?: string }) : { error: "Sin conexión con el servidor." };
         setMal(j.error ?? null);
       }
-      await Promise.all([cargar(), cargarRecorridos()]);
+      await cargar();
     };
     void vuelta();
     const t = setInterval(() => void vuelta(), conectado ? 15_000 : 10_000);
     return () => clearInterval(t);
-  }, [conectado, cargar, cargarRecorridos]);
+  }, [conectado, cargar]);
 
   useEffect(() => { const t = setInterval(() => setReloj(Date.now()), 1000); return () => clearInterval(t) }, []);
 
@@ -241,14 +199,20 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
     const nombreZ = new Map(foto.zonas.map((z) => [z.id, z.nombre]));
     const colorZ = new Map(foto.zonas.map((z) => [z.id, z.color]));
     const nombreV = new Map(foto.vehiculos.map((v) => [v.id, v.placa || v.nombre]));
-    const visitasN: Visita[] = foto.visitas.filter((v) => nombreZ.has(v.zona)).map((v) => ({ vehiculo: v.vehiculo, zona: nombreZ.get(v.zona)!, entrada: v.entrada, salida: v.salida }));
-    return { nombreZ, colorZ, nombreV, visitasN };
+    /* Un celular callado (15 min sin mandar) no sigue sumando tiempo en su zona: la visita abierta se cuenta hasta su
+       última señal. Si no, una placa escrita mal o un celular apagado inflaba la espera promedio por horas. */
+    const ahoraF = Date.parse(foto.ahora);
+    const fixDe = new Map(foto.vehiculos.map((v) => [v.id, v.fixEn]));
+    const callados = new Set(foto.vehiculos.filter((v) => ahoraF - Date.parse(v.fixEn) >= MUDO_S * 1000).map((v) => v.id));
+    const visitasN: Visita[] = foto.visitas.filter((v) => nombreZ.has(v.zona)).map((v) => ({ vehiculo: v.vehiculo, zona: nombreZ.get(v.zona)!, entrada: v.entrada,
+      salida: v.salida ?? (callados.has(v.vehiculo) && (fixDe.get(v.vehiculo) ?? "") > v.entrada ? fixDe.get(v.vehiculo)! : null) }));
+    return { nombreZ, colorZ, nombreV, visitasN, callados };
   }, [foto]);
 
   const calc = useMemo(() => {
     if (!foto || !d) return null;
     const tiempos = tiemposPorZona(d.visitasN, ahoraIso).sort((a, b) => b.total - a.total);
-    const tramos = tramosDe(d.visitasN, ahoraIso);
+    const tramos = tramosDe(d.visitasN, ahoraIso).filter((t) => t.llego || !d.callados.has(t.vehiculo));
     const flujos = flujosEntreZonas(tramos);
     const centros = new Map(foto.zonas.map((z) => [z.nombre, centro(z.poligono)]));
     const dentro = new Map<string, number>();
@@ -263,7 +227,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
          sumando minutos (y alerta de espera) horas después de su última ubicación. */
       if (ahoraMs - Date.parse(v.fixEn) >= MUDO_S * 1000) {
         const zU = v.zonaId ? d.nombreZ.get(v.zonaId) ?? null : null;
-        return { v, estado: "quieto" as VehiculoMapa["estado"], color: GRIS, texto: `Sin señal desde ${hhmm(v.fixEn)}${zU ? ` · última vez en ${zU}` : ""}`, segs: 0, zonaN: null, nombre: v.placa || v.nombre };
+        return { v, estado: "quieto" as VehiculoMapa["estado"], color: GRIS, texto: `Sin señal desde ${hhmm(v.fixEn)}${zU ? ` · última vez en ${zU}` : ""}`, segs: 0, zonaN: null, nombre: v.placa || v.nombre, desde: null as string | null };
       }
       const ab = abierta.get(v.id) ?? (v.zonaId ? foto.visitas.find((x) => x.vehiculo === v.id && x.zona === v.zonaId && !x.salida) : undefined);
       const uc = ultimaCerrada.get(v.id);
@@ -273,7 +237,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
       const zonaN = ab ? d.nombreZ.get(ab.zona) ?? "?" : null;
       const color = ab ? d.colorZ.get(ab.zona) ?? GRIS : estado === "transito" ? AMBAR : GRIS;
       const texto = estado === "dentro" ? `En ${zonaN} · ${duracion(segs)}` : estado === "transito" ? `En tránsito desde ${d.nombreZ.get(uc!.zona) ?? "?"} · ${duracion(segs)}` : "Sin pasar por una zona";
-      return { v, estado, color, texto, segs, zonaN, nombre: v.placa || v.nombre };
+      return { v, estado, color, texto, segs, zonaN, nombre: v.placa || v.nombre, desde: desdeIso };
     }).sort((a, b) => a.nombre.localeCompare(b.nombre, "es", { numeric: true }));
     const colV = coloresDe(vehs.map((x) => x.nombre));
     for (const x of vehs) { (x as { apagado?: boolean }).apagado = x.color === GRIS && x.texto.startsWith("Sin señal"); x.color = colV.get(x.nombre) ?? x.color }
@@ -295,18 +259,62 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
       return a && b ? [{ origen: a, destino: b, viajes: f.viajes, texto: `${f.origen} → ${f.destino} · ${f.viajes} ${f.viajes === 1 ? "viaje" : "viajes"} · ${duracion(f.promedio)} en promedio` }] : [];
     });
   }, [calc, verFlujos]);
-  const viajePorPlaca = useMemo(() => { const m = new Map<string, ViajePlan>(); for (const v of viajes) if (v.placa && !m.has(placaClave(v.placa))) m.set(placaClave(v.placa), v); return m }, [viajes]);
-  const zonasLigadas: ZonaLigada[] = useMemo(() => (foto ? foto.zonas.map((z) => ({ ...z, punto: puntoDeZona.get(z.id) ?? null })) : []), [foto, puntoDeZona]);
-  const plan = useMemo(() => {
-    if (!foto) return null;
-    const hoyIso = desdeDe("hoy");
-    const visitasHoy = foto.visitas.filter((v) => !v.salida || v.salida >= hoyIso);
-    const vg = cruzarViajes(viajes, zonasLigadas, foto.vehiculos.map((v) => ({ id: v.id, placa: v.placa })), visitasHoy);
-    const cuenta = (e: EstadoViaje) => vg.filter((x) => x.estado === e).length;
-    const segs = vg.filter((x) => x.segundos != null).map((x) => x.segundos!);
-    return { vg, tipos: resumenPorTipo(lineasPlan, vg), rutas: promedioPorRuta(vg), llegaron: cuenta("llego"), enCamino: cuenta("en_camino"), enOrigen: cuenta("en_origen"),
-      sinGps: cuenta("sin_gps") + cuenta("sin_placa"), sinSalir: cuenta("sin_salir"), sinZona: cuenta("sin_zona"), promedio: segs.length ? Math.round(segs.reduce((a, b) => a + b, 0) / segs.length) : 0 };
-  }, [foto, viajes, lineasPlan, zonasLigadas]);
+  const colorDe = useMemo(() => new Map((calc?.vehs ?? []).map((x) => [placaClave(x.nombre), x.color])), [calc]);
+  /* LAS PARADAS ya clasificadas: ocio (en zona, 40 min o más) y en vía (fuera de las zonas, 15 min o más). */
+  const paradas: Parada[] = useMemo(() => (foto && !enDemo ? clasificarParadas(paradasBase, foto.zonas, ahoraMs) : []), [foto, paradasBase, ahoraMs, enDemo]);
+
+  /* LOS QUE VAN EN TRÁNSITO: se les traza la ruta desde que salieron de la última zona (se refresca cada 20 s). */
+  const enTransitoKey = calc ? calc.vehs.filter((x) => x.estado === "transito" && x.desde).map((x) => `${x.nombre}@${x.desde}`).join("|") : "";
+  useEffect(() => {
+    if (!enTransitoKey || enDemo) { setEnVia(new Map()); return }
+    let vivo = true;
+    const traer = async () => {
+      const pares = enTransitoKey.split("|").map((k) => { const i = k.indexOf("@"); return [k.slice(0, i), k.slice(i + 1)] as const });
+      const res = await Promise.all(pares.map(([pl, desde]) => supabase.rpc("gps_ruta", { p_placa: pl, p_desde: desde, p_hasta: new Date().toISOString() })));
+      if (!vivo) return;
+      const m = new Map<string, PuntoRuta[]>();
+      pares.forEach(([pl], i) => { const dd = res[i].data as PuntoRuta[] | null; if (dd && dd.length > 1) m.set(pl, dd) });
+      setEnVia(m);
+    };
+    void traer();
+    const t = setInterval(() => { if (!document.hidden) void traer() }, 20_000);
+    return () => { vivo = false; clearInterval(t) };
+  }, [supabase, enTransitoKey, enDemo]);
+
+  /* LA PLACA ESCOGIDA: su ruta de todo el periodo (se refresca cada 30 s). */
+  const placaSel = sel ? calc?.vehs.find((x) => x.v.id === sel)?.nombre ?? null : null;
+  useEffect(() => {
+    if (!placaSel || enDemo) { setRuta(null); return }
+    let vivo = true;
+    const traer = async () => {
+      const r = await supabase.rpc("gps_ruta", { p_placa: placaSel, p_desde: desdeDe(rango), p_hasta: new Date().toISOString() });
+      if (vivo && !r.error) setRuta({ placa: placaSel, puntos: (r.data ?? []) as PuntoRuta[] });
+    };
+    void traer();
+    const t = setInterval(() => { if (!document.hidden) void traer() }, 30_000);
+    return () => { vivo = false; clearInterval(t) };
+  }, [supabase, placaSel, rango, enDemo]);
+
+  const rutasMapa: RutaMapa[] = useMemo(() => {
+    const out: RutaMapa[] = [];
+    for (const [pl, pts] of enVia) {
+      if (ruta && placaClave(ruta.placa) === placaClave(pl)) continue;
+      out.push({ id: `via:${pl}`, puntos: pts.map((q) => [q[0], q[1]] as Punto), enCurso: true, sel: false, color: colorDe.get(placaClave(pl)), texto: `${pl} · en tránsito desde ${hhmm(new Date(pts[0][2] * 1000).toISOString())}` });
+    }
+    if (ruta && ruta.puntos.length > 1) out.push({ id: `placa:${ruta.placa}`, puntos: ruta.puntos.map((q) => [q[0], q[1]] as Punto), enCurso: false, sel: true, color: colorDe.get(placaClave(ruta.placa)), texto: `${ruta.placa} · su ruta en el periodo` });
+    return out;
+  }, [enVia, ruta, colorDe]);
+  const puntosRuta = useMemo(() => (ruta ? ruta.puntos.map((q) => [q[0], q[1]] as Punto) : []), [ruta]);
+
+  /* OCIO: las paradas filtradas por zona (o fuera de las zonas) y por placa; en el mapa, las de la pestaña Ocio o las
+     de la placa escogida. */
+  const paradasVista = useMemo(() => paradas.filter((p) => (!filtroOcio.zona || (filtroOcio.zona === "__via" ? !p.zonaId : p.zonaId === filtroOcio.zona))
+    && (!filtroOcio.placa || placaClave(p.placa) === placaClave(filtroOcio.placa))), [paradas, filtroOcio]);
+  const paradasMapa: ParadaMapa[] = useMemo(() => {
+    const lista = tab === "ocio" ? paradasVista : placaSel ? paradas.filter((p) => placaClave(p.placa) === placaClave(placaSel)) : [];
+    return lista.map((p) => ({ id: p.id, lat: p.lat, lng: p.lng, segundos: p.segundos, color: colorDe.get(placaClave(p.placa)) ?? GRIS, enVia: p.tipo === "via",
+      texto: `${p.placa} · ${p.tipo === "ocio" ? `ocio en ${p.zona}` : "parado en vía"} · ${corto(p.segundos)} · ${hhmm(p.inicio)}–${p.sigue ? "sigue" : hhmm(p.fin)}` }));
+  }, [tab, paradasVista, paradas, placaSel, colorDe]);
   const centroInicial: Punto = useMemo(() => (foto && foto.zonas.length ? centro(foto.zonas[0].poligono) : [10.9878, -74.7869]), [foto]);
 
   /* ------------------------------------------------------------ acciones sobre las zonas */
@@ -315,20 +323,11 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
     const nombre = nueva.nombre.trim();
     if (!nombre) { setMal("Ponle un nombre a la zona."); return }
     setMal(null); setOcupado(true);
-    const { error } = await supabase.from("gps_zonas").insert({ nombre, color: nueva.color, poligono: nueva.poligono, origen: "dibujada", punto: nueva.punto || puntoSugerido(nombre) });
+    const { error } = await supabase.from("gps_zonas").insert({ nombre, color: nueva.color, poligono: nueva.poligono, origen: "dibujada", punto: nueva.punto || null });
     setOcupado(false);
     if (error) { setMal(/duplicate|unique|gps_zonas_nombre/i.test(error.message) ? `Ya hay una zona llamada «${nombre}».` : /gps_zonas|schema cache|does not exist/i.test(error.message) ? "Falta correr 2026-10-traspasos-gps.sql en Supabase." : traducirError(error.message)); return }
     setNueva(null); setOk(`Zona «${nombre}» guardada. Desde ahora cuenta las entradas y salidas.`);
     await cargar(); setAjuste((n) => n + 1);
-  }
-  /** El punto de Traspasos que se llama igual que la zona (para ligarlos sin que nadie lo piense). */
-  function puntoSugerido(nombre: string): string | null {
-    const n = norm(nombre);
-    return puntos.find((p) => norm(p.nombre) === n)?.clave ?? null;
-  }
-  async function ligarPunto(id: string, punto: string) {
-    const { error } = await supabase.from("gps_zonas").update({ punto: punto || null }).eq("id", id);
-    if (error) setMal(traducirError(error.message)); else { setOk("Zona ligada al punto de Traspasos."); await cargar() }
   }
   /** Busca una dirección: coordenadas o Plus Code directo; si no, OpenStreetMap (Nominatim), con las abreviaturas de las
    *  direcciones colombianas escritas completas (Cra → Carrera, Cl → Calle…). Si no encuentra el número, prueba la vía sola. */
@@ -379,7 +378,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
     if (!nombre) { setMal("Ponle un nombre a la zona."); return }
     if (editar.poligono.length < 3) { setMal("Busca la dirección o toca el sitio en el mapa."); return }
     setMal(null); setOcupado(true);
-    const fila = { nombre, color: editar.color, poligono: editar.poligono, punto: editar.punto || puntoSugerido(nombre) };
+    const fila = { nombre, color: editar.color, poligono: editar.poligono, punto: editar.punto || null };
     const { error } = editar.id
       ? await supabase.from("gps_zonas").update(fila).eq("id", editar.id)
       : await supabase.from("gps_zonas").insert({ ...fila, origen: "dibujada" });
@@ -412,39 +411,31 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
   }
 
   /* ------------------------------------------------------------ la pantalla */
-  if (falta) {
-    return (
-      <div className="tg">
-        <p className="tg-aviso mal" role="alert">Falta correr <code>supabase/migraciones/2026-10-traspasos-gps.sql</code> en Supabase para estrenar esta pantalla.</p>
-      </div>
-    );
-  }
-
   const nVeh = calc?.vehs.length ?? 0;
 
-  /* ------------------------------------------------------------ PARTE 3: en vivo, línea de tiempo, tiempos y alertas */
+  /* ------------------------------------------------------------ lo normal, alertas, línea de tiempo */
   const seg3 = useMemo(() => {
     if (!foto || !d) return null;
-    const zonasS = foto.zonas;
-    const vehDePlaca = new Map(foto.vehiculos.filter((v) => v.placa).map((v) => [placaClave(v.placa), v.id]));
-    const recsV = recs.map((r) => {
-      const destino = zonasS.find((z) => z.id === r.zonaDestino) ?? null;
-      const vivo: Vivo | null = r.estado === "en_curso" && r.puntos.length ? enVivo(r.puntos, r.km, destino, zonasS, ahoraMs) : null;
-      return { ...r, vehiculo: vehDePlaca.get(placaClave(r.placa)) ?? null, destinoZona: destino?.nombre ?? null, vivo };
-    });
-    const enCurso = recsV.filter((r) => r.estado === "en_curso");
+    const vehDePlaca = new Map(foto.vehiculos.map((v) => [placaClave(v.placa || v.nombre), v.id]));
+    /* parados en la vía ahora (para la alerta «parado»): una parada en vía que sigue pasando */
     const parados = new Map<string, number>();
-    for (const r of enCurso) if (r.vehiculo && r.vivo && !r.vivo.enZona && r.vivo.parado > 0) parados.set(r.vehiculo, r.vivo.parado);
+    for (const p of paradas) if (p.tipo === "via" && p.sigue) { const v = vehDePlaca.get(placaClave(p.placa)); if (v) parados.set(v, p.segundos) }
     /* lo normal: 14 días de visitas cerradas (con nombre de zona) */
     const histN: Visita[] = hist.filter((v) => d.nombreZ.has(v.zona)).map((v) => ({ vehiculo: v.vehiculo, zona: d.nombreZ.get(v.zona)!, entrada: v.entrada, salida: v.salida }));
     const normales = normalesDe(histN);
     const hoyN = normalesDe(d.visitasN);
-    const mudos = new Set(foto.vehiculos.filter((v) => ahoraMs - Date.parse(v.fixEn) >= MUDO_S * 1000).map((v) => v.id));
-    const alertas = enDemo ? [] : alertasDe(d.visitasN.filter((v) => !mudos.has(v.vehiculo)), normales, parados, d.nombreV, ahoraIso);
-    /* sin señal: un viaje en curso que lleva 3 min o más sin mandar (o que arrancó y nunca mandó) */
-    for (const r of enCurso) {
-      const s = r.vivo ? r.vivo.callado : Math.round((ahoraMs - Date.parse(r.inicio)) / 1000);
-      if (!enDemo && s >= SIN_SENAL_S) alertas.unshift({ vehiculo: r.vehiculo ?? r.placa, tipo: "senal", segundos: s, texto: `${r.placa} sin señal hace ${corto(s)}`, detalle: `en camino a ${r.destino ?? "su destino"} · celular bloqueado, sin datos o CONTROL cerrado` });
+    const alertas = enDemo ? [] : alertasDe(d.visitasN.filter((v) => !d.callados.has(v.vehiculo)), normales, parados, d.nombreV, ahoraIso);
+    /* ocio que sigue pasando y todavía no salta como espera larga */
+    for (const p of paradas) {
+      if (p.tipo !== "ocio" || !p.sigue) continue;
+      const v = vehDePlaca.get(placaClave(p.placa));
+      if (v && !alertas.some((a) => a.vehiculo === v)) alertas.push({ vehiculo: v, tipo: "espera", segundos: p.segundos, texto: `${p.placa} lleva ${corto(p.segundos)} quieto en ${p.zona}`, detalle: "ocio: 40 min o más sin moverse dentro de la zona" });
+    }
+    /* sin señal en la vía: iba fuera de las zonas y dejó de mandar */
+    for (const v of foto.vehiculos) {
+      const s = Math.round((ahoraMs - Date.parse(v.fixEn)) / 1000);
+      if (!enDemo && !v.zonaId && s >= SIN_SENAL_S && s < 2 * 3600 && foto.visitas.some((x) => x.vehiculo === v.id))
+        alertas.unshift({ vehiculo: v.id, tipo: "senal", segundos: s, texto: `${v.placa || v.nombre} sin señal hace ${corto(s)}`, detalle: "iba fuera de las zonas · celular bloqueado, sin datos o CONTROL cerrado" });
     }
     /* la ventana de la línea de tiempo: hoy de 00 a 24; si no, las últimas 24 h */
     const ini = rango === "hoy" ? desdeDe("hoy") : new Date(ahoraMs - 24 * 3600_000).toISOString();
@@ -453,26 +444,66 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
     const filas = lineaDeTiempo(d.visitasN, colorN, normales, ini, fin, ahoraIso)
       .map((f) => ({ ...f, nombre: d.nombreV.get(f.vehiculo) ?? "—" })).sort((a, b) => a.nombre.localeCompare(b.nombre, "es", { numeric: true }));
     const calor = calorPorHora(d.visitasN, ahoraIso);
-    return { recsV, enCurso, terminados: recsV.filter((r) => r.estado === "llego").reverse(), normales, hoyN, alertas, ventana: { ini, fin }, filas, calor };
-  }, [foto, d, recs, hist, ahoraMs, ahoraIso, rango, enDemo]);
+    return { normales, hoyN, alertas, ventana: { ini, fin }, filas, calor };
+  }, [foto, d, paradas, hist, ahoraMs, ahoraIso, rango, enDemo]);
 
-  const recSel = seg3?.recsV.find((r) => r.id === selRec) ?? null;
-  /* El detalle muestra el escogido; si no hay ninguno (ni vehículo escogido), el primer viaje en curso. */
-  const recDet = recSel ?? (sel ? null : seg3?.enCurso[0] ?? null);
-  const detId = recDet?.id ?? null;
-  const rutasMapa: RutaMapa[] = useMemo(() => (seg3 ? seg3.recsV.filter((r) => r.estado === "en_curso" || r.id === detId).map((r) => ({
-    id: r.id, puntos: adelgazar(r.puntos).map((p) => [p.lat, p.lng] as Punto), enCurso: r.estado === "en_curso", sel: r.id === detId,
-    texto: `${r.placa} · ${r.origen ?? "?"} → ${r.destino ?? "?"} · ${r.km.toLocaleString("es-CO", { maximumFractionDigits: 1 })} km`,
-  })) : []), [seg3, detId]);
-  const puntosSel = useMemo(() => (recSel ? adelgazar(recSel.puntos).map((p) => [p.lat, p.lng] as Punto) : []), [recSel]);
-  const puntosDet = useMemo(() => (recDet ? adelgazar(recDet.puntos).map((p) => [p.lat, p.lng] as Punto) : []), [recDet]);
-  /** Escoger un recorrido: se resalta su línea, el mapa se encuadra en ella y su vehículo queda escogido. */
-  const escogerRec = (id: string | null) => {
-    setSelRec(id); setRepite(0);
-    const r = seg3?.recsV.find((x) => x.id === id);
-    if (r?.vehiculo) setSel(r.vehiculo);
-  };
-  const kmTxt = (n: number) => `${n.toLocaleString("es-CO", { maximumFractionDigits: 1, minimumFractionDigits: n < 10 ? 1 : 0 })} km`;
+  /* POR PLACA: su flujo zona → tramo → zona, con lo que se demoró en cada paso frente a lo normal. */
+  const placas = useMemo(() => {
+    if (!foto || !d || !calc || !seg3) return [];
+    return calc.vehs.map((x) => {
+      const vis = foto.visitas.filter((v) => v.vehiculo === x.v.id && d.nombreZ.has(v.zona)).sort((a, b) => a.entrada.localeCompare(b.entrada));
+      const pars = paradas.filter((p) => placaClave(p.placa) === placaClave(x.nombre));
+      const topeMs = Math.min(ahoraMs, Date.parse(x.v.fixEn));
+      const pasos: Paso[] = [];
+      vis.forEach((v, i) => {
+        const zona = d.nombreZ.get(v.zona)!;
+        const fin = v.salida;
+        const s = Math.max(0, Math.round(((fin ? Date.parse(fin) : topeMs) - Date.parse(v.entrada)) / 1000));
+        const n = seg3.normales.zona.get(zona)?.normal ?? null;
+        pasos.push({ tipo: "zona", zona, color: d.colorZ.get(v.zona) ?? GRIS, ini: v.entrada, fin, segundos: s, normal: n, larga: esLarga(s, n),
+          ocio: pars.filter((p) => p.tipo === "ocio" && p.zonaId === v.zona && p.fin >= v.entrada && (!fin || p.inicio <= fin)) });
+        if (!fin) return;
+        const sig = vis[i + 1];
+        const llega = sig?.entrada ?? null;
+        const st = Math.max(0, Math.round(((llega ? Date.parse(llega) : Math.max(topeMs, Date.parse(fin))) - Date.parse(fin)) / 1000));
+        const destino = sig ? d.nombreZ.get(sig.zona) ?? null : null;
+        const nt = destino ? seg3.normales.tramo.get(`${zona} → ${destino}`)?.normal ?? null : null;
+        pasos.push({ tipo: "tramo", origen: zona, destino, ini: fin, fin: llega, segundos: st, normal: nt, larga: !!destino && st < 4 * 3600 && esLarga(st, nt),
+          via: pars.filter((p) => p.tipo === "via" && p.inicio >= fin && (!llega || p.inicio < llega)) });
+      });
+      const suma = (t: Paso["tipo"]) => pasos.filter((q) => q.tipo === t).reduce((a, q) => a + q.segundos, 0);
+      const ocio = pars.filter((p) => p.tipo === "ocio"), via = pars.filter((p) => p.tipo === "via");
+      return { id: x.v.id, placa: x.nombre, color: x.color, texto: x.texto, pasos, zonas: new Set(vis.map((v) => v.zona)).size,
+        enZona: suma("zona"), transito: suma("tramo"), ocioS: ocio.reduce((a, p) => a + p.segundos, 0), viaS: via.reduce((a, p) => a + p.segundos, 0), viaN: via.length,
+        demoras: pasos.filter((q) => q.larga).length };
+    }).sort((a, b) => b.demoras - a.demoras || b.ocioS - a.ocioS || a.placa.localeCompare(b.placa, "es", { numeric: true }));
+  }, [foto, d, calc, seg3, paradas, ahoraMs]);
+  const placaDet = placas.find((p) => p.id === sel) ?? null;
+
+  /* RANKING POR ZONA: espera, ocio y qué placas se demoran más en cada una. */
+  const ranking = useMemo(() => {
+    if (!calc || !foto || !d) return [];
+    return calc.tiempos.map((t) => {
+      const ocio = paradas.filter((p) => p.tipo === "ocio" && p.zona === t.zona);
+      const porV = new Map<string, number>();
+      for (const v of d.visitasN) if (v.zona === t.zona) porV.set(v.vehiculo, (porV.get(v.vehiculo) ?? 0) + Math.max(0, Math.round(((v.salida ? Date.parse(v.salida) : ahoraMs) - Date.parse(v.entrada)) / 1000)));
+      const top = [...porV].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([veh, s]) => ({ veh, s, placa: d.nombreV.get(veh) ?? "—" }));
+      return { ...t, color: foto.zonas.find((z) => z.nombre === t.zona)?.color ?? GRIS, normal: seg3?.normales.zona.get(t.zona)?.normal ?? null,
+        ocioS: ocio.reduce((a, p) => a + p.segundos, 0), ocioN: ocio.length, top };
+    }).sort((a, b) => b.promedio - a.promedio);
+  }, [calc, foto, d, paradas, seg3, ahoraMs]);
+  const ocioTot = paradas.filter((p) => p.tipo === "ocio").reduce((a, p) => a + p.segundos, 0);
+  const vistaOcio = { ocioS: paradasVista.filter((p) => p.tipo === "ocio").reduce((a, p) => a + p.segundos, 0), ocioN: paradasVista.filter((p) => p.tipo === "ocio").length,
+    viaS: paradasVista.filter((p) => p.tipo === "via").reduce((a, p) => a + p.segundos, 0), viaN: paradasVista.filter((p) => p.tipo === "via").length };
+  const placasConParadas = [...new Set(paradas.map((p) => p.placa))].sort();
+
+  if (falta) {
+    return (
+      <div className="tg">
+        <p className="tg-aviso mal" role="alert">Falta correr <code>supabase/migraciones/2026-10-traspasos-gps.sql</code> en Supabase para estrenar esta pantalla.</p>
+      </div>
+    );
+  }
   return (
     <div className="tg">
       {dialogo}
@@ -500,10 +531,10 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
       {ok && <p className="tg-aviso bien" role="status">{ok}</p>}
 
       <section className="tg-kpis" aria-label="Resumen">
-        <div className="k-ruta"><span>en ruta</span><b>{seg3?.enCurso.length ?? 0}</b></div>
+        <div className="k-ruta"><span>mandando ubicación</span><b>{calc?.vehs.filter((x) => !(x as { apagado?: boolean }).apagado).length ?? 0}</b></div>
         <div className="k-zona"><span>en una zona</span><b>{calc?.enZonas ?? 0}</b></div>
         <div className="k-tran"><span>en tránsito</span><b>{calc?.enTransito ?? 0}</b></div>
-        <div className="k-viajes"><span>viajes con GPS</span><b>{seg3?.recsV.length ?? 0}</b></div>
+        <button type="button" className="k-viajes" onClick={() => setTab("ocio")} aria-label="Ver el ocio por zona"><span>ocio en zonas</span><b>{ocioTot ? corto(ocioTot) : "—"}</b></button>
         <div className="k-espera"><span>espera promedio</span><b>{calc?.promedio ? corto(calc.promedio) : "—"}</b></div>
         <button type="button" className={"k-al" + (seg3?.alertas.length ? " hay" : "")} onClick={() => setTab("tiempos")} aria-label="Ver las alertas en Tiempos">
           <span>{seg3?.alertas.length === 1 ? "alerta" : "alertas"}</span><b>{seg3?.alertas.length ?? 0}</b>
@@ -521,15 +552,12 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
                      setNueva({ poligono: p, nombre: "", color: COLORES_ZONA[(foto?.zonas.length ?? 0) % COLORES_ZONA.length], punto: "" }); setTab("zonas");
                    }}
                    alCancelarDibujo={() => setDibujo(null)} seleccion={sel}
-                   alSeleccionar={(id) => {
-                     setSel(id);
-                     const r = id ? seg3?.enCurso.find((x) => x.vehiculo === id) : null;
-                     if (r) { setSelRec(r.id); setTab("viajes") } else { if (!id) setSelRec(null); if (id) setTab("ahora") }
-                   }}
+                   alSeleccionar={(id) => { setSel(id); setRepite(0); if (id) setTab("placas") }}
                    ajustar={ajuste} centroInicial={centroInicial}
-                   rutas={rutasMapa} alRuta={(id) => { escogerRec(id); setTab("viajes") }}
-                   encuadrar={recSel && recSel.estado === "llego" ? { puntos: puntosSel, llave: recSel.id } : null}
-                   repetir={recSel && repite > 0 ? { puntos: puntosSel, llave: `${recSel.id}-${repite}`, etiqueta: recSel.placa } : null} />
+                   rutas={rutasMapa} paradas={paradasMapa}
+                   alRuta={(id) => { const pl = id.replace(/^(via|placa):/, ""); const v = calc?.vehs.find((x) => placaClave(x.nombre) === placaClave(pl)); if (v) { setSel(v.v.id); setTab("placas") } }}
+                   encuadrar={ruta && puntosRuta.length > 1 ? { puntos: puntosRuta, llave: `${ruta.placa}-${rango}` } : null}
+                   repetir={ruta && repite > 0 && puntosRuta.length > 1 ? { puntos: puntosRuta, llave: `${ruta.placa}-${repite}`, etiqueta: ruta.placa } : null} />
           {dibujo && (
             <div className="tg-guia" role="status">
               {dibujo === "punto" ? "Toca en el mapa el centro del patio o la bodega." : dibujo === "rect" ? "Haz clic en una esquina y luego en la esquina opuesta." : "Haz clic en cada vértice. Doble clic o Enter para cerrar la zona."} <button type="button" onClick={() => setDibujo(null)}>Cancelar (Esc)</button>
@@ -551,9 +579,9 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
 
         <aside className="tg-lado">
           <div className="tg-pest" role="tablist">
-            {([["viajes", "Viajes"], ["ahora", "Vehículos"], ["tiempos", "Tiempos"], ["plan", "Plan"], ["flujos", "Flujos"], ["zonas", "Zonas"]] as [Pestania, string][]).map(([k, et]) => (
+            {([["ahora", "Vehículos"], ["placas", "Placas"], ["tiempos", "Tiempos"], ["ocio", "Ocio"], ["flujos", "Flujos"], ["zonas", "Zonas"]] as [Pestania, string][]).map(([k, et]) => (
               <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
-                {et}{k === "viajes" && (seg3?.enCurso.length ?? 0) > 0 && <i className="tg-pest-n">{seg3!.enCurso.length}</i>}{k === "tiempos" && (seg3?.alertas.length ?? 0) > 0 && <i className="tg-pest-n mal">{seg3!.alertas.length}</i>}
+                {et}{k === "placas" && placas.some((p) => p.demoras) && <i className="tg-pest-n">{placas.filter((p) => p.demoras).length}</i>}{k === "tiempos" && (seg3?.alertas.length ?? 0) > 0 && <i className="tg-pest-n mal">{seg3!.alertas.length}</i>}
               </button>
             ))}
           </div>
@@ -561,7 +589,6 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
           {tab === "ahora" && (
             <ul className="tg-lista">
               {calc?.vehs.map((x) => {
-                const viaje = viajePorPlaca.get(placaClave(x.v.placa));
                 const abierto = sel === x.v.id;
                 const tramosV = calc.tramos.filter((t) => t.vehiculo === x.v.id);
                 const visV = foto!.visitas.filter((v) => v.vehiculo === x.v.id).sort((a, b) => b.entrada.localeCompare(a.entrada)).slice(0, 6);
@@ -572,7 +599,6 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
                       <span><b>{x.nombre}</b><small>{x.texto}</small>{x.v.quien && <small>Lo manda: {x.v.quien.split("@")[0]}</small>}</span>
                       {x.v.velocidad != null && x.v.velocidad > 3 && <em>{Math.round(x.v.velocidad)} km/h</em>}
                     </button>
-                    {viaje && <p className="tg-viaje">Viaje de hoy {viaje.codigo ? `· ${viaje.codigo}` : ""}: {viaje.origenNombre ?? "?"} → {viaje.destinoNombre ?? "?"}</p>}
                     {abierto && (
                       <div className="tg-detalle">
                         {visV.length === 0 && <p className="tg-vacio">Todavía no pasa por ninguna zona en este periodo.</p>}
@@ -602,94 +628,53 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
             </ul>
           )}
 
-          {tab === "viajes" && (
-            <div className="tg-tabla-caja tg-viajes">
-              {faltaRec && <p className="tg-nota">Falta correr <b>2026-11-gps-recorridos.sql</b> en Supabase: con eso aparecen aquí los viajes que los conductores inician en su celular.</p>}
-              <h3 className="tg-sub">En curso · {seg3?.enCurso.length ?? 0}</h3>
+          {tab === "placas" && (
+            <div className="tg-tabla-caja">
               <ul className="tg-rec">
-                {seg3?.enCurso.map((r) => {
-                  const v = r.vivo, callado = v ? v.callado : Math.round((ahoraMs - Date.parse(r.inicio)) / 1000);
-                  const sinSenal = callado >= SIN_SENAL_S, parado = !!v && !sinSenal && v.parado >= 300 && !v.enZona;
-                  return (
-                    <li key={r.id}>
-                      <button type="button" className={"tg-rec-b curso" + (selRec === r.id ? " sel" : "") + (parado || sinSenal ? " mal" : "")} onClick={() => escogerRec(selRec === r.id ? null : r.id)} aria-pressed={selRec === r.id}>
-                        <span className="tg-rec-l"><b>{r.placa}</b> · {r.origen ?? "?"} → {r.destino ?? "?"}</span>
-                        <span className="tg-rec-eta">{sinSenal ? <>sin señal hace <b>{corto(callado)}</b></> : parado ? <>parado <b>{Math.round(v!.parado / 60)} min</b></> : !v ? "esperando la primera ubicación del celular" : v.etaMin == null ? (r.destinoZona ? "calculando la llegada…" : "sin geocerca destino") : <><b>{v.etaMin} min</b> · llega ~{hhmm(v.llegaEn!)}</>}</span>
-                        <span className="tg-rec-barra"><i style={{ width: `${Math.round((v?.avance ?? 0) * 100)}%` }} /></span>
-                        <small>salió {hhmm(r.inicio)} · {kmTxt(r.km)}{v ? ` · ${Math.round(v.velocidad)} km/h` : ""}{v?.faltaKm != null ? ` · faltan ${kmTxt(v.faltaKm)}` : ""}</small>
-                      </button>
-                    </li>
-                  );
-                })}
-                {seg3 && seg3.enCurso.length === 0 && <li className="tg-vacio">Ningún viaje en curso. El conductor los inicia en Traspasos → Compartir ubicación, después de que facturación confirma la salida.</li>}
-              </ul>
-              <h3 className="tg-sub">Terminados · {seg3?.terminados.length ?? 0}</h3>
-              <ul className="tg-rec">
-                {seg3?.terminados.map((r) => (
-                  <li key={r.id}>
-                    <button type="button" className={"tg-rec-b" + (selRec === r.id ? " sel" : "")} onClick={() => escogerRec(selRec === r.id ? null : r.id)} aria-pressed={selRec === r.id}>
-                      <span className="tg-rec-l"><b>{r.placa}</b> · {r.origen ?? "?"} → {r.destino ?? "?"}</span>
-                      <small>{hhmm(r.inicio)} → {r.fin ? hhmm(r.fin) : "—"} · <b>{r.fin ? duracion(Math.round((Date.parse(r.fin) - Date.parse(r.inicio)) / 1000)) : "—"}</b> · {kmTxt(r.km)}{r.cierre === "manual" ? " · a mano" : ""}</small>
+                {placas.map((p) => (
+                  <li key={p.id}>
+                    <button type="button" className={"tg-rec-b" + (sel === p.id ? " sel" : "") + (p.demoras ? " mal" : "")} onClick={() => { setSel(sel === p.id ? null : p.id); setRepite(0) }} aria-pressed={sel === p.id}>
+                      <span className="tg-rec-l"><i className="tg-sw" style={{ background: p.color }} /><b>{p.placa}</b> · {p.texto}</span>
+                      <small>{p.zonas} {p.zonas === 1 ? "zona" : "zonas"} · en zonas <b>{corto(p.enZona)}</b> · en tránsito <b>{corto(p.transito)}</b>{p.ocioS ? <> · ocio <b>{corto(p.ocioS)}</b></> : null}{p.viaN ? ` · ${p.viaN} ${p.viaN === 1 ? "parada" : "paradas"} en vía` : ""}{p.demoras ? ` · ${p.demoras} ${p.demoras === 1 ? "demora" : "demoras"}` : ""}</small>
                     </button>
                   </li>
                 ))}
-                {seg3 && seg3.terminados.length === 0 && <li className="tg-vacio">Todavía no termina ningún viaje en este periodo.</li>}
+                {placas.length === 0 && <li className="tg-vacio">Todavía ninguna placa manda ubicación en este periodo.</li>}
               </ul>
-              <p className="tg-nota">Toca un viaje para ver su línea en el mapa; en los terminados, <b>Repetir recorrido</b> lo vuelve a pasar. La hora de llegada se calcula con la distancia al borde de la geocerca destino y la velocidad de los últimos 3 minutos.</p>
+              <p className="tg-nota">Toca una placa: a la derecha sale su flujo zona por zona con lo que se demoró, y en el mapa su ruta y sus paradas. <b>Demora</b> = pasa 1,5 veces lo normal (mediana de 14 días) o, sin historia, 45 min.</p>
             </div>
           )}
 
-          {tab === "plan" && plan && (
+          {tab === "ocio" && (
             <div className="tg-tabla-caja">
-              {enDemo && <p className="tg-nota">Estás en modo demo: los vehículos simulados no tienen las placas de tus viajes. Con Traccar conectado aquí se cruza cada viaje de hoy con su recorrido real.</p>}
-              <div className="tg-mini">
-                <div><b>{viajes.length}</b><span>viajes de hoy</span></div>
-                <div><b>{plan.llegaron}</b><span>llegaron (GPS)</span></div>
-                <div><b>{plan.enCamino + plan.enOrigen}</b><span>en origen / camino</span></div>
-                <div><b>{plan.promedio ? duracion(plan.promedio) : "—"}</b><span>tránsito promedio</span></div>
+              <div className="tg-filtros">
+                <select value={filtroOcio.zona} onChange={(e) => setFiltroOcio({ ...filtroOcio, zona: e.target.value })} aria-label="Zona">
+                  <option value="">Todas las zonas y la vía</option>
+                  {foto?.zonas.map((z) => <option key={z.id} value={z.id}>{z.nombre}</option>)}
+                  <option value="__via">Fuera de las zonas (en vía)</option>
+                </select>
+                <select value={filtroOcio.placa} onChange={(e) => setFiltroOcio({ ...filtroOcio, placa: e.target.value })} aria-label="Placa">
+                  <option value="">Todas las placas</option>
+                  {placasConParadas.map((pl) => <option key={pl} value={pl}>{pl}</option>)}
+                </select>
               </div>
-
-              <h3 className="tg-sub">Viajes de hoy con el GPS</h3>
-              <ul className="tg-flujos tg-vj">
-                {plan.vg.map((v, i) => {
-                  const e = ESTADO_VIAJE[v.estado];
-                  const ruta = `${v.zonaOrigen ?? v.origenNombre ?? "?"} → ${v.zonaDestino ?? v.destinoNombre ?? "?"}`;
-                  const detalle = v.estado === "llego" ? `salió ${hhmm(v.salio!)} · llegó ${hhmm(v.llego!)} · ${duracion(v.segundos ?? 0)} en tránsito`
-                    : v.estado === "en_camino" ? `salió ${hhmm(v.salio!)} · va en camino hace ${duracion(Math.max(0, Math.round((ahoraMs - Date.parse(v.salio!)) / 1000)))}`
-                    : v.estado === "en_origen" ? `entró a ${v.zonaOrigen} a las ${hhmm(v.entroOrigen!)} y sigue adentro`
-                    : v.estado === "sin_salir" ? `el GPS aún no lo vio salir de ${v.zonaOrigen}`
-                    : v.estado === "sin_zona" ? `falta ligar ${!v.zonaOrigen ? `«${v.origenNombre ?? "origen"}»` : `«${v.destinoNombre ?? "destino"}»`} a una zona (pestaña Zonas)`
-                    : v.estado === "sin_placa" ? "el viaje no tiene placa" : "esa placa no aparece en Traccar";
-                  return (
-                    <li key={(v.codigo ?? "") + i}>
-                      <div><b>{v.placa ?? "—"}</b> · {ruta}<span className={"tg-est " + e.clase}>{e.texto}</span></div>
-                      <small>{v.tipoNombre ?? "—"}{v.turno ? ` · turno ${v.turno}` : ""}{v.hora ? ` · registrado ${v.hora.slice(0, 5)}` : ""}{v.vacio ? " · vacío" : ""}<br />{detalle}</small>
-                    </li>
-                  );
-                })}
-                {plan.vg.length === 0 && <li className="tg-vacio">Hoy no hay viajes registrados en Traspasos.</li>}
+              <div className="tg-mini">
+                <div><b>{vistaOcio.ocioS ? corto(vistaOcio.ocioS) : "—"}</b><span>ocio en zonas</span></div>
+                <div><b>{vistaOcio.ocioN}</b><span>{vistaOcio.ocioN === 1 ? "vez" : "veces"}</span></div>
+                <div><b>{vistaOcio.viaS ? corto(vistaOcio.viaS) : "—"}</b><span>parado en vía</span></div>
+                <div><b>{vistaOcio.viaN}</b><span>paradas en vía</span></div>
+              </div>
+              <h3 className="tg-sub">Paradas · de la más larga a la más corta</h3>
+              <ul className="tg-flujos tg-paradas">
+                {paradasVista.map((p) => (
+                  <li key={p.id} className={p.tipo === "via" ? "via" : undefined}>
+                    <div><i className="tg-sw" style={{ background: colorDe.get(placaClave(p.placa)) ?? GRIS }} /><b>{p.placa}</b> · {p.tipo === "ocio" ? <>ocio en <b>{p.zona}</b></> : "parado en vía"}{p.sigue && <span className="tg-est aviso">sigue</span>}</div>
+                    <small>{hhmm(p.inicio)} → {p.sigue ? "ahora" : hhmm(p.fin)} · <b>{corto(p.segundos)}</b></small>
+                  </li>
+                ))}
+                {paradasVista.length === 0 && <li className="tg-vacio">Sin ocio ni paradas en vía en este periodo.</li>}
               </ul>
-
-              <h3 className="tg-sub">El plan de hoy, contra el GPS</h3>
-              <table className="tg-tabla">
-                <thead><tr><th>Tipo</th><th className="n">Plan</th><th className="n">Hechos</th><th className="n">Llegaron</th><th className="n">En camino</th></tr></thead>
-                <tbody>
-                  {plan.tipos.map((t) => (
-                    <tr key={t.tipo}>
-                      <td>{t.nombre}</td><td className="n">{t.planeado || "—"}</td>
-                      <td className="n"><b>{t.cumplido}</b></td><td className="n">{t.llegaron}</td><td className="n">{t.enCamino + t.enOrigen}</td>
-                    </tr>
-                  ))}
-                  {plan.tipos.length === 0 && <tr><td colSpan={5} className="tg-vacio">No hay plan publicado para hoy.</td></tr>}
-                </tbody>
-              </table>
-              <p className="tg-nota">«Plan» y «Hechos» vienen de Traspasos → Plan y Control; «Llegaron» y «En camino» son los de esos viajes que el GPS vio salir de su origen y entrar a su destino.</p>
-
-              {plan.rutas.length > 0 && (<>
-                <h3 className="tg-sub">Tiempo real por ruta (hoy)</h3>
-                <ul className="tg-flujos">{plan.rutas.map((r) => <li key={r.ruta}><div><b>{r.ruta}</b></div><small>{r.viajes} {r.viajes === 1 ? "viaje" : "viajes"} · promedio <b>{duracion(r.promedio)}</b></small></li>)}</ul>
-              </>)}
-              {plan.sinZona > 0 && <p className="tg-nota">Hay {plan.sinZona} {plan.sinZona === 1 ? "viaje" : "viajes"} cuyo origen o destino no está ligado a una zona. En la pestaña Zonas escoge, para cada zona, el punto de Traspasos que le corresponde.</p>}
+              <p className="tg-nota"><b>Ocio</b>: {OCIO_ZONA_S / 60} min o más sin moverse (en un círculo de 40 m) dentro de una geocerca. <b>Parada en vía</b>: {PARADA_VIA_S / 60} min o más quieto fuera de las geocercas. En el mapa el círculo crece con los minutos; borde rojo = en vía.</p>
             </div>
           )}
 
@@ -698,28 +683,25 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
               <h3 className="tg-sub">Alertas ahora</h3>
               <ul className="tg-alertas">
                 {seg3?.alertas.map((a, i) => (
-                  <li key={i}><button type="button" onClick={() => { setSel(a.vehiculo); const r = seg3.enCurso.find((x) => x.vehiculo === a.vehiculo); if (r) setSelRec(r.id) }}>
+                  <li key={i}><button type="button" onClick={() => { setSel(a.vehiculo); setTab("placas") }}>
                     <b>{a.texto}</b><small>{a.detalle}</small></button></li>
                 ))}
                 {seg3 && seg3.alertas.length === 0 && <li className="tg-vacio">Sin alertas: nadie pasa de lo normal.</li>}
               </ul>
 
-              <h3 className="tg-sub">Espera en cada zona</h3>
+              <h3 className="tg-sub">Ranking por zona · la más demorada arriba</h3>
               <table className="tg-tabla">
-                <thead><tr><th>Zona</th><th className="n">Hoy</th><th className="n">Normal</th><th className="n">Ahora</th></tr></thead>
+                <thead><tr><th>Zona</th><th className="n">Espera</th><th className="n">Normal</th><th className="n">Ocio</th><th className="n">Ahora</th></tr></thead>
                 <tbody>
-                  {calc?.tiempos.map((t) => {
-                    const z = foto?.zonas.find((x) => x.nombre === t.zona);
-                    const n = seg3?.normales.zona.get(t.zona)?.normal ?? null;
-                    const alta = esLarga(t.promedio, n);
-                    return (
-                      <tr key={t.zona}>
-                        <td><i className="tg-sw" style={{ background: z?.color }} />{t.zona}<small className="tg-n">{t.visitas} {t.visitas === 1 ? "visita" : "visitas"} · la más larga {corto(t.maximo)}</small></td>
-                        <td className={"n" + (alta ? " tg-alto" : "")}><b>{corto(t.promedio)}</b></td><td className="n">{n ? corto(n) : "—"}</td><td className="n">{t.adentro}</td>
-                      </tr>
-                    );
-                  })}
-                  {(calc?.tiempos.length ?? 0) === 0 && <tr><td colSpan={4} className="tg-vacio">Todavía no hay entradas a zonas en este periodo.</td></tr>}
+                  {ranking.map((t) => (
+                    <tr key={t.zona}>
+                      <td><i className="tg-sw" style={{ background: t.color }} />{t.zona}<small className="tg-n">{t.visitas} {t.visitas === 1 ? "visita" : "visitas"} · la más larga {corto(t.maximo)}</small>
+                        {t.top.length > 0 && <small className="tg-n">Más tiempo: {t.top.map((x, i) => <button key={x.veh} type="button" className="tg-link" onClick={() => { setSel(x.veh); setTab("placas") }}>{i ? ", " : ""}{x.placa} {corto(x.s)}</button>)}</small>}</td>
+                      <td className={"n" + (esLarga(t.promedio, t.normal) ? " tg-alto" : "")}><b>{corto(t.promedio)}</b></td><td className="n">{t.normal ? corto(t.normal) : "—"}</td>
+                      <td className={"n" + (t.ocioS ? " tg-alto" : "")}>{t.ocioS ? <>{corto(t.ocioS)}<small className="tg-n">{t.ocioN} {t.ocioN === 1 ? "vez" : "veces"}</small></> : "—"}</td><td className="n">{t.adentro}</td>
+                    </tr>
+                  ))}
+                  {ranking.length === 0 && <tr><td colSpan={5} className="tg-vacio">Todavía no hay entradas a zonas en este periodo.</td></tr>}
                 </tbody>
               </table>
 
@@ -753,7 +735,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
                   </tbody>
                 </table>
               </>)}
-              <p className="tg-nota"><b>Normal</b> = la mediana de los últimos 14 días (hace falta al menos {3} casos). Una espera es larga si pasa 1,5 veces lo normal y al menos 10 min más; sin historia todavía, si pasa de 45 min. Parado = 15 min o más sin moverse fuera de las zonas.</p>
+              <p className="tg-nota"><b>Normal</b> = la mediana de los últimos 14 días (hace falta al menos {3} casos). Una espera es larga si pasa 1,5 veces lo normal y al menos 10 min más; sin historia todavía, si pasa de 45 min. <b>Ocio</b> = {OCIO_ZONA_S / 60} min o más quieto dentro de la zona. Parado en vía = {PARADA_VIA_S / 60} min o más sin moverse fuera de las zonas.</p>
             </div>
           )}
 
@@ -821,10 +803,6 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
                     )}
                     <p className="tg-nota">En el mapa: <b>arrastra los cuadritos</b> de las esquinas hasta que el perímetro encierre el patio · toca un <b>+</b> para agregar una esquina · doble clic en una esquina la quita.</p>
                     <input value={editar.nombre} onChange={(e) => setEditar({ ...editar, nombre: e.target.value })} placeholder="Nombre: Arenosa, Fábrica…" aria-label="Nombre de la zona" maxLength={40} />
-                    <select value={editar.punto} onChange={(e) => setEditar({ ...editar, punto: e.target.value })} aria-label="Punto de Traspasos">
-                      <option value="">Punto de Traspasos: (igual al nombre)</option>
-                      {puntos.map((p) => <option key={p.clave} value={p.clave}>{p.nombre}</option>)}
-                    </select>
                     <div className="tg-colores" role="group" aria-label="Color">
                       {COLORES_ZONA.map((c) => <button key={c} type="button" style={{ background: c }} aria-pressed={editar.color === c} aria-label={`Color ${c}`} onClick={() => setEditar({ ...editar, color: c })} />)}
                     </div>
@@ -840,10 +818,6 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
                 <form className="tg-nueva" onSubmit={(e) => { e.preventDefault(); void guardarZona() }}>
                   <b>Zona nueva</b>
                   <input autoFocus value={nueva.nombre} onChange={(e) => setNueva({ ...nueva, nombre: e.target.value })} placeholder="Nombre: Bodega 38, Arenosa…" aria-label="Nombre de la zona" maxLength={40} />
-                  <select value={nueva.punto} onChange={(e) => setNueva({ ...nueva, punto: e.target.value })} aria-label="Punto de Traspasos">
-                    <option value="">Punto de Traspasos: (igual al nombre)</option>
-                    {puntos.map((p) => <option key={p.clave} value={p.clave}>{p.nombre}</option>)}
-                  </select>
                   <div className="tg-colores" role="group" aria-label="Color">
                     {COLORES_ZONA.map((c) => <button key={c} type="button" style={{ background: c }} aria-pressed={nueva.color === c} aria-label={`Color ${c}`} onClick={() => setNueva({ ...nueva, color: c })} />)}
                   </div>
@@ -858,12 +832,6 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
                 {foto?.zonas.map((z) => (
                   <li key={z.id}>
                     <i className="tg-sw" style={{ background: z.color }} /><span><b>{z.nombre}</b><small>{calc?.dentro.get(z.id) ?? 0} adentro ahora</small>
-                      {puedeEditar && !enDemo && puntos.length > 0 ? (
-                        <select className="tg-punto" value={puntoDeZona.get(z.id) ?? ""} onChange={(e) => void ligarPunto(z.id, e.target.value)} aria-label={`Punto de Traspasos de ${z.nombre}`}>
-                          <option value="">Sin ligar a un punto</option>
-                          {puntos.map((p) => <option key={p.clave} value={p.clave}>{p.nombre}</option>)}
-                        </select>
-                      ) : !enDemo && puntoDeZona.get(z.id) ? <small>Punto: {puntos.find((p) => p.clave === puntoDeZona.get(z.id))?.nombre ?? puntoDeZona.get(z.id)}</small> : null}
                     </span>
                     {puedeEditar && !enDemo && <span className="tg-zacc">
                       <button type="button" className="tg-x aj" disabled={!!editar || !!dibujo} onClick={() => { setOk(null); setMal(null); setEditar({ id: z.id, nombre: z.nombre, color: z.color, punto: puntoDeZona.get(z.id) ?? "", centro: centro(z.poligono), radio: 0, poligono: z.poligono, llave: z.id }) }} aria-label={`Ajustar ${z.nombre}`}>Ajustar</button>
@@ -878,78 +846,48 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
           )}
         </aside>
 
-        {/* EL DETALLE (derecha): el viaje escogido —o el primero en curso— con su paso a paso. */}
-        <section className="tg-det" aria-label="Detalle del viaje">
-          {recDet ? (() => {
-            const r = recDet, v = r.vivo;
-            const zo = r.zonaOrigen ? d?.nombreZ.get(r.zonaOrigen) ?? null : null, zd = r.destinoZona;
-            const espO = r.vehiculo && zo ? d?.visitasN.filter((x) => x.vehiculo === r.vehiculo && x.zona === zo && x.salida && Math.abs(Date.parse(x.salida) - Date.parse(r.inicio)) < 30 * 60_000).pop() : undefined;
-            const sEspO = espO ? Math.round((Date.parse(espO.salida!) - Date.parse(espO.entrada)) / 1000) : null;
-            const nO = zo ? seg3?.normales.zona.get(zo)?.normal ?? null : null, nD = zd ? seg3?.normales.zona.get(zd)?.normal ?? null : null;
-            const nT = zo && zd ? seg3?.normales.tramo.get(`${zo} → ${zd}`)?.normal ?? null : null;
-            const lleva = Math.round(((r.fin ? Date.parse(r.fin) : ahoraMs) - Date.parse(r.inicio)) / 1000);
-            const callado = r.estado === "en_curso" ? (v ? v.callado : Math.round((ahoraMs - Date.parse(r.inicio)) / 1000)) : 0;
-            const sinSenal = callado >= SIN_SENAL_S;
-            const parado = !!v && !sinSenal && v.parado >= 300 && !v.enZona;
-            const deLaPlaca = seg3?.recsV.filter((x) => x.placa === r.placa).length ?? 0;
-            return (<>
-              <div className="tg-det-cab">
-                <span className="tg-placa-et">{r.placa}</span>
-                <small>{[r.codigo, r.tipo].filter(Boolean).join(" · ")}</small>
-                {recSel && <button type="button" className="tg-det-x" onClick={() => escogerRec(null)} aria-label="Cerrar el detalle">×</button>}
-              </div>
-              {r.estado === "en_curso" && sinSenal ? (<>
-                <p className="tg-det-ojo">Sin señal hace</p>
-                <p className="tg-det-eta mal"><b>{corto(callado)}</b><span>celular bloqueado, sin datos o CONTROL cerrado</span></p>
-                <div className="tg-det-barra"><span style={{ width: `${Math.round((v?.avance ?? 0) * 100)}%`, background: "#d64550" }} /></div>
-              </>) : r.estado === "en_curso" && v ? (<>
-                <p className="tg-det-ojo">{parado ? "Parado hace" : "Llega en"}</p>
-                <p className={"tg-det-eta" + (parado ? " mal" : "")}>
-                  <b>{parado ? corto(v.parado) : v.etaMin == null ? "—" : `${v.etaMin} min`}</b>
-                  {!parado && v.llegaEn && <span>~{hhmm(v.llegaEn)}</span>}
-                </p>
-                <div className="tg-det-barra"><span style={{ width: `${Math.round(v.avance * 100)}%` }} /></div>
-              </>) : (<>
-                <p className="tg-det-ojo">Llegó</p>
-                <p className="tg-det-eta ok"><b>{r.fin ? hhmm(r.fin) : "—"}</b><span>{corto(lleva)} de viaje</span></p>
-                <div className="tg-det-barra"><span style={{ width: "100%", background: "#2fa66a" }} /></div>
-              </>)}
-              <ol className="tg-pasos">
-                <li className="p-hecho" style={{ ["--c" as string]: zo ? d?.colorZ.get(r.zonaOrigen!) ?? GRIS : GRIS }}>
-                  <b>Salió de {r.origen ?? zo ?? "origen"}</b>
-                  <small>{hhmm(r.inicio)}{sEspO != null ? ` · esperó ${corto(sEspO)}${nO ? ` (normal ${corto(nO)})` : ""}` : ""}</small>
+        {/* EL DETALLE (derecha): la placa escogida con su flujo zona por zona; si no hay ninguna, las alertas. */}
+        <section className="tg-det" aria-label="Detalle de la placa">
+          {placaDet ? (<>
+            <div className="tg-det-cab">
+              <span className="tg-placa-et" style={{ boxShadow: `inset 0 -4px 0 ${placaDet.color}` }}>{placaDet.placa}</span>
+              <small>{placaDet.texto}</small>
+              <button type="button" className="tg-det-x" onClick={() => { setSel(null); setRepite(0) }} aria-label="Cerrar el detalle">×</button>
+            </div>
+            <div className="tg-det-cifras">
+              <div><span>En zonas</span><b>{corto(placaDet.enZona)}</b></div>
+              <div><span>En tránsito</span><b>{corto(placaDet.transito)}</b></div>
+              <div><span>Ocio</span><b>{placaDet.ocioS ? corto(placaDet.ocioS) : "—"}</b></div>
+              <div><span>Parado en vía</span><b>{placaDet.viaN ? `${placaDet.viaN} · ${corto(placaDet.viaS)}` : "—"}</b></div>
+            </div>
+            <p className="tg-det-ojo">Su flujo{placaDet.pasos.length > 30 ? " · los últimos 30 pasos" : ""}</p>
+            <ol className="tg-pasos">
+              {placaDet.pasos.slice(-30).map((q, i) => q.tipo === "zona" ? (
+                <li key={i} className={(q.fin ? "p-hecho" : "p-ahora") + (q.larga ? " mal" : "")} style={{ ["--c" as string]: q.color }}>
+                  <b>{q.zona}</b>
+                  <small>{hhmm(q.ini)} → {q.fin ? hhmm(q.fin) : "sigue"} · <b>{corto(q.segundos)}</b>{q.normal ? ` (normal ${corto(q.normal)})` : ""}{q.larga ? " · demora" : ""}</small>
+                  {q.ocio.map((o) => <small key={o.id} className="tg-ocio">ocio {corto(o.segundos)} · {hhmm(o.inicio)}–{o.sigue ? "ahora" : hhmm(o.fin)}</small>)}
                 </li>
-                <li className={r.estado === "en_curso" ? (parado ? "p-ahora mal" : "p-ahora") : "p-hecho"}>
-                  <b>{r.estado === "en_curso" ? (parado ? `Parado${v?.enZona ? ` en ${v.enZona}` : " fuera de las zonas"}` : "En camino") : "Tránsito"}</b>
-                  <small>{r.estado === "en_curso" && v
-                    ? `${kmTxt(r.km)} recorridos · ${Math.round(v.velocidad)} km/h${v.faltaKm != null ? ` · faltan ${kmTxt(v.faltaKm)}` : ""}`
-                    : `${corto(lleva)} · ${kmTxt(r.km)}${nT ? ` (normal ${corto(nT)})` : ""}${r.cierre === "manual" ? " · llegada marcada a mano" : ""}`}</small>
+              ) : (
+                <li key={i} className={(q.fin ? "p-hecho" : "p-ahora") + " p-tramo" + (q.larga ? " mal" : "")}>
+                  <b>{q.destino ? `Tránsito a ${q.destino}` : "En tránsito"}</b>
+                  <small>{hhmm(q.ini)} → {q.fin ? hhmm(q.fin) : "ahora"} · <b>{corto(q.segundos)}</b>{q.normal ? ` (normal ${corto(q.normal)})` : ""}{q.larga ? " · demora" : ""}</small>
+                  {q.via.map((o) => <small key={o.id} className="tg-ocio via">parado en vía {corto(o.segundos)} · {hhmm(o.inicio)}</small>)}
                 </li>
-                <li className={r.estado === "llego" ? "p-hecho" : "p-falta"} style={{ ["--c" as string]: r.zonaDestino ? d?.colorZ.get(r.zonaDestino) ?? GRIS : GRIS }}>
-                  <b>{r.estado === "llego" ? "Llegó a" : "Llega a"} {r.destino ?? zd ?? "destino"}</b>
-                  <small>{r.estado === "llego" ? (r.fin ? hhmm(r.fin) : "—") : v?.llegaEn ? `~${hhmm(v.llegaEn)}` : zd ? "—" : "el destino no tiene geocerca"}{nD ? ` · descargue normal ${corto(nD)}` : ""}</small>
-                </li>
-              </ol>
-              <div className="tg-det-cifras">
-                <div><span>Tramo {r.estado === "en_curso" ? "hasta ahora" : ""}</span><b>{corto(lleva)}</b></div>
-                <div><span>Normal</span><b>{nT ? corto(nT) : "—"}</b></div>
-                <div><span>Viajes de la placa</span><b>{deLaPlaca}</b></div>
-                <div><span>Recorrido</span><b>{kmTxt(r.km)}</b></div>
-              </div>
-              <div className="tg-det-acc">
-                {r.estado === "llego"
-                  ? <button type="button" className="tg-btn" disabled={puntosDet.length < 2} onClick={() => { if (selRec !== r.id) escogerRec(r.id); setRepite((n) => n + 1) }}>▶ {repite && selRec === r.id ? "Repetir otra vez" : "Repetir recorrido"}</button>
-                  : <button type="button" className="tg-btn" onClick={() => { escogerRec(r.id) }}>Seguir en el mapa</button>}
-              </div>
-            </>);
-          })() : (
+              ))}
+              {placaDet.pasos.length === 0 && <li className="p-falta"><b>Sin pasar por una zona</b><small>En este periodo no ha entrado a ninguna geocerca.</small></li>}
+            </ol>
+            <div className="tg-det-acc">
+              <button type="button" className="tg-btn" disabled={puntosRuta.length < 2} onClick={() => setRepite((n) => n + 1)}>▶ {repite ? "Repetir otra vez" : "Repetir su ruta"}</button>
+            </div>
+          </>) : (
             <div className="tg-det-vacio">
               <p className="tg-det-ojo">Alertas ahora</p>
               <ul className="tg-alertas">
-                {seg3?.alertas.map((a, i) => <li key={i}><button type="button" onClick={() => setSel(a.vehiculo)}><b>{a.texto}</b><small>{a.detalle}</small></button></li>)}
+                {seg3?.alertas.map((a, i) => <li key={i}><button type="button" onClick={() => { setSel(a.vehiculo); setTab("placas") }}><b>{a.texto}</b><small>{a.detalle}</small></button></li>)}
                 {seg3 && seg3.alertas.length === 0 && <li className="tg-vacio">Sin alertas: nadie pasa de lo normal.</li>}
               </ul>
-              <p className="tg-nota">Toca un viaje de la lista, una línea del mapa o un bloque de la línea de tiempo para ver aquí su paso a paso: cuándo salió, cuánto esperó, cuánto le falta y a qué hora llega.</p>
+              <p className="tg-nota">Toca una placa (en la lista, en el mapa o en la línea de tiempo) para ver aquí su flujo: en qué zonas estuvo, cuánto se demoró en cada una y en cada tramo, su ocio y sus paradas en vía.</p>
             </div>
           )}
         </section>
@@ -961,11 +899,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
       {seg3 && (
         <LineaTiempo filas={seg3.filas} desde={seg3.ventana.ini} hasta={seg3.ventana.fin} ahora={ahoraIso} rango={rango}
           zonas={(foto?.zonas ?? []).map((z) => ({ nombre: z.nombre, color: z.color }))}
-          alTocar={(veh, ini, fin) => {
-            setSel(veh);
-            const r = seg3.recsV.find((x) => x.vehiculo === veh && x.inicio <= fin && (x.fin ?? ahoraIso) >= ini);
-            if (r) { escogerRec(r.id); setTab("viajes") } else setTab("ahora");
-          }} />
+          alTocar={(veh) => { setSel(veh); setRepite(0); setTab("placas") }} />
       )}
       {seg3 && seg3.calor.size > 0 && (
         <CalorEspera calor={seg3.calor} normales={seg3.normales.zona} colores={new Map((foto?.zonas ?? []).map((z) => [z.nombre, z.color]))} />
