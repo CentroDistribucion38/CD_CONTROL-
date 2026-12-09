@@ -45,6 +45,8 @@ type PuntoT = { clave: string; nombre: string };
 
 const RANGOS: [Rango, string][] = [["hoy", "Hoy"], ["24h", "24 horas"], ["7d", "7 días"]];
 const hoyBogota = () => new Date().toLocaleDateString("sv", { timeZone: "America/Bogota" });
+/** Un vehículo que lleva 15 min sin mandar ubicación ya no se toma como "dentro" ni "en tránsito". */
+const MUDO_S = 15 * 60;
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit", timeZone: "America/Bogota" });
 const desdeDe = (r: Rango): string => {
   if (r === "24h") return new Date(Date.now() - 24 * 3600_000).toISOString();
@@ -237,12 +239,19 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
     const flujos = flujosEntreZonas(tramos);
     const centros = new Map(foto.zonas.map((z) => [z.nombre, centro(z.poligono)]));
     const dentro = new Map<string, number>();
+    const calladoV = new Set(foto.vehiculos.filter((v) => ahoraMs - Date.parse(v.fixEn) >= MUDO_S * 1000).map((v) => v.id));
     const abierta = new Map<string, VisitaGps>(), ultimaCerrada = new Map<string, VisitaGps>();
     for (const v of foto.visitas) {
-      if (!v.salida) { abierta.set(v.vehiculo, v); dentro.set(v.zona, (dentro.get(v.zona) ?? 0) + 1) }
+      if (!v.salida) { abierta.set(v.vehiculo, v); if (!calladoV.has(v.vehiculo)) dentro.set(v.zona, (dentro.get(v.zona) ?? 0) + 1) }
       else { const u = ultimaCerrada.get(v.vehiculo); if (!u || (u.salida ?? "") < v.salida) ultimaCerrada.set(v.vehiculo, v) }
     }
     const vehs = foto.vehiculos.map((v) => {
+      /* Celular que dejó de mandar: su última zona no es "dónde está ahora". Sin esto ICV82I seguía "En BODEGA 38"
+         sumando minutos (y alerta de espera) horas después de su última ubicación. */
+      if (ahoraMs - Date.parse(v.fixEn) >= MUDO_S * 1000) {
+        const zU = v.zonaId ? d.nombreZ.get(v.zonaId) ?? null : null;
+        return { v, estado: "quieto" as VehiculoMapa["estado"], color: GRIS, texto: `Sin señal desde ${hhmm(v.fixEn)}${zU ? ` · última vez en ${zU}` : ""}`, segs: 0, zonaN: null, nombre: v.placa || v.nombre };
+      }
       const ab = abierta.get(v.id) ?? (v.zonaId ? foto.visitas.find((x) => x.vehiculo === v.id && x.zona === v.zonaId && !x.salida) : undefined);
       const uc = ultimaCerrada.get(v.id);
       const estado: VehiculoMapa["estado"] = ab ? "dentro" : uc ? "transito" : "quieto";
@@ -405,7 +414,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
     const vehDePlaca = new Map(foto.vehiculos.filter((v) => v.placa).map((v) => [placaClave(v.placa), v.id]));
     const recsV = recs.map((r) => {
       const destino = zonasS.find((z) => z.id === r.zonaDestino) ?? null;
-      const vivo: Vivo | null = r.estado === "en_curso" ? enVivo(r.puntos, r.km, destino, zonasS, ahoraMs) : null;
+      const vivo: Vivo | null = r.estado === "en_curso" && r.puntos.length ? enVivo(r.puntos, r.km, destino, zonasS, ahoraMs) : null;
       return { ...r, vehiculo: vehDePlaca.get(placaClave(r.placa)) ?? null, destinoZona: destino?.nombre ?? null, vivo };
     });
     const enCurso = recsV.filter((r) => r.estado === "en_curso");
@@ -415,7 +424,8 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
     const histN: Visita[] = hist.filter((v) => d.nombreZ.has(v.zona)).map((v) => ({ vehiculo: v.vehiculo, zona: d.nombreZ.get(v.zona)!, entrada: v.entrada, salida: v.salida }));
     const normales = normalesDe(histN);
     const hoyN = normalesDe(d.visitasN);
-    const alertas = enDemo ? [] : alertasDe(d.visitasN, normales, parados, d.nombreV, ahoraIso);
+    const mudos = new Set(foto.vehiculos.filter((v) => ahoraMs - Date.parse(v.fixEn) >= MUDO_S * 1000).map((v) => v.id));
+    const alertas = enDemo ? [] : alertasDe(d.visitasN.filter((v) => !mudos.has(v.vehiculo)), normales, parados, d.nombreV, ahoraIso);
     /* sin señal: un viaje en curso que lleva 3 min o más sin mandar (o que arrancó y nunca mandó) */
     for (const r of enCurso) {
       const s = r.vivo ? r.vivo.callado : Math.round((ahoraMs - Date.parse(r.inicio)) / 1000);

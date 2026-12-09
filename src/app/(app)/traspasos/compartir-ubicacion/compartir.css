@@ -92,24 +92,79 @@
 .cu-hechos span { color: #3b5a49; font-size: .78rem; font-variant-numeric: tabular-nums }
 .cu-parar { min-height: 46px; border: 1px solid #c4c9ce; border-radius: 0; background: #fff; color: #9b2c34; font: 700 .9rem Arial, sans-serif; cursor: pointer }
 
-/* MODO VIAJE (navegador / iPhone): pantalla blanca y simple que tapa todo mientras se comparte: el pin de ubicación en
-   ámbar, la placa, la hora grande y el estado. Recta, como CONTROL. */
-.cu-modo { position: fixed; inset: 0; z-index: 9000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
-  padding: max(24px, env(safe-area-inset-top)) 22px max(24px, env(safe-area-inset-bottom)); background: #fff; color: #15171a; text-align: center;
-  font-family: Arial, Helvetica, sans-serif; overscroll-behavior: contain; border-top: 6px solid #ffc20e }
-.cu-modo-pin { width: 64px; height: 64px; animation: cu-latido 2.4s ease-in-out infinite }
-@keyframes cu-latido { 50% { transform: translateY(-4px) } }
-@media (prefers-reduced-motion: reduce) { .cu-modo-pin { animation: none } }
-.cu-modo-placa { padding: 6px 16px; border: 3px solid #15171a; font: 800 1.7rem "IBM Plex Mono", ui-monospace, monospace; letter-spacing: .14em }
-.cu-modo-hora { font: 800 3.6rem/1 Arial, sans-serif; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin-top: 6px }
-.cu-modo-que { font-size: 1.35rem; line-height: 1.25; max-width: 22ch }
-.cu-modo small { color: #5a6470; font-size: .9rem; font-variant-numeric: tabular-nums }
-.cu-modo-aviso { margin: 0; max-width: 34ch; padding: 10px 12px; border-left: 4px solid #d64550; background: #fdeaea; color: #15171a; font-size: .9rem; text-align: left }
-.cu-modo-dice { margin: 6px 0 0; max-width: 32ch; padding: 10px 12px; background: #fff8dc; border-left: 4px solid #ffc20e; color: #3b434c; font-size: .9rem; line-height: 1.45; text-align: left }
-.cu-modo-dice b { color: #15171a }
-.cu-modo-botones { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 8px }
-.cu-modo-botones button { min-height: 48px; padding: 0 16px; border: 1.5px solid #15171a; border-radius: 0; background: #fff; color: #15171a; font: 700 .95rem Arial, sans-serif; cursor: pointer }
-.cu-modo-botones button.parar { border-color: #c4c9ce; color: #9b2c34 }
+/* MODO VIAJE (navegador / iPhone): la pantalla que el conductor deja en el soporte. Oscura con las franjas rojas y doradas
+   de Bavaria y su logo; la placa, la hora y el estado en grande. Recta, como CONTROL. */
+.cu-modo { position: fixed; inset: 0; z-index: 9000; overflow: hidden auto; color: #fff; font-family: "Archivo", Arial, Helvetica, sans-serif;
+  background: radial-gradient(120% 60% at 85% 0%, #2a2d33 0%, #141518 55%, #0c0d0f 100%); overscroll-behavior: contain }
+.cu-modo::before { content: ""; position: absolute; left: -12%; top: -50px; width: 68%; height: 170px; background: linear-gradient(135deg, #e3000f 0%, #b0000b 100%);
+  transform: skewY(-14deg); box-shadow: 0 6px 0 -2px #d9a521 }
+.cu-modo::after { content: ""; position: absolute; left: -10%; bottom: -80px; width: 120%; height: 120px; background: linear-gradient(135deg, #b0000b 0%, #e3000f 45%, #1a1b1f 46%);
+  transform: skewY(-12deg); box-shadow: 0 -5px 0 -1px #d9a521 }
+.cu-modo-marca { position: absolute; z-index: 2; top: max(18px, env(safe-area-inset-top)); left: 22px; display: flex; flex-direction: column; align-items: center; gap: 4px }
+.cu-modo-marca img { width: 56px; height: 56px; background: #fff; border-radius: 50%; padding: 3px }
+.cu-modo-marca span { font: 900 .95rem "Archivo", Arial, sans-serif; letter-spacing: .06em }
+.cu-modo-agua { position: absolute; z-index: 1; right: -36px; top: 18px; width: 210px; opacity: .13 }
+.cu-modo-cuerpo { position: relative; z-index: 3; min-height: 100%; display: flex; flex-direction: column; justify-content: flex-start; gap: 12px;
+  padding: calc(max(14px, env(safe-area-inset-top)) + 128px) 14px calc(max(14px, env(safe-area-inset-bottom)) + 40px); max-width: 520px; margin: 0 auto }
+.cu-modo i { align-self: stretch; width: 2px; background: #ffc20e; flex: none }
+.cu-modo svg { flex: none }
+.cu-modo-placa { align-self: center; display: flex; align-items: center; gap: 16px; padding: 10px 22px; background: rgba(12,13,15,.85); border: 2px solid #ffc20e }
+.cu-modo-placa svg { width: 38px; height: 38px }
+.cu-modo-placa b { font: 900 2.4rem/1 "Archivo", Arial, sans-serif; letter-spacing: .04em }
+.cu-modo-hora { display: flex; align-items: center; gap: 14px; padding: 12px 14px; min-width: 0; background: rgba(12,13,15,.9); border: 1px solid #3a3d44; border-left: 6px solid #e3000f }
+.cu-modo-hora svg { width: 50px; height: 34px }
+.cu-modo-hora i { background: #fff }
+.cu-modo-hora b { min-width: 0; font: 900 clamp(2rem, 11.5vw, 3.4rem)/1 "Archivo", Arial, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; letter-spacing: -.02em }
+.cu-modo-que { display: flex; align-items: center; gap: 14px; margin-top: -12px; padding: 12px 16px; background: #ffc20e; color: #15171a }
+.cu-modo-que svg { width: 52px; height: 34px }
+.cu-modo-que i { background: #15171a }
+.cu-modo-que b { font: 900 1.2rem/1.15 "Archivo", Arial, sans-serif }
+.cu-modo-cifras { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: rgba(12,13,15,.9); border: 1px solid #3a3d44 }
+.cu-modo-cifras div { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 10px 6px; text-align: center; border-left: 2px solid #ffc20e }
+.cu-modo-cifras div:first-child { border-left: 0 }
+.cu-modo-cifras svg { width: 36px; height: 36px }
+.cu-modo-cifras b { font: 900 1.3rem/1 "Archivo", Arial, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap }
+.cu-modo-cifras span { font: 800 .85rem/1.15 "Archivo", Arial, sans-serif }
+.cu-modo-fila { display: flex; align-items: center; gap: 14px; padding: 10px 14px; background: rgba(12,13,15,.9); border: 1px solid #3a3d44; font-size: .98rem }
+.cu-modo-fila svg { width: 30px; height: 30px }
+.cu-modo-fila b { font-variant-numeric: tabular-nums }
+.cu-modo-aviso { display: flex; align-items: center; gap: 12px; margin: 0; padding: 10px 12px; background: rgba(12,13,15,.9); border: 2px solid #ffc20e; font-size: .88rem; line-height: 1.35 }
+.cu-modo-aviso svg { width: 40px; height: 35px }
+.cu-modo-aviso p { margin: 0 }
+.cu-modo-aviso b { color: #ffc20e }
+.cu-modo-aviso.mal { display: block; border-color: #e3000f; color: #ffd2d2 }
+.cu-modo-botones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+.cu-modo-botones button { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 54px; padding: 0 8px; border: 2px solid #ffc20e; border-radius: 0;
+  background: rgba(12,13,15,.9); color: #fff; font: 800 .9rem "Archivo", Arial, sans-serif; cursor: pointer }
+.cu-modo-botones button i { align-self: center; height: 26px; background: #ffc20e }
+.cu-modo-botones button svg { width: 24px; height: 24px }
+.cu-modo-botones button.parar { background: linear-gradient(135deg, #e3000f, #b0000b); border-color: #e3000f }
+.cu-modo-botones button.parar i { background: #fff }
+@media (max-width: 360px) { .cu-modo-botones { grid-template-columns: 1fr } .cu-modo-placa b { font-size: 2.1rem } }
 .cu-modo-volver { position: fixed; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 8000; min-height: 52px; border: 0; border-radius: 0;
   background: #15171a; color: #ffc20e; font: 800 1rem Arial, sans-serif; cursor: pointer }
 .cu:has(.cu-modo-volver) .cu-caja { padding-bottom: 84px }
+
+/* Modo viaje en blanco Bavaria (opción A escogida): fondo blanco, franjas roja y dorada, tarjetas blancas */
+.cu-modo.claro { background: #fff; color: #15171a }
+.cu-modo.claro::before { background: linear-gradient(135deg, #e3000f, #b0000b); box-shadow: 0 6px 0 -2px #d9a521 }
+.cu-modo.claro::after { background: linear-gradient(135deg, #b0000b 0%, #e3000f 45%, #f1f2f4 46%) }
+.cu-modo.claro .cu-modo-agua { opacity: .06 }
+.cu-modo.claro .cu-modo-placa { background: #fff; border: 3px solid #15171a }
+.cu-modo.claro .cu-modo-placa b { color: #15171a }
+.cu-modo.claro .cu-modo-placa i { background: #ffc20e }
+.cu-modo.claro .cu-modo-hora { background: #fff; border: 1px solid #d8dce0; border-left: 6px solid #e3000f; box-shadow: 0 2px 0 rgba(0,0,0,.04) }
+.cu-modo.claro .cu-modo-hora i { background: #15171a }
+.cu-modo.claro .cu-modo-hora svg path { fill: #15171a } .cu-modo.claro .cu-modo-hora svg circle { fill: #fff }
+.cu-modo.claro .cu-modo-cifras, .cu-modo.claro .cu-modo-fila { background: #fff; border-color: #d8dce0 }
+.cu-modo.claro .cu-modo-cifras svg *, .cu-modo.claro .cu-modo-fila svg * { stroke: #15171a }
+.cu-modo.claro .cu-modo-cifras svg path[fill="#fff"] { fill: #15171a }
+.cu-modo.claro .cu-modo-aviso { background: #fff8dc; border-color: #ffc20e }
+.cu-modo.claro .cu-modo-aviso b { color: #9b6b00 }
+.cu-modo.claro .cu-modo-botones button { background: #fff; color: #15171a; border-color: #15171a }
+.cu-modo.claro .cu-modo-botones button svg path, .cu-modo.claro .cu-modo-botones button svg circle { fill: #15171a }
+.cu-modo.claro .cu-modo-botones button.parar { background: linear-gradient(135deg, #e3000f, #b0000b); color: #fff; border-color: #e3000f }
+.cu-modo.claro .cu-modo-botones button.parar svg path, .cu-modo.claro .cu-modo-botones button.parar svg circle { fill: #fff; stroke: #fff }
+.cu-modo.claro .cu-modo-botones button i { background: #ffc20e }
+.cu-modo.claro .cu-modo-marca span { color: #fff }
+.cu-modo.claro .cu-modo-cifras svg path[fill="#15171a"] { fill: #fff; stroke: none }
