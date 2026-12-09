@@ -431,8 +431,8 @@
 .tg-veh[data-otro="1"] { opacity: .18 }
 .tg-veh[data-otro="1"] .tg-placa, .tg-veh[data-otro="1"] .tg-pulso { display: none }
 
-/* Etiqueta de la geocerca: ficha oscura con la barra del color de la zona (se lee en satélite) */
-.tg-mapa .tg-etq { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 7px; background: rgba(17,19,23,.86); border-left: 4px solid var(--zc, #ffc20e); box-shadow: 0 4px 12px rgba(0,0,0,.35); font: 800 .78rem "Archivo", Arial, sans-serif; letter-spacing: .1em; color: #fff; text-shadow: none }
+/* Etiqueta de la geocerca: ficha blanca con la barra del color de la zona (se lee en satélite; sin bloques negros) */
+.tg-mapa .tg-etq { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 7px; background: #fff; border-left: 4px solid var(--zc, #ffc20e); box-shadow: 0 3px 10px rgba(0,0,0,.3); font: 800 .78rem "Archivo", Arial, sans-serif; letter-spacing: .1em; color: #15171a; text-shadow: none }
 .tg-mapa .tg-etq b { font-weight: 800 }
 .tg-mapa .tg-etq i { margin-left: 0; background: var(--zc, #ffc20e); color: #14161a }
 .tg-mapa .tg-etq-z .tg-etq { bottom: 10px }
