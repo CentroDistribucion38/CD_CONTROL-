@@ -9,8 +9,11 @@ import { SelectorCodigo } from "./SelectorCodigo";
 import { anularMovimiento, aplicarPeldar, editarMovimiento, eliminarMovimiento, previsualizarPeldar, registrarMovimiento } from "./actions";
 
 import { CampoFecha } from "@/components/CampoFecha";
+import { createClient } from "@/lib/supabase/client";
 const nf = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 2 });
 const TIPO: Record<string, string> = { INICIAL: "Inicial", INGRESO: "Ingreso Peldar", TRASIEGO: "Trasiego", AJUSTE: "Ajuste" };
+const fechaCorta = (f: string) => new Date(`${f.slice(0, 10)}T12:00:00Z`).toLocaleDateString("es-CO", { day: "2-digit", month: "short", timeZone: "UTC" }).replace(".", "");
+const diaSemana = (f: string) => new Date(`${f.slice(0, 10)}T12:00:00Z`).toLocaleDateString("es-CO", { weekday: "short", timeZone: "UTC" }).replace(".", "");
 const conSigno = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "") + nf.format(Math.abs(v));
 type Aviso = { t: string; mal?: boolean } | null;
 
@@ -98,11 +101,70 @@ export function Registro({ productos, corte, hoy, puedeEditar, movimientos, sald
 
   /* ----- filtrar la lista ----- */
   const [fSku, setFSku] = useState("");
-  const [fTipo, setFTipo] = useState("");
+  const [fTipos, setFTipos] = useState<Set<string>>(new Set());   // vacío = todos
+  const [fDesde, setFDesde] = useState("");
+  const [fHasta, setFHasta] = useState("");
+  const [fRem, setFRem] = useState("");
   const [verAnulados, setVerAnulados] = useState(true);
-  const visibles = useMemo(() => movimientos.filter((m) => (!fSku || m.codigo === fSku) && (!fTipo || m.tipo === fTipo) && (verAnulados || !m.anulado)), [movimientos, fSku, fTipo, verAnulados]);
-  const neto = useMemo(() => visibles.filter((m) => !m.anulado).reduce((t, m) => t + m.pallets, 0), [visibles]);
-  const filtrando = !!fSku || !!fTipo || !verAnulados;
+  const rq = fRem.trim().toLowerCase();
+  const pasaMenosTipo = (m: Movimiento) => (!fSku || m.codigo === fSku) && (!fDesde || m.fecha >= fDesde) && (!fHasta || m.fecha <= fHasta)
+    && (!rq || `${m.remision ?? ""} ${m.placa ?? ""}`.toLowerCase().includes(rq)) && (verAnulados || !m.anulado);
+  const visibles = useMemo(() => movimientos.filter((m) => pasaMenosTipo(m) && (fTipos.size === 0 || fTipos.has(m.tipo))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [movimientos, fSku, fTipos, fDesde, fHasta, rq, verAnulados]);
+  const cuentaTipo = useMemo(() => { const c: Record<string, number> = {}; for (const m of movimientos) if (pasaMenosTipo(m)) c[m.tipo] = (c[m.tipo] ?? 0) + 1; return c },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [movimientos, fSku, fDesde, fHasta, rq, verAnulados]);
+  const tot = useMemo(() => {
+    const v = visibles.filter((m) => !m.anulado);
+    const s = (t: string) => v.filter((m) => m.tipo === t).reduce((a, m) => a + m.pallets, 0);
+    return { ing: s("INGRESO"), tra: s("TRASIEGO"), aju: s("AJUSTE"), neto: v.reduce((a, m) => a + m.pallets, 0), und: v.filter((m) => m.tipo === "INGRESO").reduce((a, m) => a + (Number(m.und) || 0), 0) };
+  }, [visibles]);
+  const neto = tot.neto;
+  const filtrando = !!fSku || fTipos.size > 0 || !!fDesde || !!fHasta || !!rq || !verAnulados;
+  const alternarTipo = (t: string) => setFTipos((x) => { const n = new Set(x); if (n.has(t)) n.delete(t); else n.add(t); return n });
+  const limpiar = () => { setFSku(""); setFTipos(new Set()); setFDesde(""); setFHasta(""); setFRem(""); setVerAnulados(true) };
+
+  /* ----- exportar a Excel (lo de la base con los filtros de la pantalla, no solo los últimos cargados) ----- */
+  const [menuX, setMenuX] = useState(false);
+  const [bajando, setBajando] = useState(false);
+  const cajaX = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menuX) return;
+    const fuera = (e: MouseEvent) => { if (!cajaX.current?.contains(e.target as Node)) setMenuX(false) };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setMenuX(false) };
+    document.addEventListener("mousedown", fuera); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", fuera); document.removeEventListener("keydown", esc) };
+  }, [menuX]);
+  async function exportar(que: "INGRESO" | "TRASIEGO" | "LOS_DOS") {
+    setMenuX(false); setBajando(true); setAviso(null);
+    try {
+      const tipos = que === "LOS_DOS" ? ["INGRESO", "TRASIEGO"] : [que];
+      const sb = createClient();
+      const filas: Movimiento[] = [];
+      for (let desde = 0; desde < 50_000; desde += 1000) {
+        let c = sb.from("carnaval_movimientos").select("id, fecha, tipo, codigo, pallets, und, remision, placa, nota, anulado, anulado_motivo, creado_en, historial").in("tipo", tipos);
+        if (fSku) c = c.eq("codigo", fSku);
+        if (fDesde) c = c.gte("fecha", fDesde);
+        if (fHasta) c = c.lte("fecha", fHasta);
+        if (!verAnulados) c = c.eq("anulado", false);
+        const r = await c.order("fecha", { ascending: false }).order("id").range(desde, desde + 999);
+        if (r.error) throw new Error(r.error.message);
+        filas.push(...((r.data ?? []) as Movimiento[]));
+        if ((r.data?.length ?? 0) < 1000) break;
+      }
+      const usar = filas.filter((m) => !rq || `${m.remision ?? ""} ${m.placa ?? ""}`.toLowerCase().includes(rq));
+      const { armarLibroCarnaval } = await import("@/modulos/carnaval/libro-movimientos");
+      const filtros = [fSku ? `código ${fSku}` : "", fDesde || fHasta ? `del ${fDesde || "inicio"} al ${fHasta || hoy}` : "", rq ? `remisión o placa «${fRem.trim()}»` : "", verAnulados ? "" : "sin anulados"].filter(Boolean).join(" · ");
+      const blob = await armarLibroCarnaval({ que, filtros, filas: usar.map((m) => ({ fecha: m.fecha, tipo: m.tipo, codigo: m.codigo, descripcion: nombre.get(m.codigo) ?? "", pallets: Number(m.pallets), und: m.und == null ? null : Number(m.und),
+        remision: m.remision, placa: m.placa, nota: m.nota, anulado: m.anulado, anulado_motivo: m.anulado_motivo, creado_en: m.creado_en, corregido: (m.historial?.length ?? 0) > 0 })) });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `carnaval-${que === "INGRESO" ? "ingreso-peldar" : que === "TRASIEGO" ? "trasiego" : "movimientos"}-${hoy}.xlsx`;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    } catch (e) { setAviso({ t: `No se pudo armar el Excel: ${(e as Error).message}`, mal: true }) }
+    finally { setBajando(false) }
+  }
 
   /* ----- editar o eliminar (ventana propia, sin confirm del navegador) ----- */
   const dMov = useRef<HTMLDialogElement>(null);
@@ -193,52 +255,72 @@ export function Registro({ productos, corte, hoy, puedeEditar, movimientos, sald
         </div>
       </section>
 
-      <details className="cv-hist">
-        <summary>Últimos movimientos ({movimientos.length})</summary>
-        <div className="cv-filtro">
-          <div className="cv-form">
-            <label className="ancho" style={{ minWidth: 260 }}>Código (SKU)
+      <details className="cv-hist mv">
+        <summary><span>Últimos movimientos</span><small>{movimientos.length} cargados</small></summary>
+        <div className="mv-cab">
+          <div className="mv-fil">
+            <div className="mv-campo"><span className="mv-lab">Movimiento</span>
+              <div className="mv-chips" role="group" aria-label="Movimiento">
+                <button type="button" aria-pressed={fTipos.size === 0} onClick={() => setFTipos(new Set())}>Todos <small>{Object.values(cuentaTipo).reduce((a, b) => a + b, 0)}</small></button>
+                {(["INGRESO", "TRASIEGO", "AJUSTE", "INICIAL"] as const).filter((t) => t !== "INICIAL" || cuentaTipo[t]).map((t) => (
+                  <button key={t} type="button" aria-pressed={fTipos.has(t)} onClick={() => alternarTipo(t)}><i className={"mv-pt " + t.toLowerCase()} aria-hidden="true" />{TIPO[t]} <small>{cuentaTipo[t] ?? 0}</small></button>
+                ))}
+              </div>
+            </div>
+            <label className="mv-campo mv-ancho"><span className="mv-lab">Código (SKU)</span>
               <SelectorCodigo productos={productos} value={fSku} onChange={setFSku} placeholder="Todos los códigos" />
             </label>
-            <label style={{ width: 170 }}>Movimiento
-              <select value={fTipo} onChange={(e) => setFTipo(e.target.value)}>
-                <option value="">Todos</option>
-                <option value="INGRESO">Ingreso Peldar</option>
-                <option value="TRASIEGO">Trasiego</option>
-                <option value="AJUSTE">Ajuste</option>
-                <option value="INICIAL">Inicial</option>
-              </select>
-            </label>
-            <label className="cv-chk"><input type="checkbox" checked={verAnulados} onChange={(e) => setVerAnulados(e.target.checked)} />Mostrar anulados</label>
-            {filtrando && <button type="button" className="cs-bt alt" onClick={() => { setFSku(""); setFTipo(""); setVerAnulados(true) }}>Quitar filtros</button>}
+            <label className={"mv-campo" + (fDesde ? " on" : "")}><span className="mv-lab">Desde</span><CampoFecha value={fDesde} max={fHasta || hoy} onChange={(e) => setFDesde(e.target.value)} /></label>
+            <label className={"mv-campo" + (fHasta ? " on" : "")}><span className="mv-lab">Hasta</span><CampoFecha value={fHasta} min={fDesde || undefined} max={hoy} onChange={(e) => setFHasta(e.target.value)} /></label>
+            <label className={"mv-campo" + (rq ? " on" : "")}><span className="mv-lab">Remisión o placa</span><input value={fRem} onChange={(e) => setFRem(e.target.value)} placeholder="89675… / WLT…" /></label>
+            <label className="mv-tog"><input type="checkbox" checked={verAnulados} onChange={(e) => setVerAnulados(e.target.checked)} /><i aria-hidden="true" />Mostrar anulados</label>
+            {filtrando && <button type="button" className="mv-limpiar" onClick={limpiar}>Quitar filtros</button>}
           </div>
-          <p className="cv-nota" style={{ margin: "8px 0 0" }}>
-            {filtrando ? <>Mostrando <b>{visibles.length}</b> de {movimientos.length}</> : <>Mostrando los últimos <b>{movimientos.length}</b></>}
-            {" · "}neto de lo que se ve (sin anulados): <b>{conSigno(neto)} pallets</b>
-          </p>
+          <div className="mv-exp" ref={cajaX}>
+            <button type="button" className="mv-btn" aria-haspopup="menu" aria-expanded={menuX} disabled={bajando} onClick={() => setMenuX((x) => !x)}>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1v9M4.5 6.5L8 10l3.5-3.5M2 14h12" /></svg>{bajando ? "Preparando…" : "Exportar Excel"}<span aria-hidden="true">▾</span>
+            </button>
+            {menuX && (
+              <div className="mv-menu" role="menu">
+                <p>Qué exportar</p>
+                <button type="button" role="menuitem" onClick={() => void exportar("INGRESO")}><i className="mv-pt ingreso" /><span>Ingreso Peldar<small>remisión, placa, pallets y unidades</small></span></button>
+                <button type="button" role="menuitem" onClick={() => void exportar("TRASIEGO")}><i className="mv-pt trasiego" /><span>Trasiego<small>pallets por turno y a dónde fue</small></span></button>
+                <button type="button" role="menuitem" className="dest" onClick={() => void exportar("LOS_DOS")}><i className="mv-pt los" /><span>Los dos<small>resumen, neto por día y por código</small></span></button>
+                <p>Sale con el código, las fechas y la remisión que filtraste</p>
+              </div>
+            )}
+          </div>
         </div>
-        <div className="cv-tabla-cont">
-          <table className="cv-tabla">
-            <thead><tr><th>Día</th><th>Movimiento</th><th>Código</th><th className="r">Pallets</th><th>Remisión · placa</th><th>Nota</th><th /></tr></thead>
+        <div className="mv-res">
+          <div><span>Movimientos</span><b>{nf.format(visibles.length)}</b><small>{filtrando ? `de ${movimientos.length}` : "los últimos cargados"}</small></div>
+          <div><span>Ingreso Peldar</span><b className="pos">{conSigno(tot.ing)}</b><small>pallets</small></div>
+          <div><span>Trasiego</span><b className="neg">{conSigno(tot.tra)}</b><small>pallets</small></div>
+          {tot.aju !== 0 && <div><span>Ajuste</span><b>{conSigno(tot.aju)}</b><small>pallets</small></div>}
+          <div><span>Neto</span><b>{conSigno(neto)}</b><small>sin anulados</small></div>
+          <div><span>Unidades Peldar</span><b>{nf.format(tot.und)}</b><small>del archivo</small></div>
+        </div>
+        <div className="cv-tabla-cont mv-cont">
+          <table className="mv-tabla">
+            <thead><tr><th>Día</th><th>Movimiento</th><th>Código</th><th className="r">Pallets</th><th>Remisión · placa</th><th>Nota</th><th><span className="sr">Acciones</span></th></tr></thead>
             <tbody>
               {visibles.length === 0 && <tr><td colSpan={7} className="cv-vacio">Ningún movimiento coincide con el filtro.</td></tr>}
               {visibles.map((m) => (
                 <tr key={m.id} className={m.anulado ? "anulado" : ""}>
-                  <td>{m.fecha}</td>
-                  <td>{TIPO[m.tipo]}{m.historial.length > 0 && <small title="Tuvo un cambio"> · corregido</small>}</td>
-                  <td><code>{m.codigo}</code> <small>{nombre.get(m.codigo)}</small></td>
-                  <td className="r">{conSigno(m.pallets)}</td>
-                  <td>{[m.remision, m.placa].filter(Boolean).join(" · ")}</td>
-                  <td>{m.anulado ? `Anulado: ${m.anulado_motivo ?? ""}` : m.nota}</td>
-                  <td className="cv-acc">
+                  <td className="mv-dia"><b>{fechaCorta(m.fecha)}</b><small>{diaSemana(m.fecha)}</small></td>
+                  <td><span className={"mv-tipo " + m.tipo.toLowerCase()}>{m.tipo === "INGRESO" ? "▲ " : m.tipo === "TRASIEGO" ? "▼ " : ""}{TIPO[m.tipo]}</span>{m.historial.length > 0 && <small className="mv-corr" title="Tuvo un cambio aprobado">corregido</small>}</td>
+                  <td><b className="mv-sku">{m.codigo}</b> <span className="mv-nom">{nombre.get(m.codigo)}</span></td>
+                  <td className="r"><b className={m.anulado ? "" : m.pallets > 0 ? "pos" : m.pallets < 0 ? "neg" : ""}>{conSigno(m.pallets)}</b></td>
+                  <td className="mv-rem">{[m.remision, m.placa].filter(Boolean).join(" · ") || <span className="mv-g">—</span>}</td>
+                  <td>{m.anulado ? <span className="mv-anul">Anulado: {m.anulado_motivo ?? ""}</span> : /^TURNO\s/i.test(m.nota ?? "") ? <span className="mv-turno">{m.nota}</span> : <span className="mv-g">{m.nota}</span>}</td>
+                  <td className="cv-acc mv-acc">
                     {puedeEditar && m.tipo !== "INICIAL" && (anulando === m.id
                       ? <span className="cv-form"><input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo" style={{ height: 30, width: 150 }} />
                           <button type="button" className="cs-bt" style={{ minHeight: 30 }} disabled={pend || !motivo.trim()} onClick={() => anular(m.id)}>Anular</button>
                           <button type="button" className="cs-bt alt" style={{ minHeight: 30 }} onClick={() => { setAnulando(null); setMotivo("") }}>No</button></span>
                       : <>
-                          {!m.anulado && <button type="button" className="cv-edit" onClick={() => abrir("editar", m)}>Editar</button>}
-                          {!m.anulado && <button type="button" className="cv-anular" onClick={() => { setAnulando(m.id); setMotivo("") }}>Anular</button>}
-                          <button type="button" className="cv-elim" onClick={() => abrir("eliminar", m)}>Eliminar</button>
+                          {!m.anulado && <button type="button" className="mv-ico" title="Editar" aria-label="Editar" onClick={() => abrir("editar", m)}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11 2l3 3-8 8H3v-3z" /></svg></button>}
+                          {!m.anulado && <button type="button" className="mv-ico" title="Anular" aria-label="Anular" onClick={() => { setAnulando(m.id); setMotivo("") }}><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" /><path d="M4 12L12 4" /></svg></button>}
+                          <button type="button" className="mv-ico mal" title="Eliminar" aria-label="Eliminar" onClick={() => abrir("eliminar", m)}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M6 4V2h4v2M4 4l1 10h6l1-10" /></svg></button>
                         </>)}
                   </td>
                 </tr>
