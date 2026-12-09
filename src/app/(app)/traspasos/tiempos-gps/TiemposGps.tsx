@@ -53,6 +53,9 @@ const hoyBogota = () => new Date().toLocaleDateString("sv", { timeZone: "America
 /** Un vehículo que lleva 15 min sin mandar ubicación ya no se toma como "dentro" ni "en tránsito". */
 const MUDO_S = 15 * 60;
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit", timeZone: "America/Bogota" });
+/** Duración como h:mm (3:35) para las tablas. */
+const hm = (s: number | null | undefined) => (s == null || !Number.isFinite(s) ? "—" : `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}`);
+const TIPO_ALERTA: Record<string, string> = { espera: "Espera larga", parado: "Parado en vía", tramo: "Tramo largo", senal: "Sin señal" };
 /** La hora, y la fecha si no es de hoy («Sin señal desde 28 oct 02:23 p. m.» y no solo «02:23 p. m.»). */
 const cuando = (iso: string) => {
   const dia = new Date(iso).toLocaleDateString("sv", { timeZone: "America/Bogota" });
@@ -131,7 +134,8 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
       const s = est.get(x.id as string)!;
       return { id: x.id as string, nombre: x.nombre as string, placa: (x.placa as string | null) ?? null, lat: s.lat as number, lng: s.lng as number, velocidad: (s.velocidad as number | null) ?? null, rumbo: (s.rumbo as number | null) ?? null, fixEn: s.fix_en as string, zonaId: (s.zona_id as string | null) ?? null, quien: (x.ultimo_usuario as string | null) ?? null };
     });
-    const visitas: VisitaGps[] = (vi.data ?? []).map((x) => ({ id: String(x.id), vehiculo: x.vehiculo_id as string, zona: x.zona_id as string, entrada: x.entrada as string, salida: (x.salida as string | null) ?? null }));
+    const activos = new Set((v.data ?? []).map((x) => x.id as string));
+    const visitas: VisitaGps[] = (vi.data ?? []).filter((x) => activos.has(x.vehiculo_id as string)).map((x) => ({ id: String(x.id), vehiculo: x.vehiculo_id as string, zona: x.zona_id as string, entrada: x.entrada as string, salida: (x.salida as string | null) ?? null }));
     setReal({ zonas, vehiculos, visitas, ahora: new Date().toISOString(), demo: false });
   }, [supabase, rango]);
 
@@ -442,13 +446,13 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
     for (const p of paradas) {
       if (p.tipo !== "ocio" || !p.sigue) continue;
       const v = vehDePlaca.get(placaClave(p.placa));
-      if (v && !alertas.some((a) => a.vehiculo === v)) alertas.push({ vehiculo: v, tipo: "espera", segundos: p.segundos, texto: `${p.placa} lleva ${corto(p.segundos)} quieto en ${p.zona}`, detalle: "ocio: 40 min o más sin moverse dentro de la zona" });
+      if (v && !alertas.some((a) => a.vehiculo === v)) alertas.push({ vehiculo: v, tipo: "espera", segundos: p.segundos, texto: `${p.placa} lleva ${corto(p.segundos)} quieto en ${p.zona}`, detalle: "ocio: 40 min o más sin moverse dentro de la zona", donde: p.zona ?? undefined });
     }
     /* sin señal en la vía: iba fuera de las zonas y dejó de mandar */
     for (const v of foto.vehiculos) {
       const s = Math.round((ahoraMs - Date.parse(v.fixEn)) / 1000);
       if (!enDemo && !v.zonaId && s >= SIN_SENAL_S && s < 2 * 3600 && foto.visitas.some((x) => x.vehiculo === v.id))
-        alertas.unshift({ vehiculo: v.id, tipo: "senal", segundos: s, texto: `${v.placa || v.nombre} sin señal hace ${corto(s)}`, detalle: "iba fuera de las zonas · celular bloqueado, sin datos o CONTROL cerrado" });
+        alertas.unshift({ vehiculo: v.id, tipo: "senal", segundos: s, texto: `${v.placa || v.nombre} sin señal hace ${corto(s)}`, detalle: "iba fuera de las zonas · celular bloqueado, sin datos o CONTROL cerrado", donde: "fuera de las zonas" });
     }
     /* la ventana de la línea de tiempo: hoy de 00 a 24; si no, las últimas 24 h */
     const ini = rango === "hoy" ? desdeDe("hoy") : new Date(ahoraMs - 24 * 3600_000).toISOString();
@@ -509,6 +513,26 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
   const vistaOcio = { ocioS: paradasVista.filter((p) => p.tipo === "ocio").reduce((a, p) => a + p.segundos, 0), ocioN: paradasVista.filter((p) => p.tipo === "ocio").length,
     viaS: paradasVista.filter((p) => p.tipo === "via").reduce((a, p) => a + p.segundos, 0), viaN: paradasVista.filter((p) => p.tipo === "via").length };
   const placasConParadas = [...new Set(paradas.map((p) => p.placa))].sort();
+
+  /** Las alertas en tabla: placa · dónde · qué · lleva (h:mm) · normal. Tocar una fila abre la placa. */
+  const tablaAlertas = () => (
+    seg3 && seg3.alertas.length > 0 ? (
+      <table className="tg-al-tabla">
+        <thead><tr><th>Placa</th><th>Dónde</th><th>Qué</th><th className="n">Lleva h:mm</th><th className="n">Normal</th></tr></thead>
+        <tbody>
+          {seg3.alertas.map((a, i) => (
+            <tr key={i} tabIndex={0} onClick={() => { setSel(a.vehiculo); setTab("placas") }} onKeyDown={(e) => { if (e.key === "Enter") { setSel(a.vehiculo); setTab("placas") } }} title={`${a.texto} · ${a.detalle}`}>
+              <td><b>{d?.nombreV.get(a.vehiculo) ?? a.texto.split(" ")[0]}</b></td>
+              <td>{a.donde ?? "—"}</td>
+              <td className="tipo">{a.tipo === "espera" && a.detalle.startsWith("ocio") ? "Ocio" : TIPO_ALERTA[a.tipo]}</td>
+              <td className="n lleva"><b>{hm(a.segundos)}</b></td>
+              <td className="n">{a.normal ? hm(a.normal) : a.tipo === "espera" ? "0:45" : "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    ) : <p className="tg-vacio">Sin alertas: nadie pasa de lo normal.</p>
+  );
 
   if (falta) {
     return (
@@ -697,13 +721,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
           {tab === "tiempos" && (
             <div className="tg-tabla-caja">
               <h3 className="tg-sub">Alertas ahora</h3>
-              <ul className="tg-alertas">
-                {seg3?.alertas.map((a, i) => (
-                  <li key={i}><button type="button" onClick={() => { setSel(a.vehiculo); setTab("placas") }}>
-                    <b>{a.texto}</b><small>{a.detalle}</small></button></li>
-                ))}
-                {seg3 && seg3.alertas.length === 0 && <li className="tg-vacio">Sin alertas: nadie pasa de lo normal.</li>}
-              </ul>
+              {tablaAlertas()}
 
               <h3 className="tg-sub">Ranking por zona · la más demorada arriba</h3>
               <table className="tg-tabla">
@@ -899,10 +917,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
           </>) : (
             <div className="tg-det-vacio">
               <p className="tg-det-ojo">Alertas ahora</p>
-              <ul className="tg-alertas">
-                {seg3?.alertas.map((a, i) => <li key={i}><button type="button" onClick={() => { setSel(a.vehiculo); setTab("placas") }}><b>{a.texto}</b><small>{a.detalle}</small></button></li>)}
-                {seg3 && seg3.alertas.length === 0 && <li className="tg-vacio">Sin alertas: nadie pasa de lo normal.</li>}
-              </ul>
+              {tablaAlertas()}
               <p className="tg-nota">Toca una placa (en la lista, en el mapa o en la línea de tiempo) para ver aquí su flujo: en qué zonas estuvo, cuánto se demoró en cada una y en cada tramo, su ocio y sus paradas en vía.</p>
             </div>
           )}

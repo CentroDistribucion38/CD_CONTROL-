@@ -191,7 +191,7 @@ export function lineaDeTiempo(visitas: Visita[], colorDe: Map<string, string>, n
 
 /* ============================================================ C · ALERTAS */
 
-export type Alerta = { vehiculo: string; tipo: "espera" | "parado" | "tramo" | "senal"; texto: string; detalle: string; segundos: number };
+export type Alerta = { vehiculo: string; tipo: "espera" | "parado" | "tramo" | "senal"; texto: string; detalle: string; segundos: number; /** dónde (la zona, el tramo o «fuera de las zonas») y lo normal, para la tabla */ donde?: string; normal?: number | null };
 
 const min = (s: number) => `${Math.round(s / 60)} min`;
 
@@ -210,16 +210,16 @@ export function alertasDe(visitas: Visita[], normales: Normales, parados: Map<st
     const placa = nombreV.get(veh) ?? "—";
     if (!u.salida) {
       const s = seg(u.entrada, ahora), n = normales.zona.get(u.zona)?.normal ?? null;
-      if (esLarga(s, n)) out.push({ vehiculo: veh, tipo: "espera", segundos: s, texto: `${placa} lleva ${min(s)} en ${u.zona}`, detalle: n ? `lo normal es ${min(n)}` : "más de 45 min" });
+      if (esLarga(s, n)) out.push({ vehiculo: veh, tipo: "espera", segundos: s, texto: `${placa} lleva ${min(s)} en ${u.zona}`, detalle: n ? `lo normal es ${min(n)}` : "más de 45 min", donde: u.zona, normal: n });
     } else if (!parados.has(veh)) {
       /* va en tránsito: si el tramo hacia donde suele ir ya pasó mucho de lo normal */
       const s = seg(u.salida, ahora);
       const tramos = [...normales.tramo].filter(([k, x]) => k.startsWith(`${u.zona} → `) && x.normal).map(([, x]) => x.normal!);
       const n = tramos.length ? Math.max(...tramos) : null;
-      if (n && s < 4 * 3600 && s > Math.max(n * 2, n + 900)) out.push({ vehiculo: veh, tipo: "tramo", segundos: s, texto: `${placa} salió de ${u.zona} hace ${min(s)}`, detalle: `y no ha llegado a otra zona (un tramo normal es ${min(n)})` });
+      if (n && s < 4 * 3600 && s > Math.max(n * 2, n + 900)) out.push({ vehiculo: veh, tipo: "tramo", segundos: s, texto: `${placa} salió de ${u.zona} hace ${min(s)}`, detalle: `y no ha llegado a otra zona (un tramo normal es ${min(n)})`, donde: `${u.zona} → …`, normal: n });
     }
   }
-  for (const [veh, s] of parados) if (s >= 15 * 60) out.push({ vehiculo: veh, tipo: "parado", segundos: s, texto: `${nombreV.get(veh) ?? "—"} parado hace ${min(s)}`, detalle: "fuera de las zonas" });
+  for (const [veh, s] of parados) if (s >= 15 * 60) out.push({ vehiculo: veh, tipo: "parado", segundos: s, texto: `${nombreV.get(veh) ?? "—"} parado hace ${min(s)}`, detalle: "fuera de las zonas", donde: "fuera de las zonas" });
   return out.sort((a, b) => b.segundos - a.segundos);
 }
 
