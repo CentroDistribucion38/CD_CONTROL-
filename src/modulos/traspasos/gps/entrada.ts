@@ -20,6 +20,8 @@ export async function procesarPosicion(db: SupabaseClient, placa: string, fix: F
   await db.from("gps_posiciones").insert({
     placa: placaClave(placa), recorrido: null, lat: fix.lat, lng: fix.lng, precision: fix.precision, velocidad: fix.velocidad, rumbo: fix.rumbo, en: fix.en,
   });
+  /* una placa que se había quitado de la lista vuelve a salir si un celular manda con ella */
+  await db.from("gps_vehiculos").update({ activo: true }).eq("placa", placaClave(placa)).eq("activo", false);
   const nombre = (id: string) => r.zonas.find((z) => z.id === id)?.nombre ?? "una zona";
   await revisarAvisos(db, {
     placa, en: fix.en, zonaId: r.zonaId, zonaNombre: r.zona,

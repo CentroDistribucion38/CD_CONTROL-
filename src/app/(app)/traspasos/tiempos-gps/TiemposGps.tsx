@@ -53,6 +53,11 @@ const hoyBogota = () => new Date().toLocaleDateString("sv", { timeZone: "America
 /** Un vehículo que lleva 15 min sin mandar ubicación ya no se toma como "dentro" ni "en tránsito". */
 const MUDO_S = 15 * 60;
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit", timeZone: "America/Bogota" });
+/** La hora, y la fecha si no es de hoy («Sin señal desde 28 oct 02:23 p. m.» y no solo «02:23 p. m.»). */
+const cuando = (iso: string) => {
+  const dia = new Date(iso).toLocaleDateString("sv", { timeZone: "America/Bogota" });
+  return dia === hoyBogota() ? hhmm(iso) : `${new Date(iso).toLocaleDateString("es-CO", { day: "numeric", month: "short", timeZone: "America/Bogota" })} ${hhmm(iso)}`;
+};
 const desdeDe = (r: Rango): string => {
   if (r === "24h") return new Date(Date.now() - 24 * 3600_000).toISOString();
   if (r === "7d") return new Date(Date.now() - 7 * 24 * 3600_000).toISOString();
@@ -227,7 +232,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
          sumando minutos (y alerta de espera) horas después de su última ubicación. */
       if (ahoraMs - Date.parse(v.fixEn) >= MUDO_S * 1000) {
         const zU = v.zonaId ? d.nombreZ.get(v.zonaId) ?? null : null;
-        return { v, estado: "quieto" as VehiculoMapa["estado"], color: GRIS, texto: `Sin señal desde ${hhmm(v.fixEn)}${zU ? ` · última vez en ${zU}` : ""}`, segs: 0, zonaN: null, nombre: v.placa || v.nombre, desde: null as string | null };
+        return { v, estado: "quieto" as VehiculoMapa["estado"], color: GRIS, texto: `Sin señal desde ${cuando(v.fixEn)}${zU ? ` · última vez en ${zU}` : ""}`, segs: 0, zonaN: null, nombre: v.placa || v.nombre, desde: null as string | null };
       }
       const ab = abierta.get(v.id) ?? (v.zonaId ? foto.visitas.find((x) => x.vehiculo === v.id && x.zona === v.zonaId && !x.salida) : undefined);
       const uc = ultimaCerrada.get(v.id);
@@ -404,6 +409,14 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
     if (j.error) { setMal(j.error); return }
     setOk(`De Traccar: ${j.nuevas ?? 0} ${j.nuevas === 1 ? "zona nueva" : "zonas nuevas"}${j.omitidas ? ` (${j.omitidas} ya estaban o no sirven como zona)` : ""}.`);
     await cargar(); setAjuste((n) => n + 1);
+  }
+  /** Quitar una placa de la lista y del mapa (una escrita mal, una prueba, un celular que ya no se usa). Su historia
+   *  se conserva; si ese celular vuelve a mandar con esa placa, vuelve a aparecer. */
+  async function quitarPlaca(id: string, placa: string) {
+    if (!(await pedir({ titulo: `Quitar la placa ${placa}`, dice: <>Deja de salir en la lista y en el mapa. Lo que ya registró se conserva. Si un celular vuelve a mandar con <b>{placa}</b>, aparece otra vez.</>, confirmar: "Quitar placa", peligro: true }))) return;
+    const { error } = await supabase.from("gps_vehiculos").update({ activo: false }).eq("id", id);
+    if (error) { setMal(traducirError(error.message)); return }
+    setSel(null); setOk(`Placa ${placa} quitada.`); await cargar();
   }
   async function ponerPlaca(id: string, placa: string) {
     const { error } = await supabase.from("gps_vehiculos").update({ placa: placa.trim().toUpperCase() || null }).eq("id", id);
@@ -618,6 +631,9 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
                           <label className="tg-placa-edit">Placa
                             <input defaultValue={x.v.placa ?? ""} maxLength={10} placeholder="ABC123" onBlur={(e) => { if (e.target.value.trim().toUpperCase() !== (x.v.placa ?? "")) void ponerPlaca(x.v.id, e.target.value) }} />
                           </label>
+                        )}
+                        {puedeEditar && !enDemo && (
+                          <button type="button" className="tg-x" onClick={() => void quitarPlaca(x.v.id, x.nombre)}>Quitar placa</button>
                         )}
                       </div>
                     )}
