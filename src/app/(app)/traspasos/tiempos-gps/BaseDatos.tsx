@@ -30,6 +30,18 @@ const hora = (iso: string) => new Date(iso).toLocaleTimeString("es-CO", { hour: 
 const horaS = (iso: string) => new Date(iso).toLocaleTimeString("es-CO", { hour: "numeric", minute: "2-digit", second: "2-digit", timeZone: TZ });
 const hm = (s: number | null | undefined) => (s == null || !Number.isFinite(s) ? "—" : `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}`);
 const EVENTO: Record<MovBD["tipo"], string> = { zona: "En zona", transito: "Tránsito", via: "Parado en vía" };
+/** Lo que quiere decir cada evento (sale en la ventanita al pasar el mouse). */
+const QUE_ES: Record<MovBD["tipo"], string> = {
+  zona: "Estuvo dentro de esta geocerca: «Entra» es la hora en que cruzó el borde al llegar y «Sale» cuando salió. «Duró» es su espera o cargue ahí.",
+  transito: "Iba andando entre dos zonas: desde que salió de una hasta que entró a la siguiente.",
+  via: "Estuvo quieto 15 min o más fuera de todas las zonas (en la calle o la vía).",
+};
+const QUE_ES_AVISO: Record<string, string> = {
+  llego: "Se avisó a los celulares que la placa entró a la zona.", entra: "Se avisó a los celulares que la placa entró a la zona.",
+  salio: "Se avisó a los celulares que la placa salió de la zona.", sale: "Se avisó a los celulares que la placa salió de la zona.",
+  espera: "Lleva en la zona más de lo normal (o más de 45 min si aún no hay historia).", parado: "Lleva 15 min o más quieto fuera de las zonas.",
+  tramo: "Se está demorando entre dos zonas más de lo normal.", senal: "El celular dejó de mandar la ubicación.",
+};
 const AVISO: Record<string, string> = { llego: "Llegó", salio: "Salió", entra: "Entró", sale: "Salió", espera: "Espera larga", parado: "Parado en vía", tramo: "Tramo largo", senal: "Sin señal" };
 const num = (n: number) => n.toLocaleString("es-CO");
 
@@ -53,6 +65,15 @@ export function BaseDatos({ supabase, movs, placas, zonas, desde, rango, rangos,
   const [pts, setPts] = useState<{ filas: Punto[]; total: number; cargando: boolean }>({ filas: [], total: 0, cargando: false });
   const [avisos, setAvisos] = useState<{ filas: Aviso[]; cargando: boolean }>({ filas: [], cargando: false });
   const [bajando, setBajando] = useState(false);
+  /* Ventanita propia (no la del navegador) con lo que quiere decir el evento; fija en pantalla para que la tabla
+     con barra no la corte. */
+  const [tip, setTip] = useState<{ texto: string; x: number; y: number; abajo: boolean } | null>(null);
+  const verTip = (texto: string) => (e: React.MouseEvent<HTMLElement> | React.FocusEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const abajo = r.top < 120;
+    setTip({ texto, x: Math.min(window.innerWidth - 150, Math.max(150, r.left + r.width / 2)), y: abajo ? r.bottom + 8 : r.top - 8, abajo });
+  };
+  const tipProps = (texto: string) => ({ tabIndex: 0, "aria-label": texto, onMouseEnter: verTip(texto), onFocus: verTip(texto), onMouseLeave: () => setTip(null), onBlur: () => setTip(null) });
 
   const claves = useMemo(() => [...elegidas].map((id) => placaClave(placas.find((p) => p.id === id)?.placa ?? "")), [elegidas, placas]);
   const pasa = (vehiculo: string) => elegidas.size === 0 || elegidas.has(vehiculo);
@@ -180,6 +201,7 @@ export function BaseDatos({ supabase, movs, placas, zonas, desde, rango, rangos,
 
   return (
     <div className="bd">
+      {tip && <div className={"bd-tip" + (tip.abajo ? " abajo" : "")} role="tooltip" style={{ left: tip.x, top: tip.y }}>{tip.texto}</div>}
       <section className="bd-filtros" aria-label="Filtros">
         <div className="bd-placas">
           <span className="bd-lab">Placas</span>
@@ -271,7 +293,7 @@ export function BaseDatos({ supabase, movs, placas, zonas, desde, rango, rangos,
                           onClick={() => alVer(m.vehiculo)} onKeyDown={(e) => { if (e.key === "Enter") alVer(m.vehiculo) }}>
                           <td className="f">{fecha(m.ini)}</td><td className="n">{hora(m.ini)}</td><td className="n">{m.fin ? hora(m.fin) : <em>sigue</em>}</td>
                           <td><span className="bd-pl"><i style={{ background: m.color }} aria-hidden="true" />{m.placa}</span></td>
-                          <td><span className={"bd-ev " + m.tipo}>{EVENTO[m.tipo]}</span></td>
+                          <td><span className={"bd-ev " + m.tipo} {...tipProps(QUE_ES[m.tipo])}>{EVENTO[m.tipo]}</span></td>
                           <td><span className="bd-lug"><i style={{ background: m.colorDonde }} aria-hidden="true" />{m.donde}</span></td>
                           <td className="n"><span className="bd-dur"><b className={m.larga ? "r" : media ? "a" : undefined}>{hm(m.segundos)}</b>
                             <span className="bd-bar"><s style={{ width: `${Math.min(100, (m.segundos / tope) * 100)}%`, background: m.larga ? "#e03131" : media ? "#f2a900" : m.normal ? "#2f9e44" : "#adb5bd" }} /></span></span></td>
@@ -319,7 +341,7 @@ export function BaseDatos({ supabase, movs, placas, zonas, desde, rango, rangos,
                         <tr key={a.id}>
                           <td className="f">{fecha(a.en)}</td><td className="n">{hora(a.en)}</td>
                           <td>{a.placa ? <span className="bd-pl"><i style={{ background: v?.color ?? "#8a94a0" }} aria-hidden="true" />{a.placa}</span> : "—"}</td>
-                          <td><span className={"bd-ev al-" + a.tipo}>{AVISO[a.tipo] ?? a.tipo}</span></td>
+                          <td><span className={"bd-ev al-" + a.tipo} {...(QUE_ES_AVISO[a.tipo] ? tipProps(QUE_ES_AVISO[a.tipo]) : {})}>{AVISO[a.tipo] ?? a.tipo}</span></td>
                           <td className="bd-txt"><b>{a.titulo}</b><small>{a.cuerpo}</small></td>
                           <td className="n g">{a.enviadas}</td>
                         </tr>
