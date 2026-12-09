@@ -18,6 +18,7 @@ const RUTAS_PUBLICAS = [
   "/sin-conexion.html",
   "/api/version",
   "/api/traspasos/gps/cron",   // reloj de fondo: se protege con GPS_CRON_SECRET
+  "/conductor",                // página de descarga de la app del conductor (se manda por WhatsApp)
 ];
 
 export async function actualizarSesion(request: NextRequest) {
