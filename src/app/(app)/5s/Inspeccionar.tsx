@@ -105,6 +105,11 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
     return [{ valor: "", etiqueta: auditor || "Yo", nota: "Quien entró a la app" }, ...sinYo];
   }, [personas, auditor]);
   const deLista = (v: string, k: "r" | "u") => (v.startsWith(`${k}:`) ? v.slice(2) : null);
+  const opcArea: OpcionSel[] = useMemo(() => activas.map((a) => {
+    const n = checklistDe(puntos, a.id, formato);
+    const propias = n.some((p) => p.area_id === a.id);
+    return { valor: a.id, etiqueta: a.nombre, nota: `${n.length} preguntas de ${formato.nombre.split("·")[0].trim()} · ${propias ? "propias del área" : "generales"}` };
+  }), [activas, puntos, formato]);
   const lista = useMemo(() => (area ? checklistDe(puntos, area.id, formato) : []), [puntos, area, formato]);
   const r = (id: string) => resp[id] ?? VACIA;
   const zonasArea = zonas.filter((z) => z.activa && z.area_id === area?.id);
@@ -296,12 +301,12 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
 
       {/* LA FICHA: área y fecha se escogen; responsable y auditor salen solos, y tocándolos se cambian. */}
       <section className="s5-ficha">
-        <label className="s5-campo grande">
+        {/* EL ÁREA, con la lista propia de la app (no la del navegador): cada área dice cuántas preguntas le salen
+            en este formato y si son las suyas o las generales. */}
+        <div className={`s5-campo grande s5-area${guardando ? " quieto" : ""}`}>
           <span>Área</span>
-          <select value={areaId} onChange={(e) => cambiarArea(e.target.value)} disabled={guardando}>
-            {activas.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
-          </select>
-        </label>
+          <Selector ariaLabel="Área" valor={areaId} onCambiar={(v) => { if (v && v !== areaId) cambiarArea(v) }} opciones={opcArea} />
+        </div>
         <label className="s5-campo">
           <span>Fecha · S{semanaIso(fecha || hoyCo())}</span>
           <CampoFecha value={fecha} max={hoyCo()} onChange={(e) => setFecha(e.target.value)} disabled={guardando} />
