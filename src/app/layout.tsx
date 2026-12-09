@@ -58,8 +58,8 @@ export default function RootLayout({
           rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800;900&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
         />
-        {/* La entrada animada sale una vez por sesión: si ya salió, se esconde antes del primer cuadro. */}
-        <script dangerouslySetInnerHTML={{ __html: "try{if(sessionStorage.getItem('cd38-entrada')==='1')document.documentElement.setAttribute('data-sin-entrada','')}catch(e){}" }} />
+        {/* La entrada animada sale una vez por sesión: si ya salió, se esconde antes del primer cuadro. En /conductor (página de descarga) no sale. */}
+        <script dangerouslySetInnerHTML={{ __html: "try{if(location.pathname.indexOf('/conductor')===0||sessionStorage.getItem('cd38-entrada')==='1')document.documentElement.setAttribute('data-sin-entrada','')}catch(e){}" }} />
       </head>
       <body className="min-h-screen antialiased">
         <Entrada />
