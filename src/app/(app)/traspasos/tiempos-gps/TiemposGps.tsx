@@ -81,6 +81,19 @@ function coloresDe(placas: string[]): Map<string, string> {
   }
   return out;
 }
+/* Íconos de la pantalla (trazo o relleno, rectos). El camión es el de los vehículos. */
+const Ico = {
+  pin: (c: string) => <svg className="k-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-7.2 7-12a7 7 0 1 0-14 0c0 4.8 7 12 7 12z" fill={c} /><circle cx="12" cy="10" r="2.6" fill="#fff" /></svg>,
+  camion: (c: string, b = "#fff") => <svg className="k-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M1 6h13v10H1zM14 9h5l4 4v3h-9z" fill={c} /><circle cx="5.5" cy="17.5" r="2.3" fill={c} stroke={b} strokeWidth="1.4" /><circle cx="18" cy="17.5" r="2.3" fill={c} stroke={b} strokeWidth="1.4" /><path d="M16 10.5h2.6l2 2.3H16z" fill={b} /></svg>,
+  pausa: (c: string) => <svg className="k-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill={c} /><rect x="8.5" y="7.5" width="2.4" height="9" fill="#fff" /><rect x="13.1" y="7.5" width="2.4" height="9" fill="#fff" /></svg>,
+  reloj: (c: string) => <svg className="k-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke={c} strokeWidth="2.6" /><path d="M12 7v5l3 2" stroke={c} strokeWidth="2.6" fill="none" /></svg>,
+  alerta: (c: string) => <svg className="k-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 23 21H1z" fill={c} /><rect x="11" y="8" width="2" height="7" fill="#fff" /><rect x="11" y="16.5" width="2" height="2" fill="#fff" /></svg>,
+  /* trazo pequeño, para listas y casillas */
+  t: (d: string) => <svg className="t-ic" viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>,
+};
+const D_RELOJ = "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2", D_PERSONA = "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-4 4-6 8-6s8 2 8 6",
+  D_CAMION = "M1 6h13v10H1zM14 9h5l4 4v3h-9M5.5 15.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM18 15.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z", D_PAUSA = "M9 5v14M15 5v14", D_CONO = "M12 3v4M8 21l2-14h4l2 14z";
+
 export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
   const supabase = useMemo(() => createClient(), []);
   const [pedir, dialogo] = useConfirmar();
@@ -114,6 +127,8 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
   const [paradasBase, setParadasBase] = useState<ParadaBase[]>([]);
   const [ruta, setRuta] = useState<{ placa: string; puntos: PuntoRuta[] } | null>(null);
   const [enVia, setEnVia] = useState<Map<string, PuntoRuta[]>>(new Map());
+  /* La zona escogida en la barra «Zonas»: el mapa se encuadra en ella y las demás se apagan. */
+  const [zonaSel, setZonaSel] = useState<{ id: string; n: number } | null>(null);
   const [filtroOcio, setFiltroOcio] = useState<{ zona: string; placa: string; tipo: "" | "ocio" | "via" }>({ zona: "", placa: "", tipo: "" });
 
   /* ------------------------------------------------------------ lo que hay en la base */
@@ -258,7 +273,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
     return { tiempos, tramos, flujos, centros, dentro, vehs, enZonas, enTransito, entradas, promedio: entradas ? Math.round(totalSegs / entradas) : 0 };
   }, [foto, d, ahoraIso, ahoraMs]);
 
-  const zonasMapa: ZonaMapa[] = useMemo(() => (foto && calc ? foto.zonas.map((z) => ({ ...z, adentro: calc.dentro.get(z.id) ?? 0 })) : []), [foto, calc]);
+  const zonasMapa: ZonaMapa[] = useMemo(() => (foto && calc ? foto.zonas.map((z) => ({ ...z, adentro: calc.dentro.get(z.id) ?? 0, apagada: !!zonaSel && zonaSel.id !== z.id })) : []), [foto, calc, zonaSel]);
   /* En el mapa solo los vehículos que mandaron ubicación en las últimas 12 h: uno de hace días (una prueba, un celular
      que ya no se usa) tapaba la etiqueta de los que sí están andando. En la pestaña Vehículos siguen todos. */
   const vehiculosMapa: VehiculoMapa[] = useMemo(() => (calc ? calc.vehs.filter((x) => ahoraMs - Date.parse(x.v.fixEn) < 12 * 3600_000).map((x) => ({ id: x.v.id, etiqueta: x.nombre, lat: x.v.lat, lng: x.v.lng, rumbo: x.v.rumbo, estado: x.estado, color: x.color, apagado: (x as { apagado?: boolean }).apagado })) : []), [calc, ahoraMs]);
@@ -493,6 +508,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
       const suma = (t: Paso["tipo"]) => pasos.filter((q) => q.tipo === t).reduce((a, q) => a + q.segundos, 0);
       const ocio = pars.filter((p) => p.tipo === "ocio"), via = pars.filter((p) => p.tipo === "via");
       return { id: x.v.id, placa: x.nombre, color: x.color, texto: x.texto, pasos, zonas: new Set(vis.map((v) => v.zona)).size,
+        mudo: ahoraMs - Date.parse(x.v.fixEn) >= MUDO_S * 1000, fix: x.v.fixEn as string | null,
         enZona: suma("zona"), transito: suma("tramo"), ocioS: ocio.reduce((a, p) => a + p.segundos, 0), viaS: via.reduce((a, p) => a + p.segundos, 0), viaN: via.length,
         demoras: pasos.filter((q) => q.larga).length };
     }).sort((a, b) => b.demoras - a.demoras || b.ocioS - a.ocioS || a.placa.localeCompare(b.placa, "es", { numeric: true }));
@@ -570,18 +586,29 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
       {ok && <p className="tg-aviso bien" role="status">{ok}</p>}
 
       <section className="tg-kpis" aria-label="Resumen">
-        <div className="k-ruta"><span>mandando ubicación</span><b>{calc?.vehs.filter((x) => !(x as { apagado?: boolean }).apagado).length ?? 0}</b></div>
-        <div className="k-zona"><span>en una zona</span><b>{calc?.enZonas ?? 0}</b></div>
-        <div className="k-tran"><span>en tránsito</span><b>{calc?.enTransito ?? 0}</b></div>
-        <button type="button" className="k-viajes" onClick={() => setTab("ocio")} aria-label="Ver el ocio por zona"><span>ocio en zonas</span><b>{ocioTot ? corto(ocioTot) : "—"}</b></button>
-        <div className="k-espera"><span>espera promedio</span><b>{calc?.promedio ? corto(calc.promedio) : "—"}</b></div>
+        <div className="k-ruta">{Ico.pin("#ffc20e")}<span>mandando ubicación</span><b>{calc?.vehs.filter((x) => !(x as { apagado?: boolean }).apagado).length ?? 0}</b></div>
+        <div className="k-zona">{Ico.pin("#2fa66a")}<span>en una zona</span><b>{calc?.enZonas ?? 0}</b></div>
+        <div className="k-tran">{Ico.camion("#ff9100")}<span>en tránsito</span><b>{calc?.enTransito ?? 0}</b></div>
+        <button type="button" className="k-viajes" onClick={() => setTab("ocio")} aria-label="Ver el ocio por zona">{Ico.pausa("#7c8590")}<span>ocio en zonas</span><b>{ocioTot ? hm(ocioTot) : "—"}</b></button>
+        <div className="k-espera">{Ico.reloj("#ffc20e")}<span>espera promedio</span><b>{calc?.promedio ? hm(calc.promedio) : "—"}</b></div>
         <button type="button" className={"k-al" + (seg3?.alertas.length ? " hay" : "")} onClick={() => setTab("tiempos")} aria-label="Ver las alertas en Tiempos">
-          <span>{seg3?.alertas.length === 1 ? "alerta" : "alertas"}</span><b>{seg3?.alertas.length ?? 0}</b>
+          {Ico.alerta("#e3000f")}<span>{seg3?.alertas.length === 1 ? "alerta" : "alertas"}</span><b>{seg3?.alertas.length ?? 0}</b>
         </button>
       </section>
 
       <div className="tg-cuerpo tres">
-        <div className={"tg-mapa-col" + (dibujo ? " dibujando" : "")}>
+        <div className={"tg-mapa-col con-barra" + (dibujo ? " dibujando" : "")}>
+          {/* LA BARRA «ZONAS»: los nombres y colores de las geocercas (no van sobre el mapa). Tocar una encuadra el mapa en ella. */}
+          <div className="tg-zbar" role="group" aria-label="Zonas">
+            <span className="tg-zbar-k">Zonas</span>
+            <button type="button" className="tg-zc todas" aria-pressed={!zonaSel} onClick={() => { setZonaSel(null); setAjuste((n) => n + 1) }}>Todas</button>
+            {(foto?.zonas ?? []).map((z) => (
+              <button key={z.id} type="button" className="tg-zc" aria-pressed={zonaSel?.id === z.id}
+                onClick={() => setZonaSel((a) => (a?.id === z.id ? null : { id: z.id, n: (a?.n ?? 0) + 1 }))}>
+                <i style={{ background: z.color }} />{z.nombre}<em>{calc?.dentro.get(z.id) ?? 0}</em>
+              </button>
+            ))}
+          </div>
           <MapaGps zonas={editar?.id ? zonasMapa.filter((z) => z.id !== editar.id) : zonasMapa} vehiculos={vehiculosMapa} flujos={flujosMapa} capa={capa} dibujo={dibujo}
                    edicion={editar && editar.poligono.length >= 3 ? { poligono: editar.poligono, color: editar.color, llave: editar.llave } : null}
                    alEditar={(p) => setEditar((e) => e && ({ ...e, poligono: p }))}
@@ -595,7 +622,8 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
                    ajustar={ajuste} centroInicial={centroInicial}
                    rutas={rutasMapa} paradas={paradasMapa}
                    alRuta={(id) => { const pl = id.replace(/^(via|placa):/, ""); const v = calc?.vehs.find((x) => placaClave(x.nombre) === placaClave(pl)); if (v) { setSel(v.v.id); setTab("placas") } }}
-                   encuadrar={ruta && repite > 0 && puntosRuta.length > 1 ? { puntos: puntosRuta, llave: `${ruta.placa}-${repite}` } : null}
+                   encuadrar={ruta && repite > 0 && puntosRuta.length > 1 ? { puntos: puntosRuta, llave: `${ruta.placa}-${repite}` }
+                     : zonaSel ? { puntos: foto?.zonas.find((z) => z.id === zonaSel.id)?.poligono ?? [], llave: `z:${zonaSel.id}:${zonaSel.n}` } : null}
                    repetir={ruta && repite > 0 && puntosRuta.length > 1 ? { puntos: puntosRuta, llave: `${ruta.placa}-${repite}`, etiqueta: ruta.placa } : null} />
           {dibujo && (
             <div className="tg-guia" role="status">
@@ -630,12 +658,13 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
               {calc?.vehs.map((x) => {
                 const abierto = sel === x.v.id;
                 const tramosV = calc.tramos.filter((t) => t.vehiculo === x.v.id);
+                const mudoV = ahoraMs - Date.parse(x.v.fixEn) >= MUDO_S * 1000;
                 const visV = foto!.visitas.filter((v) => v.vehiculo === x.v.id).sort((a, b) => b.entrada.localeCompare(a.entrada)).slice(0, 6);
                 return (
                   <li key={x.v.id} className={"tg-veh-fila" + (abierto ? " sel" : "")}>
                     <button type="button" className="tg-veh-b" onClick={() => setSel(abierto ? null : x.v.id)} aria-expanded={abierto}>
                       <i style={{ background: x.color }} />
-                      <span><b>{x.nombre}</b><small>{x.texto}</small>{x.v.quien && <small>Lo manda: {x.v.quien.split("@")[0]}</small>}</span>
+                      <span><b>{x.nombre}</b><small>{Ico.t(D_RELOJ)}{x.texto}</small>{x.v.quien && <small>{Ico.t(D_PERSONA)}Lo manda: {x.v.quien.split("@")[0]}</small>}</span>
                       {x.v.velocidad != null && x.v.velocidad > 3 && <em>{Math.round(x.v.velocidad)} km/h</em>}
                     </button>
                     {abierto && (
@@ -647,8 +676,8 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
                             return (
                               <li key={v.id}>
                                 {sig && <div className="tg-transito">↳ en tránsito {duracion(sig.segundos)} desde {sig.origen}</div>}
-                                <div><b style={{ color: d?.colorZ.get(v.zona) }}>{d?.nombreZ.get(v.zona) ?? "?"}</b> · entró {hhmm(v.entrada)}{v.salida ? ` · salió ${hhmm(v.salida)}` : " · sigue adentro"}
-                                  <span>{duracion(Math.round(((v.salida ? Date.parse(v.salida) : ahoraMs) - Date.parse(v.entrada)) / 1000))}</span></div>
+                                <div><b style={{ color: d?.colorZ.get(v.zona) }}>{d?.nombreZ.get(v.zona) ?? "?"}</b> · entró {hhmm(v.entrada)}{v.salida ? ` · salió ${hhmm(v.salida)}` : mudoV ? ` · última señal ${hhmm(x.v.fixEn)}` : " · sigue adentro"}
+                                  <span>{hm(Math.max(0, Math.round(((v.salida ? Date.parse(v.salida) : mudoV ? Date.parse(x.v.fixEn) : ahoraMs) - Date.parse(v.entrada)) / 1000)))}</span></div>
                               </li>
                             );
                           })}
@@ -881,36 +910,36 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
         {/* EL DETALLE (derecha): la placa escogida con su flujo zona por zona; si no hay ninguna, las alertas. */}
         <section className="tg-det" aria-label="Detalle de la placa">
           {placaDet ? (<>
-            <div className="tg-det-cab">
-              <span className="tg-placa-et" style={{ boxShadow: `inset 0 -4px 0 ${placaDet.color}` }}>{placaDet.placa}</span>
-              <small>{placaDet.texto}</small>
+            <div className={"tg-det-cab" + (placaDet.mudo ? " mudo" : "")}>
+              <span className="tg-placa-et">{placaDet.placa}</span>
+              <small><i aria-hidden="true" />{placaDet.texto}</small>
               <button type="button" className="tg-det-x" onClick={() => { setSel(null); setRepite(0) }} aria-label="Cerrar el detalle">×</button>
             </div>
             <div className="tg-det-cifras">
-              <div><span>En zonas</span><b>{corto(placaDet.enZona)}</b></div>
-              <div><span>En tránsito</span><b>{corto(placaDet.transito)}</b></div>
-              <div><span>Ocio</span><b>{placaDet.ocioS ? corto(placaDet.ocioS) : "—"}</b></div>
-              <div><span>Parado en vía</span><b>{placaDet.viaN ? `${placaDet.viaN} · ${corto(placaDet.viaS)}` : "—"}</b></div>
+              <div><span>{Ico.t(D_RELOJ)}En zonas</span><b>{hm(placaDet.enZona)}</b></div>
+              <div><span>{Ico.t(D_CAMION)}En tránsito</span><b>{hm(placaDet.transito)}</b></div>
+              <div><span>{Ico.t(D_PAUSA)}Ocio</span><b>{placaDet.ocioS ? hm(placaDet.ocioS) : "—"}</b></div>
+              <div><span>{Ico.t(D_CONO)}Parado en vía</span><b>{placaDet.viaN ? `${placaDet.viaN} · ${hm(placaDet.viaS)}` : "—"}</b></div>
             </div>
             <p className="tg-det-ojo">Su flujo{placaDet.pasos.length > 30 ? " · los últimos 30 pasos" : ""}</p>
             <ol className="tg-pasos">
               {placaDet.pasos.slice(-30).map((q, i) => q.tipo === "zona" ? (
                 <li key={i} className={(q.fin ? "p-hecho" : "p-ahora") + (q.larga ? " mal" : "")} style={{ ["--c" as string]: q.color }}>
                   <b>{q.zona}</b>
-                  <small>{hhmm(q.ini)} → {q.fin ? hhmm(q.fin) : "sigue"} · <b>{corto(q.segundos)}</b>{q.normal ? ` (normal ${corto(q.normal)})` : ""}{q.larga ? " · demora" : ""}</small>
+                  <small>{hhmm(q.ini)} → {q.fin ? hhmm(q.fin) : placaDet.mudo ? `última señal ${placaDet.fix ? hhmm(placaDet.fix) : "—"}` : "sigue"} · <b>{hm(q.segundos)}</b>{q.normal ? ` (normal ${hm(q.normal)})` : ""}{q.larga ? " · demora" : ""}</small>
                   {q.ocio.map((o) => <small key={o.id} className="tg-ocio">ocio {corto(o.segundos)} · {hhmm(o.inicio)}–{o.sigue ? "ahora" : hhmm(o.fin)}</small>)}
                 </li>
               ) : (
                 <li key={i} className={(q.fin ? "p-hecho" : "p-ahora") + " p-tramo" + (q.larga ? " mal" : "")}>
                   <b>{q.destino ? `Tránsito a ${q.destino}` : "En tránsito"}</b>
-                  <small>{hhmm(q.ini)} → {q.fin ? hhmm(q.fin) : "ahora"} · <b>{corto(q.segundos)}</b>{q.normal ? ` (normal ${corto(q.normal)})` : ""}{q.larga ? " · demora" : ""}</small>
+                  <small>{hhmm(q.ini)} → {q.fin ? hhmm(q.fin) : placaDet.mudo ? `última señal ${placaDet.fix ? hhmm(placaDet.fix) : "—"}` : "ahora"} · <b>{hm(q.segundos)}</b>{q.normal ? ` (normal ${corto(q.normal)})` : ""}{q.larga ? " · demora" : ""}</small>
                   {q.via.map((o) => <small key={o.id} className="tg-ocio via">parado en vía {corto(o.segundos)} · {hhmm(o.inicio)}</small>)}
                 </li>
               ))}
               {placaDet.pasos.length === 0 && <li className="p-falta"><b>Sin pasar por una zona</b><small>En este periodo no ha entrado a ninguna geocerca.</small></li>}
             </ol>
             <div className="tg-det-acc">
-              <button type="button" className="tg-btn" disabled={puntosRuta.length < 2} onClick={() => setRepite((n) => n + 1)}>▶ {repite ? "Repetir otra vez" : "Repetir su ruta"}</button>
+              <button type="button" className="tg-btn tg-btn-ruta" disabled={puntosRuta.length < 2} onClick={() => setRepite((n) => n + 1)}><svg viewBox="0 0 14 16" aria-hidden="true"><path d="M1 1l12 7-12 7z" /></svg>{repite ? "Repetir otra vez" : "Ver su ruta en el mapa"}</button>
             </div>
           </>) : (
             <div className="tg-det-vacio">

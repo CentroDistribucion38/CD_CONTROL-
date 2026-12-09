@@ -39,7 +39,7 @@ const CAPAS: Record<CapaBase, { url: string; atrib: string; sub?: string; nativo
   satelite: { url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", atrib: "Imágenes © Esri", nativo: 19 },
 };
 
-export type ZonaMapa = { id: string; nombre: string; color: string; poligono: Punto[]; adentro: number };
+export type ZonaMapa = { id: string; nombre: string; color: string; poligono: Punto[]; adentro: number; /** escogida otra zona: esta se apaga */ apagada?: boolean };
 export type VehiculoMapa = { id: string; etiqueta: string; lat: number; lng: number; rumbo: number | null; estado: "dentro" | "transito" | "quieto"; color: string; /** sin señal hace rato: se pinta claro */ apagado?: boolean };
 export type FlujoMapa = { origen: Punto; destino: Punto; viajes: number; texto: string };
 /** La línea de un recorrido (parte 3): en curso en rojo; la escogida, más gruesa y encima. */
@@ -121,14 +121,15 @@ export function MapaGps({ zonas, vehiculos, flujos, capa, dibujo, alDibujar, alC
     for (const z of zonas) {
       if (z.poligono.length < 3) continue;
       /* EL BORDE QUE RESALTA: tres trazos encimados (oscuro ancho, blanco y el color de la zona), como las rutas de
-         los mapas grandes: se ve sobre satélite, calles u oscuro. */
-      L.current.polygon(z.poligono, { color: "#0b0d10", weight: 9, opacity: 0.55, fill: false, interactive: false, lineJoin: "miter" }).addTo(g);
-      L.current.polygon(z.poligono, { color: "#ffffff", weight: 6, opacity: 0.9, fill: false, interactive: false, lineJoin: "miter" }).addTo(g);
-      const p = L.current.polygon(z.poligono, { color: z.color, weight: 3.5, opacity: 1, lineJoin: "miter", fillColor: z.color, fillOpacity: z.adentro > 0 ? 0.3 : 0.16, className: "tg-zona" + (z.adentro > 0 ? " activa" : "") }).addTo(g);
-      /* La etiqueta va justo encima del borde de arriba, para no tapar a los vehículos de adentro. */
-      const norte = Math.max(...z.poligono.map((q) => q[0]));
-      const medio = (Math.min(...z.poligono.map((q) => q[1])) + Math.max(...z.poligono.map((q) => q[1]))) / 2;
-      L.current.marker([norte, medio], { interactive: false, keyboard: false, icon: L.current.divIcon({ className: "tg-etq-z", html: `<span class="tg-etq" style="--zc:${escapar(z.color)}"><b>${escapar(z.nombre)}</b>${z.adentro > 0 ? `<i>${z.adentro}</i>` : ""}</span>`, iconSize: [0, 0] }) }).addTo(g);
+         los mapas grandes: se ve sobre satélite, calles u oscuro. Los nombres van en la barra «Zonas» de arriba, no
+         sobre el mapa (no tapan el satélite). Escogida una zona, las demás se apagan. */
+      const ap = !!z.apagada;
+      if (!ap) {
+        L.current.polygon(z.poligono, { color: "#0b0d10", weight: 9, opacity: 0.55, fill: false, interactive: false, lineJoin: "miter" }).addTo(g);
+        L.current.polygon(z.poligono, { color: "#ffffff", weight: 6, opacity: 0.9, fill: false, interactive: false, lineJoin: "miter" }).addTo(g);
+      }
+      L.current.polygon(z.poligono, { color: z.color, weight: ap ? 2 : 3.5, opacity: ap ? 0.45 : 1, lineJoin: "miter", fillColor: z.color, fillOpacity: ap ? 0.05 : z.adentro > 0 ? 0.3 : 0.16, className: "tg-zona" + (z.adentro > 0 && !ap ? " activa" : "") })
+        .bindTooltip(`${escapar(z.nombre)}${z.adentro ? ` · ${z.adentro} adentro` : ""}`, { sticky: true, className: "tg-tip" }).addTo(g);
     }
   }, [listo, zonas]);
 
@@ -185,7 +186,7 @@ export function MapaGps({ zonas, vehiculos, flujos, capa, dibujo, alDibujar, alC
   /* Encuadrar sobre el recorrido escogido. */
   useEffect(() => {
     if (!listo || !encuadrar || encuadrar.puntos.length < 2) return;
-    mapa.current.fitBounds(L.current.latLngBounds(encuadrar.puntos), { padding: [70, 70], maxZoom: 17 });
+    mapa.current.fitBounds(L.current.latLngBounds(encuadrar.puntos), { padding: [60, 60], maxZoom: 19 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listo, encuadrar?.llave]);
 
@@ -220,7 +221,7 @@ export function MapaGps({ zonas, vehiculos, flujos, capa, dibujo, alDibujar, alC
     for (const v of vehiculos) {
       hay.add(v.id);
       let m = marcas.current.get(v.id);
-      const html = `<span class="tg-pulso"></span><span class="tg-punto"><i class="tg-flecha"></i></span><span class="tg-placa">${escapar(v.etiqueta)}</span>`;
+      const html = `<span class="tg-pulso"></span><span class="tg-punto tg-camion"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 6h13v10H1zM14 9h5l4 4v3h-9z" fill="#fff"/><circle cx="5.5" cy="17.5" r="2.3" fill="#fff" stroke="#14161a" stroke-width="1.4"/><circle cx="18" cy="17.5" r="2.3" fill="#fff" stroke="#14161a" stroke-width="1.4"/><path d="M16 10.5h2.6l2 2.3H16z" fill="#14161a"/></svg></span><span class="tg-placa">${escapar(v.etiqueta)}</span>`;
       if (!m) {
         m = L.current.marker([v.lat, v.lng], { icon: L.current.divIcon({ className: "tg-veh", html, iconSize: [0, 0] }), zIndexOffset: 500, riseOnHover: true }).addTo(mapa.current);
         m.on("click", (e: any) => { L.current.DomEvent.stopPropagation(e); cb.current.alSeleccionar(v.id) });
