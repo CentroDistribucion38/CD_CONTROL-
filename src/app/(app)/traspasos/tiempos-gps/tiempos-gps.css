@@ -635,3 +635,32 @@
 .bd-tip::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 12px; height: 12px; margin-left: -6px; background: #fff; border-right: 1px solid #d8d8d2; border-bottom: 1px solid #d8d8d2; transform: rotate(45deg) }
 .bd-tip.abajo { transform: translate(-50%, 0) }
 .bd-tip.abajo::after { bottom: auto; top: -7px; transform: rotate(225deg) }
+
+/* Filtros: todo blanco con línea ámbar (sin el desplegable azul del sistema) */
+.bd-filtros { border-top: 3px solid var(--tg-amarillo) }
+.bd-campo input { border: 1px solid #d6d6cf; border-bottom: 2px solid #d6d6cf; transition: border-color .12s }
+.bd-campo input:hover { border-bottom-color: var(--tg-amarillo) }
+.bd-campo input:focus { outline: 0; border-color: #d6d6cf; border-bottom-color: var(--tg-amarillo); box-shadow: 0 2px 0 var(--tg-amarillo) }
+.bd-seg { border: 1px solid #d6d6cf; border-bottom: 2px solid #d6d6cf }
+.bd-seg button { height: 36px }
+.bd-seg button[aria-pressed="true"] { background: #fff7d6; color: var(--tg-tinta); box-shadow: inset 0 -3px 0 var(--tg-amarillo) }
+.bd-dd { position: relative; min-width: 190px }
+.bd-dd-b { width: 100%; height: 38px; display: flex; align-items: center; gap: 9px; padding: 0 12px; background: #fff; border: 1px solid #d6d6cf; border-bottom: 2px solid #d6d6cf; font: 700 .82rem "Archivo", Arial, sans-serif; color: var(--tg-tinta); cursor: pointer; text-align: left; transition: border-color .12s }
+.bd-dd-b span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.bd-dd-b i, .bd-dd-l i { width: 10px; height: 10px; flex: none }
+.bd-dd-l i.vacio { background: transparent }
+.bd-dd-b svg { width: 11px; height: 8px; fill: none; stroke: #7c8590; stroke-width: 1.8; transition: transform .15s }
+.bd-dd-b:hover, .bd-dd.abierto .bd-dd-b { border-bottom-color: var(--tg-amarillo) }
+.bd-dd.abierto .bd-dd-b { box-shadow: 0 2px 0 var(--tg-amarillo) }
+.bd-dd.abierto .bd-dd-b svg { transform: rotate(180deg) }
+.bd-dd-b:focus-visible { outline: 0; border-bottom-color: var(--tg-amarillo); box-shadow: 0 2px 0 var(--tg-amarillo) }
+.bd-dd.cambiado .bd-dd-b { background: #fffbea; border-color: #f0d68a; border-bottom-color: var(--tg-amarillo) }
+.bd-dd-l { position: absolute; z-index: 60; top: calc(100% + 4px); left: 0; min-width: 100%; width: max-content; max-width: 340px; max-height: 320px; overflow: auto; margin: 0; padding: 4px 0; list-style: none; background: #fff; border: 1px solid #d6d6cf; border-top: 3px solid var(--tg-amarillo); box-shadow: 0 12px 28px rgba(20,22,26,.14) }
+.bd-dd-l li { display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 11px; border-left: 3px solid transparent; font: 700 .82rem "Archivo", Arial, sans-serif; color: var(--tg-tinta); cursor: pointer }
+.bd-dd-l li span { flex: 1; display: flex; flex-direction: column }
+.bd-dd-l li small { font: 600 .68rem "Archivo", Arial, sans-serif; color: #868e96; margin-top: 1px }
+.bd-dd-l li.foco { background: #fffbea }
+.bd-dd-l li[aria-selected="true"] { border-left-color: var(--tg-amarillo); background: #fff7d6 }
+.bd-dd-l li svg { width: 13px; height: 10px; fill: none; stroke: #b07d00; stroke-width: 2 }
+.bd-dd.chico { min-width: 0 }
+.bd-dd.chico .bd-dd-b { height: 32px; font-size: .76rem; border-bottom-width: 1px }
