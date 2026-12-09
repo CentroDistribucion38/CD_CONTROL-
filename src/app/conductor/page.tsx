@@ -2,6 +2,8 @@
  * /conductor — LA PÁGINA PARA DESCARGAR «CONTROL CONDUCTOR». Pública (sin iniciar sesión): es el link que se manda
  * por WhatsApp o se muestra en QR. Un botón grande baja el APK directo (sin pasar por la página de GitHub) y debajo van
  * los 4 pasos para dejarla funcionando. El APK es siempre la última versión publicada en Releases.
+ * EN IPHONE no se instala un APK (Apple solo deja apps de su tienda): ahí se muestran los pasos para dejar CONTROL
+ * Conductor como ícono de inicio (la página de Compartir ubicación en modo viaje), y la descarga queda solo para Android.
  */
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
@@ -47,6 +49,7 @@ export default async function Conductor() {
   const aqui = `${proto}://${host}/conductor`;
   const { version, mb, fecha } = await ultima();
   const wa = `https://wa.me/?text=${encodeURIComponent(`Descarga la app CONTROL Conductor para los viajes de Traspasos: ${aqui}`)}`;
+  const ios = /iPhone|iPad|iPod/i.test(h.get("user-agent") ?? "");
   const cuando = fecha ? new Date(fecha).toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric", timeZone: "America/Bogota" }) : null;
 
   return (
@@ -60,6 +63,41 @@ export default async function Conductor() {
         </div>
       </header>
 
+      {ios ? (<>
+      <section className="cdr-baja">
+        <p>En iPhone, CONTROL Conductor se deja como un ícono en la pantalla de inicio. Mientras esté abierto, marca la salida y la llegada sin tocar nada.</p>
+        <a className="cdr-boton" href="/traspasos/compartir-ubicacion">Abrir CONTROL Conductor</a>
+        <span className="cdr-dato">iPhone · sin descargar nada · gratis</span>
+      </section>
+
+      <section className="cdr-pasos">
+        <h2>Para dejarlo en tu iPhone</h2>
+        <ol>
+          <li>
+            <b>Ábrelo en Safari</b>
+            <span>Si llegaste desde WhatsApp, toca los tres puntos o el ícono de compartir y escoge <i>Abrir en Safari</i>. Luego toca <i>Abrir CONTROL Conductor</i>.</span>
+          </li>
+          <li>
+            <b>Entra con tu usuario y la placa</b>
+            <span>Inicia sesión con el usuario que te dieron, escribe la placa y toca <i>Empezar a compartir</i>. Cuando pregunte por la ubicación, toca <i>Permitir</i>.</span>
+          </li>
+          <li>
+            <b>Agrégalo a inicio</b>
+            <span>Toca el botón compartir de Safari (el cuadrado con la flecha hacia arriba), baja y toca <i>Agregar a pantalla de inicio</i> y luego <i>Agregar</i>. Te queda el ícono <i>CONTROL Conductor</i>.</span>
+          </li>
+          <li>
+            <b>Cada turno</b>
+            <span>Abre el ícono: sigue compartiendo solo con tu placa. Pon el celular en el soporte, cargando, y <i>no lo bloquees ni abras otra app</i>.</span>
+          </li>
+        </ol>
+        <p className="cdr-listo">Mientras CONTROL esté abierto, el viaje arranca al salir y se cierra al llegar. Si lo bloqueas o cambias de app, se deja de mandar tu ubicación y en CONTROL sale «sin señal».</p>
+      </section>
+
+        <details className="cdr-otro">
+          <summary>¿Es un celular Android? Descargar la app</summary>
+          <a href={APK} download="control-conductor.apk">Descargar control-conductor.apk</a>
+        </details>
+      </>) : (<>
       <section className="cdr-baja">
         <p>La app que lleva el viaje sola: marca la salida y la llegada sin tocar nada, aunque el celular esté bloqueado.</p>
         <a className="cdr-boton" href={APK} download="control-conductor.apk">
@@ -69,7 +107,6 @@ export default async function Conductor() {
         <span className="cdr-dato">
           Android{version ? ` · versión ${version}` : ""}{mb ? ` · ${String(mb).replace(".", ",")} MB` : ""}{cuando ? ` · ${cuando}` : ""}
         </span>
-        <p className="cdr-ios">¿Tienes iPhone? Esta app es solo para Android.</p>
       </section>
 
       <section className="cdr-pasos">
@@ -94,6 +131,12 @@ export default async function Conductor() {
         </ol>
         <p className="cdr-listo">Listo. Desde ahí no tienes que tocar nada: el viaje arranca al salir y se cierra al llegar.</p>
       </section>
+
+        <details className="cdr-otro">
+          <summary>¿Tienes iPhone? Así se usa</summary>
+          <p>En iPhone no se descarga nada: abre este mismo link en el iPhone y sigue los pasos que salen ahí.</p>
+        </details>
+      </>)}
 
       <section className="cdr-compartir">
         <div className="cdr-qr" dangerouslySetInnerHTML={{ __html: qrSvg(aqui) }} aria-label="Código QR de esta página" role="img" />

@@ -43,3 +43,10 @@
 @media (max-width: 380px) {
   .cdr-compartir { grid-template-columns: 1fr; justify-items: start }
 }
+
+.cdr-otro { margin-top: 12px; border: 1px solid var(--l) }
+.cdr-otro summary { min-height: 48px; display: flex; align-items: center; padding: 0 16px; font: 700 14px "Archivo", sans-serif; cursor: pointer; list-style: none }
+.cdr-otro summary::-webkit-details-marker { display: none }
+.cdr-otro summary::after { content: "+"; margin-left: auto; font-size: 18px }
+.cdr-otro[open] summary::after { content: "–" }
+.cdr-otro a, .cdr-otro p { display: block; margin: 0; padding: 0 16px 14px; font-size: 14px; color: var(--t) }
