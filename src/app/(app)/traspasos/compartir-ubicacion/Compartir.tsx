@@ -12,6 +12,18 @@ import { ajustesNativo, empezarNativo, enApp, mandarNativo, pararNativo, type Lu
    · En la app CONTROL Conductor (Android): el GPS lo lleva Android en segundo plano y sigue con el celular bloqueado
      (ver nativo.ts). Si la app se vuelve a abrir con un seguimiento activo, se retoma sola.
    =================================================================== */
+/** Qué hacer cuando el navegador niega la ubicación: en iPhone no hay candado, se arregla en Ajustes. */
+function sinPermisoWeb(): string {
+  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
+  if (/iPhone|iPad|iPod/.test(ua)) {
+    const nav = /CriOS/.test(ua) ? "Chrome" : /FxiOS/.test(ua) ? "Firefox" : /EdgiOS/.test(ua) ? "Edge" : null;
+    return nav
+      ? `El iPhone no le da la ubicación a ${nav}. Ve a Ajustes → Privacidad y seguridad → Localización (activada) → ${nav} → «Mientras se usa la app» y «Ubicación exacta» encendida. Vuelve aquí, recarga la página y toca Empezar.`
+      : "El iPhone no le da la ubicación a Safari. Ve a Ajustes → Privacidad y seguridad → Localización (activada) → Sitios web de Safari → «Mientras se usa la app» y «Ubicación exacta» encendida. Luego en Safari toca el botón a la izquierda de la dirección → Ajustes del sitio web → Ubicación → Permitir. Recarga y toca Empezar.";
+  }
+  return "Dale permiso de ubicación a esta página (candado junto a la dirección → Ubicación → Permitir), recarga y vuelve a empezar.";
+}
+
 const CADA_MS = 10_000;
 const PRECISION_MAX_M = 50;   // igual que en el servidor: con más error no se puede decir en qué zona está
 type Fix = { lat: number; lng: number; precision: number; velocidad: number | null; rumbo: number | null; en: number };
@@ -141,27 +153,37 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
     nativoRef.current.id = id;
   }, []);
 
-  /* EN EL NAVEGADOR (iPhone o sin la app): GPS mientras la pantalla esté abierta y encendida. */
+  /* EN EL NAVEGADOR (iPhone o sin la app): GPS mientras la pantalla esté abierta y encendida.
+     `armarWeb` (re)engancha el GPS: al empezar y cada vez que la pantalla vuelve (el iPhone suelta el GPS al
+     bloquearse y no siempre lo retoma solo). */
+  const armarWeb = useCallback(() => {
+    if (watchRef.current != null) navigator.geolocation.clearWatch(watchRef.current);
+    watchRef.current = navigator.geolocation.watchPosition(
+      (pos) => {
+        fixRef.current = { lat: pos.coords.latitude, lng: pos.coords.longitude, precision: pos.coords.accuracy, velocidad: pos.coords.speed != null ? pos.coords.speed * 3.6 : null, rumbo: pos.coords.heading != null && !Number.isNaN(pos.coords.heading) ? pos.coords.heading : null, en: pos.timestamp };
+        setEsperando(false);
+        if (enviadoRef.current === 0) void mandar();
+      },
+      (err) => {
+        setEsperando(false);
+        /* sin permiso: se para pero NO se olvida, para que al volver a abrir (ya con el permiso) retome solo */
+        if (err.code === err.PERMISSION_DENIED) { setMal(sinPermisoWeb()); parar(false) }
+        else setAviso("No encuentro la señal GPS. Sal a un sitio abierto…");
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 30_000 },
+    );
+  }, [mandar, parar]);
+
   const empezarWeb = useCallback((p: string) => {
     if (!("geolocation" in navigator)) { setMal("Este celular no permite ubicación en el navegador."); return }
     setMal(null); setAviso(null); setEnviados(0); setUltimo(null); enviadoRef.current = 0; fixRef.current = null;
     placaRef.current = p; guardarPlaca(p); setPlaca(p);
     setActivo(true); setEsperando(true); setTapa(true); marcarActivo(true);
-    watchRef.current = navigator.geolocation.watchPosition(
-      (pos) => {
-        fixRef.current = { lat: pos.coords.latitude, lng: pos.coords.longitude, precision: pos.coords.accuracy, velocidad: pos.coords.speed != null ? pos.coords.speed * 3.6 : null, rumbo: pos.coords.heading != null && !Number.isNaN(pos.coords.heading) ? pos.coords.heading : null, en: pos.timestamp };
-        if (enviadoRef.current === 0) { setEsperando(false); void mandar() }
-      },
-      (err) => {
-        setEsperando(false);
-        if (err.code === err.PERMISSION_DENIED) { setMal("Dale permiso de ubicación a esta página (candado junto a la dirección) y vuelve a empezar."); parar() }
-        else setAviso("No encuentro la señal GPS. Sal a un sitio abierto…");
-      },
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 30_000 },
-    );
+    armarWeb();
+    if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = setInterval(() => void mandar(), CADA_MS);
     void pedirPantalla();
-  }, [mandar, parar, pedirPantalla]);
+  }, [armarWeb, mandar, pedirPantalla]);
 
   const empezar = useCallback(() => {
     const p = limpiar(placa);
@@ -200,13 +222,14 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
       if (document.hidden) { if (activo) ocultoDesde.current = Date.now(); return }
       if (!activo) return;
       void pedirPantalla();
+      armarWeb(); enviadoRef.current = 0;   /* GPS enganchado de nuevo: la primera lectura se manda enseguida */
       const d = ocultoDesde.current ? Date.now() - ocultoDesde.current : 0;
       ocultoDesde.current = null;
       if (d >= 60_000) { setPausa(`Estuviste ${Math.round(d / 60_000)} min con la pantalla bloqueada o en otra app: en ese tiempo no se mandó tu ubicación. Deja esta pantalla abierta y encendida mientras manejas.`); void mandar() }
     };
     document.addEventListener("visibilitychange", v);
     return () => document.removeEventListener("visibilitychange", v);
-  }, [activo, pedirPantalla, mandar, app]);
+  }, [activo, pedirPantalla, mandar, app, armarWeb]);
   useEffect(() => () => parar(false), [parar]);
 
   /* ---------- PARTE 2: LOS VIAJES DE LA PLACA (en prueba, solo superadmin) ---------- */

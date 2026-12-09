@@ -102,7 +102,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
     const desde = desdeDe(rango);
     const [z, v, e, vi] = await Promise.all([
       supabase.from("gps_zonas").select("id, nombre, color, poligono, punto").eq("activa", true).order("nombre"),
-      supabase.from("gps_vehiculos").select("id, nombre, placa, activo").eq("activo", true),
+      supabase.from("gps_vehiculos").select("id, nombre, placa, activo, ultimo_usuario").eq("activo", true),
       supabase.from("gps_estado").select("vehiculo_id, lat, lng, velocidad, rumbo, fix_en, zona_id"),
       supabase.from("gps_visitas").select("id, vehiculo_id, zona_id, entrada, salida").or(`entrada.gte.${desde},salida.is.null`).order("entrada", { ascending: true }).limit(8000),
     ]);
@@ -114,7 +114,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
     const est = new Map((e.data ?? []).map((x) => [x.vehiculo_id as string, x]));
     const vehiculos: VehiculoVivo[] = (v.data ?? []).filter((x) => est.has(x.id as string)).map((x) => {
       const s = est.get(x.id as string)!;
-      return { id: x.id as string, nombre: x.nombre as string, placa: (x.placa as string | null) ?? null, lat: s.lat as number, lng: s.lng as number, velocidad: (s.velocidad as number | null) ?? null, rumbo: (s.rumbo as number | null) ?? null, fixEn: s.fix_en as string, zonaId: (s.zona_id as string | null) ?? null };
+      return { id: x.id as string, nombre: x.nombre as string, placa: (x.placa as string | null) ?? null, lat: s.lat as number, lng: s.lng as number, velocidad: (s.velocidad as number | null) ?? null, rumbo: (s.rumbo as number | null) ?? null, fixEn: s.fix_en as string, zonaId: (s.zona_id as string | null) ?? null, quien: (x.ultimo_usuario as string | null) ?? null };
     });
     const visitas: VisitaGps[] = (vi.data ?? []).map((x) => ({ id: String(x.id), vehiculo: x.vehiculo_id as string, zona: x.zona_id as string, entrada: x.entrada as string, salida: (x.salida as string | null) ?? null }));
     setReal({ zonas, vehiculos, visitas, ahora: new Date().toISOString(), demo: false });
@@ -555,7 +555,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
                   <li key={x.v.id} className={"tg-veh-fila" + (abierto ? " sel" : "")}>
                     <button type="button" className="tg-veh-b" onClick={() => setSel(abierto ? null : x.v.id)} aria-expanded={abierto}>
                       <i style={{ background: x.color }} />
-                      <span><b>{x.nombre}</b><small>{x.texto}</small></span>
+                      <span><b>{x.nombre}</b><small>{x.texto}</small>{x.v.quien && <small>Lo manda: {x.v.quien.split("@")[0]}</small>}</span>
                       {x.v.velocidad != null && x.v.velocidad > 3 && <em>{Math.round(x.v.velocidad)} km/h</em>}
                     </button>
                     {viaje && <p className="tg-viaje">Viaje de hoy {viaje.codigo ? `· ${viaje.codigo}` : ""}: {viaje.origenNombre ?? "?"} → {viaje.destinoNombre ?? "?"}</p>}
