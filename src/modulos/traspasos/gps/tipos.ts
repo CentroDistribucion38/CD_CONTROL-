@@ -13,4 +13,5 @@ export type VisitaGps = { id: string; vehiculo: string; zona: string; entrada: s
 /** Todo lo que pinta la pantalla en un momento, venga de Traccar o del modo demo. */
 export type Instantanea = { zonas: Zona[]; vehiculos: VehiculoVivo[]; visitas: VisitaGps[]; ahora: string; demo: boolean };
 
-export const COLORES_ZONA = ["#1d9bd1", "#2fa66a", "#e08a1e", "#8a5cd0", "#d64550", "#14a3a3", "#c2a100", "#5a6b7b"];
+/** Colores vivos para las zonas nuevas (se ven sobre el satélite); cada zona se puede cambiar a cualquier color. */
+export const COLORES_ZONA = ["#2979ff", "#00e676", "#ff6d00", "#d500f9", "#ff1744", "#00e5ff", "#ffea00", "#f50057"];

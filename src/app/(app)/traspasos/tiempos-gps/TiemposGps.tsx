@@ -14,6 +14,7 @@ import { MapaGps, type CapaBase, type FlujoMapa, type ParadaMapa, type RutaMapa,
 import { alertasDe, calorPorHora, corto, esLarga, SIN_SENAL_S, lineaDeTiempo, normalesDe } from "@/modulos/traspasos/gps/seguimiento";
 import { LineaTiempo, CalorEspera } from "./LineaTiempo";
 import { AvisosCelular } from "./AvisosCelular";
+import { ElegirColor } from "./ElegirColor";
 
 /* ===================================================================
    TIEMPOS GPS — el mapa de los vehículos y sus tiempos por zona
@@ -838,9 +839,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
                     )}
                     <p className="tg-nota">En el mapa: <b>arrastra los cuadritos</b> de las esquinas hasta que el perímetro encierre el patio · toca un <b>+</b> para agregar una esquina · doble clic en una esquina la quita.</p>
                     <input value={editar.nombre} onChange={(e) => setEditar({ ...editar, nombre: e.target.value })} placeholder="Nombre: Arenosa, Fábrica…" aria-label="Nombre de la zona" maxLength={40} />
-                    <div className="tg-colores" role="group" aria-label="Color">
-                      {COLORES_ZONA.map((c) => <button key={c} type="button" style={{ background: c }} aria-pressed={editar.color === c} aria-label={`Color ${c}`} onClick={() => setEditar({ ...editar, color: c })} />)}
-                    </div>
+                    <ElegirColor valor={editar.color} alCambiar={(c) => setEditar((e) => e && ({ ...e, color: c }))} />
                   </>)}
                   <div className="tg-acciones">
                     {editar.poligono.length >= 3 && <button type="submit" className="tg-btn fuerte" disabled={ocupado}>{editar.id ? "Guardar ajuste" : "Guardar zona"}</button>}
@@ -853,9 +852,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
                 <form className="tg-nueva" onSubmit={(e) => { e.preventDefault(); void guardarZona() }}>
                   <b>Zona nueva</b>
                   <input autoFocus value={nueva.nombre} onChange={(e) => setNueva({ ...nueva, nombre: e.target.value })} placeholder="Nombre: Bodega 38, Arenosa…" aria-label="Nombre de la zona" maxLength={40} />
-                  <div className="tg-colores" role="group" aria-label="Color">
-                    {COLORES_ZONA.map((c) => <button key={c} type="button" style={{ background: c }} aria-pressed={nueva.color === c} aria-label={`Color ${c}`} onClick={() => setNueva({ ...nueva, color: c })} />)}
-                  </div>
+                  <ElegirColor valor={nueva.color} alCambiar={(c) => setNueva((n) => n && ({ ...n, color: c }))} />
                   <div className="tg-acciones">
                     <button type="submit" className="tg-btn fuerte" disabled={ocupado}>Guardar zona</button>
                     <button type="button" className="tg-btn plano" onClick={() => setNueva(null)}>Descartar</button>

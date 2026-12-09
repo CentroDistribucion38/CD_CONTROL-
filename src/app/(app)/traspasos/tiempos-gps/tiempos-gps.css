@@ -436,3 +436,16 @@
 .tg-mapa .tg-etq b { font-weight: 800 }
 .tg-mapa .tg-etq i { margin-left: 0; background: var(--zc, #ffc20e); color: #14161a }
 .tg-mapa .tg-etq-z .tg-etq { bottom: 10px }
+
+/* Elegir color: paleta viva + «Más colores…» (selector completo del equipo) + código */
+.tg-color { display: flex; flex-direction: column; gap: 8px }
+.tg-color-rejilla { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px }
+.tg-color-rejilla button { aspect-ratio: 1; min-height: 20px; padding: 0; border: 1px solid rgba(0,0,0,.18); cursor: pointer }
+.tg-color-rejilla button:hover { outline: 2px solid var(--tg-tinta); outline-offset: 0; z-index: 1 }
+.tg-color-rejilla button[aria-pressed="true"] { outline: 3px solid var(--tg-tinta); outline-offset: 1px; box-shadow: inset 0 0 0 2px #fff; z-index: 2 }
+.tg-color-mas { display: flex; align-items: center; gap: 8px }
+.tg-color-mas > i { width: 36px; height: 36px; flex: none; border: 1px solid var(--tg-tinta) }
+.tg-color-propio { position: relative; display: inline-flex; align-items: center; height: 36px; padding: 0 12px; border: 1px solid var(--tg-tinta); background: #fff; font: 700 .8rem inherit; cursor: pointer; white-space: nowrap }
+.tg-color-propio:hover { background: var(--tg-amarillo) }
+.tg-color-propio input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0 }
+.tg-color-hex { width: 88px; height: 36px; padding: 0 8px; border: 1px solid var(--tg-linea); font: 600 .82rem ui-monospace, Consolas, monospace; text-transform: uppercase }
