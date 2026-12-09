@@ -41,7 +41,7 @@ const CAPAS: Record<CapaBase, { url: string; atrib: string; sub?: string; nativo
 
 export type ZonaMapa = { id: string; nombre: string; color: string; poligono: Punto[]; adentro: number; /** escogida otra zona: esta se apaga */ apagada?: boolean;
   /** la zona de la placa escogida: borde grueso con brillo para verla bien sobre el satélite */ destacada?: boolean };
-export type VehiculoMapa = { id: string; etiqueta: string; lat: number; lng: number; rumbo: number | null; estado: "dentro" | "transito" | "quieto"; color: string; /** sin señal hace rato: se pinta claro */ apagado?: boolean };
+export type VehiculoMapa = { id: string; etiqueta: string; /** segunda línea de la placa escogida: «En ARENOSA · 6 min» */ detalle?: string; lat: number; lng: number; rumbo: number | null; estado: "dentro" | "transito" | "quieto"; color: string; /** sin señal hace rato: se pinta claro */ apagado?: boolean };
 export type FlujoMapa = { origen: Punto; destino: Punto; viajes: number; texto: string };
 /** La línea de un recorrido (parte 3): en curso en rojo; la escogida, más gruesa y encima. */
 export type RutaMapa = { id: string; puntos: Punto[]; enCurso: boolean; sel: boolean; texto: string; /** el color del vehículo */ color?: string };
@@ -222,7 +222,7 @@ export function MapaGps({ zonas, vehiculos, flujos, capa, dibujo, alDibujar, alC
     for (const v of vehiculos) {
       hay.add(v.id);
       let m = marcas.current.get(v.id);
-      const html = `<span class="tg-pulso"></span><span class="tg-punto tg-camion"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 6h13v10H1zM14 9h5l4 4v3h-9z" fill="#fff"/><circle cx="5.5" cy="17.5" r="2.3" fill="#fff" stroke="#14161a" stroke-width="1.4"/><circle cx="18" cy="17.5" r="2.3" fill="#fff" stroke="#14161a" stroke-width="1.4"/><path d="M16 10.5h2.6l2 2.3H16z" fill="#14161a"/></svg></span><span class="tg-placa">${escapar(v.etiqueta)}</span>`;
+      const html = `<span class="tg-pulso"></span><span class="tg-punto tg-camion"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 6h13v10H1zM14 9h5l4 4v3h-9z" fill="#fff"/><circle cx="5.5" cy="17.5" r="2.3" fill="#fff" stroke="#14161a" stroke-width="1.4"/><circle cx="18" cy="17.5" r="2.3" fill="#fff" stroke="#14161a" stroke-width="1.4"/><path d="M16 10.5h2.6l2 2.3H16z" fill="#14161a"/></svg></span><span class="tg-placa"><b>${escapar(v.etiqueta)}</b><small>${escapar(v.detalle ?? "")}</small></span>`;
       if (!m) {
         m = L.current.marker([v.lat, v.lng], { icon: L.current.divIcon({ className: "tg-veh", html, iconSize: [0, 0] }), zIndexOffset: 500, riseOnHover: true }).addTo(mapa.current);
         m.on("click", (e: any) => { L.current.DomEvent.stopPropagation(e); cb.current.alSeleccionar(v.id) });
@@ -234,7 +234,9 @@ export function MapaGps({ zonas, vehiculos, flujos, capa, dibujo, alDibujar, alC
       if (el) {
         el.dataset.estado = v.estado; el.dataset.sel = seleccion === v.id ? "1" : ""; el.dataset.otro = seleccion && seleccion !== v.id ? "1" : ""; el.dataset.apagado = v.apagado ? "1" : "";
         el.style.setProperty("--c", v.color);
-        const placa = el.querySelector(".tg-placa"); if (placa && placa.textContent !== v.etiqueta) placa.textContent = v.etiqueta;
+        const pb = el.querySelector(".tg-placa b"), ps = el.querySelector(".tg-placa small");
+        if (pb && pb.textContent !== v.etiqueta) pb.textContent = v.etiqueta;
+        if (ps && ps.textContent !== (v.detalle ?? "")) ps.textContent = v.detalle ?? "";
         const fl = el.querySelector<HTMLElement>(".tg-flecha"); if (fl) fl.style.transform = `rotate(${v.rumbo ?? 0}deg)`;
       }
     }
