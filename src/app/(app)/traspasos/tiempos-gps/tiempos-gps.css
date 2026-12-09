@@ -313,7 +313,8 @@
 }
 
 /* el detalle del viaje */
-.tg-det { position: relative; display: flex; flex-direction: column; padding: 16px 18px; border-left: 1px solid var(--tg-linea); min-height: 560px; height: calc(100vh - 330px); max-height: 760px; overflow-y: auto }
+.tg-det { position: relative; display: flex; flex-direction: column; padding: 16px 18px; border-left: 1px solid var(--tg-linea); min-height: 560px; height: calc(100vh - 330px); max-height: 760px; overflow-y: auto; overflow-x: hidden }
+.tg-det > * { min-width: 0 }
 .tg-det-cab { display: flex; align-items: center; gap: 10px; padding-right: 30px }
 .tg-placa-et { padding: 4px 9px; background: #fff3c4; border: 1.5px solid var(--tg-tinta); font: 800 .95rem "IBM Plex Mono", ui-monospace, monospace; letter-spacing: .04em }
 .tg-det-cab small { margin-left: auto; font-size: .74rem; color: var(--tg-gris); text-align: right }
@@ -419,6 +420,13 @@
 .tg-pantalla:focus-visible { outline: 3px solid #1d9bd1; outline-offset: 1px }
 
 /* Alertas en tabla: placa · dónde · qué · lleva (h:mm) · normal */
+.tg-al-lista { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--tg-tinta) }
+.tg-al-lista li { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; padding: 6px 4px 6px 8px; border-bottom: 1px solid var(--tg-linea); border-left: 3px solid var(--tg-rojo); cursor: pointer; min-width: 0 }
+.tg-al-lista li:hover, .tg-al-lista li:focus-visible { background: #fffbe8; outline: none }
+.tg-al-lista .pl { font-size: .84rem; letter-spacing: .04em }
+.tg-al-lista .hm { font-size: .92rem; color: var(--tg-rojo); font-variant-numeric: tabular-nums }
+.tg-al-lista small { grid-column: 1 / -1; font-size: .72rem; color: var(--tg-gris); overflow-wrap: anywhere }
+.tg-al-lista .tipo { font-weight: 800; color: #7c1111; text-transform: uppercase; letter-spacing: .03em }
 .tg-al-tabla { width: 100%; border-collapse: collapse; font-size: .8rem }
 .tg-al-tabla th { padding: 5px 6px; text-align: left; font-size: .64rem; letter-spacing: .06em; text-transform: uppercase; color: var(--tg-gris); border-bottom: 2px solid var(--tg-tinta); white-space: nowrap }
 .tg-al-tabla td { padding: 6px; border-bottom: 1px solid var(--tg-linea); vertical-align: top }

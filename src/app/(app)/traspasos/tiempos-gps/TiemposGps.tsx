@@ -544,20 +544,16 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
   /** Las alertas en tabla: placa · dónde · qué · lleva (h:mm) · normal. Tocar una fila abre la placa. */
   const tablaAlertas = () => (
     seg3 && seg3.alertas.length > 0 ? (
-      <table className="tg-al-tabla">
-        <thead><tr><th>Placa</th><th>Dónde</th><th>Qué</th><th className="n">Lleva h:mm</th><th className="n">Normal</th></tr></thead>
-        <tbody>
-          {seg3.alertas.map((a, i) => (
-            <tr key={i} tabIndex={0} onClick={() => { setSel(a.vehiculo); setTab("placas") }} onKeyDown={(e) => { if (e.key === "Enter") { setSel(a.vehiculo); setTab("placas") } }} title={`${a.texto} · ${a.detalle}`}>
-              <td><b>{d?.nombreV.get(a.vehiculo) ?? a.texto.split(" ")[0]}</b></td>
-              <td>{a.donde ?? "—"}</td>
-              <td className="tipo">{a.tipo === "espera" && a.detalle.startsWith("ocio") ? "Ocio" : TIPO_ALERTA[a.tipo]}</td>
-              <td className="n lleva"><b>{hm(a.segundos)}</b></td>
-              <td className="n">{a.normal ? hm(a.normal) : a.tipo === "espera" ? "0:45" : "—"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      /* Compacta: dos líneas por alerta (placa y h:mm; qué, dónde y lo normal), sin columnas que se salgan del panel. */
+      <ul className="tg-al-lista">
+        {seg3.alertas.map((a, i) => (
+          <li key={i} tabIndex={0} onClick={() => { setSel(a.vehiculo); setTab("placas") }} onKeyDown={(e) => { if (e.key === "Enter") { setSel(a.vehiculo); setTab("placas") } }} title={`${a.texto} · ${a.detalle}`}>
+            <b className="pl">{d?.nombreV.get(a.vehiculo) ?? a.texto.split(" ")[0]}</b>
+            <b className="hm">{hm(a.segundos)}</b>
+            <small><span className="tipo">{a.tipo === "espera" && a.detalle.startsWith("ocio") ? "Ocio" : TIPO_ALERTA[a.tipo]}</span> · {a.donde ?? "—"}{a.normal ? ` · normal ${hm(a.normal)}` : a.tipo === "espera" ? " · normal 0:45" : ""}</small>
+          </li>
+        ))}
+      </ul>
     ) : <p className="tg-vacio">Sin alertas: nadie pasa de lo normal.</p>
   );
 
