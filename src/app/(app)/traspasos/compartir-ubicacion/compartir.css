@@ -1,7 +1,9 @@
 .cu { max-width: 520px; margin: 0 auto; font-family: Arial, Helvetica, sans-serif; color: #15171a }
-.cu-cab { padding: 18px 16px 14px; background: #15171a; color: #fff; border-bottom: 4px solid #ffc20e }
-.cu-cab p { margin: 0 0 4px; font: 700 .68rem "IBM Plex Mono", ui-monospace, monospace; letter-spacing: .16em; text-transform: uppercase; color: #8a94a0 }
-.cu-cab h1 { margin: 0; font-size: 1.35rem; line-height: 1.15 }
+.cu-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px 12px; background: #fff; color: #15171a; border: 1px solid #d8dce0; border-bottom: 4px solid #ffc20e }
+.cu-cab p { margin: 0 0 2px; font: 700 .66rem "IBM Plex Mono", ui-monospace, monospace; letter-spacing: .16em; text-transform: uppercase; color: #5a6470 }
+.cu-cab h1 { margin: 0; font-size: 1.25rem; line-height: 1.15 }
+.cu-cab-placa { flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; border: 2px solid #15171a; font: 800 1rem "IBM Plex Mono", ui-monospace, monospace; letter-spacing: .1em }
+.cu-cab-placa i { width: 10px; height: 10px; background: #2fa66a; animation: cu-p 1.4s ease-in-out infinite }
 .cu-caja { display: flex; flex-direction: column; gap: 14px; padding: 16px; background: #fff; border: 1px solid #d8dce0; border-top: 0 }
 .cu-campo { display: flex; flex-direction: column; gap: 6px; font: 700 .74rem Arial, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #5a6470 }
 .cu-campo input { height: 56px; padding: 0 14px; border: 2px solid #15171a; border-radius: 0; font: 800 1.7rem "IBM Plex Mono", ui-monospace, monospace; letter-spacing: .12em; text-transform: uppercase; text-align: center; background: #fff; color: #15171a }
@@ -11,7 +13,9 @@
 .cu-boton:focus-visible, .cu-campo input:focus-visible { outline: 3px solid #1d9bd1; outline-offset: 2px }
 .cu-aviso { margin: 0; padding: 10px 12px; border-left: 4px solid #ffc20e; background: #fff8dc; font-size: .86rem }
 .cu-aviso.mal { border-left-color: #d64550; background: #fdeaea }
-.cu-estado { display: flex; gap: 14px; align-items: center; padding: 14px; background: #e8f6ee; border: 1px solid #2fa66a }
+.cu-estado { display: flex; gap: 14px; align-items: center; padding: 12px 14px; background: #e8f6ee; border: 1px solid #2fa66a }
+.cu-estado.busca { background: #fff8dc; border-color: #ffc20e }
+.cu-estado.busca .cu-pulso { background: #ffc20e }
 .cu-estado b { display: block; font-size: 1.02rem }
 .cu-estado small { display: block; margin-top: 3px; color: #3b5a49; font-size: .76rem }
 .cu-pulso { width: 14px; height: 14px; flex: none; background: #2fa66a; animation: cu-p 1.4s ease-in-out infinite }
@@ -21,7 +25,7 @@
 
 /* ---------- Parte 2: los viajes de la placa ---------- */
 .cu-aviso.bien { border-left-color: #2fa66a; background: #e8f6ee }
-.cu-viajes { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; border-top: 2px solid #15171a }
+.cu-viajes { display: flex; flex-direction: column; gap: 10px }
 .cu-viajes-cab { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
 .cu-viajes-cab h2 { margin: 0; flex: 1; font: 800 .8rem "IBM Plex Mono", ui-monospace, monospace; letter-spacing: .1em; text-transform: uppercase }
 .cu-viajes-cab span { font-size: .78rem; color: #5a6470; font-variant-numeric: tabular-nums }
@@ -61,22 +65,51 @@
 .cu-app-url { display: flex; gap: 8px; align-items: stretch; margin-top: 6px }
 .cu-app-url code { flex: 1; min-width: 0; padding: 8px; background: #f4f5f6; border: 1px solid #d8dce0; font: .72rem ui-monospace, Consolas, monospace; overflow-wrap: anywhere }
 
-/* MODO VIAJE (navegador / iPhone): pantalla oscura que tapa todo mientras se comparte. Oscura = menos batería con la
-   pantalla encendida. Recta, como CONTROL. */
-.cu-viaje { position: fixed; inset: 0; z-index: 9000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-  padding: max(24px, env(safe-area-inset-top)) 22px max(24px, env(safe-area-inset-bottom)); background: #000; color: #f2f3f5; text-align: center;
-  font-family: Arial, Helvetica, sans-serif; overscroll-behavior: contain }
-.cu-viaje-placa { padding: 6px 14px; border: 2px solid #ffc20e; color: #ffc20e; font: 800 1.6rem "IBM Plex Mono", ui-monospace, monospace; letter-spacing: .14em }
-.cu-viaje-pulso { width: 18px; height: 18px; background: #2fa66a; animation: cu-latido 2s ease-in-out infinite }
-@keyframes cu-latido { 50% { opacity: .25 } }
-@media (prefers-reduced-motion: reduce) { .cu-viaje-pulso { animation: none } }
-.cu-viaje-que { font-size: 1.5rem; line-height: 1.25; max-width: 22ch }
-.cu-viaje small { color: #9aa3ad; font-size: .9rem }
-.cu-viaje-aviso { margin: 0; max-width: 34ch; padding: 10px 12px; border-left: 4px solid #ffc20e; background: #1a1a1a; color: #ffe08a; font-size: .9rem; text-align: left }
-.cu-viaje-dice { margin: 8px 0 0; max-width: 32ch; color: #b5bcc4; font-size: .95rem; line-height: 1.45 }
-.cu-viaje-dice b { color: #fff }
-.cu-viaje-botones { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 10px }
-.cu-viaje-botones button { min-height: 48px; padding: 0 16px; border: 1.5px solid #5a6470; border-radius: 0; background: transparent; color: #f2f3f5; font: 700 .95rem Arial, sans-serif; cursor: pointer }
-.cu-viaje-botones button.parar { border-color: #7a2a2a; color: #ffb4b4 }
-.cu-viaje-volver { position: fixed; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 8000; min-height: 52px; border: 0; border-radius: 0;
+/* EL VIAJE EN CURSO: la tarjeta grande (lo principal de la pantalla). */
+.cu-actual { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 2px solid #ffc20e; border-left-width: 6px; background: #fffaeb }
+.cu-et { align-self: flex-start; padding: 2px 8px; background: #ffc20e; font: 800 .68rem "IBM Plex Mono", ui-monospace, monospace; letter-spacing: .14em; text-transform: uppercase }
+.cu-actual-ruta { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; line-height: 1.15; overflow-wrap: anywhere }
+.cu-actual-ruta span { font-size: 1rem; color: #3b434c; font-weight: 700 }
+.cu-actual-ruta i { font-style: normal; color: #d64550; font-weight: 800 }
+.cu-actual-ruta b { font-size: 1.45rem }
+.cu-cifras { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid #e3d9b8; background: #fff }
+.cu-cifras div { padding: 8px 10px; border-left: 1px solid #e3d9b8 }
+.cu-cifras div:first-child { border-left: 0 }
+.cu-cifras dt { font: 700 .62rem "IBM Plex Mono", ui-monospace, monospace; letter-spacing: .12em; text-transform: uppercase; color: #5a6470 }
+.cu-cifras dd { margin: 2px 0 0; font: 800 1.02rem Arial, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap }
+.cu-cierre { margin: 0; padding: 8px 10px; background: #e8f6ee; border-left: 4px solid #2fa66a; font-size: .86rem }
+.cu-cierre.mano { background: #fff; border-left-color: #ffc20e }
+.cu-boton.chico { min-height: 48px; padding: 0 22px; font-size: 1rem }
+.cu-boton:disabled { opacity: .6 }
+.cu-plegable { border: 1px solid #d8dce0; background: #fff }
+.cu-plegable summary { min-height: 46px; display: flex; align-items: center; padding: 0 14px; font: 700 .88rem Arial, sans-serif; cursor: pointer; list-style: none }
+.cu-plegable summary::-webkit-details-marker { display: none }
+.cu-plegable summary::after { content: "+"; margin-left: auto; font-size: 1.1rem }
+.cu-plegable[open] summary::after { content: "–" }
+.cu-plegable > ul { padding: 0 14px 14px 30px }
+.cu-hechos { list-style: none; margin: 0; padding: 0 14px 12px !important; display: flex; flex-direction: column; gap: 8px }
+.cu-hechos li { display: flex; flex-direction: column; gap: 2px; padding-left: 10px; border-left: 3px solid #2fa66a; font-size: .86rem }
+.cu-hechos span { color: #3b5a49; font-size: .78rem; font-variant-numeric: tabular-nums }
+.cu-parar { min-height: 46px; border: 1px solid #c4c9ce; border-radius: 0; background: #fff; color: #9b2c34; font: 700 .9rem Arial, sans-serif; cursor: pointer }
+
+/* MODO VIAJE (navegador / iPhone): pantalla blanca y simple que tapa todo mientras se comparte: el pin de ubicación en
+   ámbar, la placa, la hora grande y el estado. Recta, como CONTROL. */
+.cu-modo { position: fixed; inset: 0; z-index: 9000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  padding: max(24px, env(safe-area-inset-top)) 22px max(24px, env(safe-area-inset-bottom)); background: #fff; color: #15171a; text-align: center;
+  font-family: Arial, Helvetica, sans-serif; overscroll-behavior: contain; border-top: 6px solid #ffc20e }
+.cu-modo-pin { width: 64px; height: 64px; animation: cu-latido 2.4s ease-in-out infinite }
+@keyframes cu-latido { 50% { transform: translateY(-4px) } }
+@media (prefers-reduced-motion: reduce) { .cu-modo-pin { animation: none } }
+.cu-modo-placa { padding: 6px 16px; border: 3px solid #15171a; font: 800 1.7rem "IBM Plex Mono", ui-monospace, monospace; letter-spacing: .14em }
+.cu-modo-hora { font: 800 3.6rem/1 Arial, sans-serif; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin-top: 6px }
+.cu-modo-que { font-size: 1.35rem; line-height: 1.25; max-width: 22ch }
+.cu-modo small { color: #5a6470; font-size: .9rem; font-variant-numeric: tabular-nums }
+.cu-modo-aviso { margin: 0; max-width: 34ch; padding: 10px 12px; border-left: 4px solid #d64550; background: #fdeaea; color: #15171a; font-size: .9rem; text-align: left }
+.cu-modo-dice { margin: 6px 0 0; max-width: 32ch; padding: 10px 12px; background: #fff8dc; border-left: 4px solid #ffc20e; color: #3b434c; font-size: .9rem; line-height: 1.45; text-align: left }
+.cu-modo-dice b { color: #15171a }
+.cu-modo-botones { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 8px }
+.cu-modo-botones button { min-height: 48px; padding: 0 16px; border: 1.5px solid #15171a; border-radius: 0; background: #fff; color: #15171a; font: 700 .95rem Arial, sans-serif; cursor: pointer }
+.cu-modo-botones button.parar { border-color: #c4c9ce; color: #9b2c34 }
+.cu-modo-volver { position: fixed; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 8000; min-height: 52px; border: 0; border-radius: 0;
   background: #15171a; color: #ffc20e; font: 800 1rem Arial, sans-serif; cursor: pointer }
+.cu:has(.cu-modo-volver) .cu-caja { padding-bottom: 84px }
