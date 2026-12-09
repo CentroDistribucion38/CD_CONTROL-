@@ -48,6 +48,13 @@
 .s5-campo :is(input, select, textarea) { width: 100%; min-height: 44px; padding: 0 12px; border: 1.5px solid var(--s5-linea); background: #fff; font: 600 15px var(--s5-texto); color: var(--s5-tinta) }
 .s5-campo textarea { padding: 10px 12px; min-height: 64px; resize: vertical; font-weight: 500; line-height: 1.4 }
 .s5-campo.grande select { font: 800 18px var(--s5-titulo); letter-spacing: -.01em }
+.s5-area .selx-btn { min-height: 44px; border-color: var(--s5-linea) }
+.s5-area .selx-val { font: 800 18px var(--s5-titulo); letter-spacing: -.01em }
+.s5-area .selx-op { padding: 12px 14px }
+.s5-area .selx-op b { font: 800 15px var(--s5-titulo) }
+.s5-area .selx-op b small { display: block; margin-top: 3px; font: 500 12px var(--s5-texto); color: var(--s5-gris) }
+.s5-area .selx-op.on b small { color: #C9CDD3 }
+.s5-area.quieto { pointer-events: none; opacity: .6 }
 .s5-campo :is(input, select, textarea):focus { border-color: var(--s5-tinta); outline: none }
 /* EL CAMPO DE FECHA DEL IPHONE trae un ancho mínimo propio y se salía de la tarjeta: se le quita la apariencia
    nativa (sigue abriendo el selector de fecha del teléfono) y se deja del ancho del campo. */
