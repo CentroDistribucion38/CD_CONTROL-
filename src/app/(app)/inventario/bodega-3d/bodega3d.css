@@ -56,10 +56,13 @@
 .b3-msg.mal { color: var(--b3-rojo); padding: 20px; text-align: center }
 .b3-filtro { position: absolute; z-index: 5; left: 50%; top: 12px; transform: translateX(-50%); margin: 0; display: flex; gap: 12px; align-items: center; padding: 8px 8px 8px 14px; background: #fff; border: 1px solid var(--b3-linea); border-bottom: 2px solid var(--b3-ambar); font-size: .82rem; box-shadow: 0 6px 18px rgba(20,22,26,.12); max-width: calc(100% - 24px) }
 .b3-filtro button { border: 1px solid var(--b3-tinta); background: #fff; padding: 5px 10px; font: 700 .74rem "Archivo", Arial, sans-serif; cursor: pointer; white-space: nowrap }
-.b3-zoom { position: absolute; z-index: 5; right: 12px; top: 12px; display: flex; flex-direction: column; background: #fff; border: 1px solid var(--b3-linea); border-left: 2px solid var(--b3-ambar) }
-.b3-zoom button { width: 40px; height: 40px; border: 0; border-bottom: 1px solid var(--b3-linea); background: #fff; font: 700 1.1rem "Archivo", Arial, sans-serif; cursor: pointer; color: var(--b3-tinta) }
-.b3-zoom button:last-child { border-bottom: 0 }
-.b3-zoom button:hover { background: #fff8e6 }
+.b3-zoom { position: absolute; z-index: 5; right: 12px; top: 12px; display: flex; flex-direction: column; gap: 8px }
+.b3-grupo { display: flex; flex-direction: column; background: #fff; border: 1px solid var(--b3-linea); border-left: 2px solid var(--b3-ambar); box-shadow: 0 4px 14px rgba(20,22,26,.08) }
+.b3-grupo button { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 0; border-bottom: 1px solid var(--b3-linea); background: #fff; cursor: pointer; color: var(--b3-tinta) }
+.b3-grupo button:last-child { border-bottom: 0 }
+.b3-grupo button:hover { background: #fff8e6 }
+.b3-grupo button:focus-visible { outline: 2px solid var(--b3-ambar); outline-offset: -2px }
+.b3-grupo svg { display: block }
 .b3-leyenda { position: absolute; z-index: 5; left: 12px; bottom: 12px; max-width: min(360px, calc(100% - 24px)); background: #fff; border: 1px solid var(--b3-linea); border-top: 2px solid var(--b3-ambar); font-size: .74rem }
 .b3-leyenda > button { display: block; width: 100%; padding: 7px 12px; border: 0; background: #fff; text-align: left; font: 800 .68rem "Archivo", Arial, sans-serif; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; color: var(--b3-tinta) }
 .b3-leyenda ul { margin: 0; padding: 0 12px 10px; list-style: none; display: grid; gap: 4px }

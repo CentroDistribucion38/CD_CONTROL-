@@ -412,15 +412,20 @@ export function Bodega3D({ foto }: Props) {
               <button type="button" onClick={limpiar}>Ver todo</button>
             </p>
           )}
+          {/* Dos grupos iguales: acercar/alejar, y pantalla completa/descargar. Todos con icono del mismo trazo y centrados. */}
           <div className="b3-zoom">
-            <button type="button" onClick={() => esc.current?.acercar(0.7)} aria-label="Acercar">+</button>
-            <button type="button" onClick={() => esc.current?.acercar(1.4)} aria-label="Alejar">−</button>
-            <button type="button" onClick={pantallaCompleta} aria-label={completa || completaNativa ? "Salir de pantalla completa" : "Pantalla completa"} title={completa || completaNativa ? "Salir de pantalla completa (Esc)" : "Pantalla completa (o doble clic en la bodega)"}>
-              {completa || completaNativa
-                ? <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" strokeWidth="2.2" /></svg>
-                : <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" strokeWidth="2.2" /></svg>}
-            </button>
-            <button type="button" onClick={compartir} aria-label="Descargar una imagen de lo que se ve" title="Descargar imagen">⤓</button>
+            <div className="b3-grupo">
+              <button type="button" onClick={() => esc.current?.acercar(0.7)} aria-label="Acercar" title="Acercar"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" /></svg></button>
+              <button type="button" onClick={() => esc.current?.acercar(1.4)} aria-label="Alejar" title="Alejar"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12h14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" /></svg></button>
+            </div>
+            <div className="b3-grupo">
+              <button type="button" onClick={pantallaCompleta} aria-label={completa || completaNativa ? "Salir de pantalla completa" : "Pantalla completa"} title={completa || completaNativa ? "Salir de pantalla completa (Esc)" : "Pantalla completa (o doble clic en la bodega)"}>
+                {completa || completaNativa
+                  ? <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" /></svg>
+                  : <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" /></svg>}
+              </button>
+              <button type="button" onClick={compartir} aria-label="Descargar una imagen de lo que se ve" title="Descargar imagen"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" /></svg></button>
+            </div>
           </div>
           <div className={"b3-leyenda" + (lista ? "" : " cerrada")}>
             <button type="button" onClick={() => setLista((x) => !x)} aria-expanded={lista}>{MODOS.find((m) => m.k === modo)?.t} {lista ? "▾" : "▸"}</button>
