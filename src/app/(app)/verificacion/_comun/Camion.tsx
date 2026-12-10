@@ -281,6 +281,17 @@ function Hoja({ tipo, lugares, numDe, estibas, materiales, recientes, anterior, 
   const despacho = tipo === "despacho";
   /* Las cajas de una estiba completa de ese SKU (el factor del maestro). */
   const factor = (e: Escogido | null) => (e ? materiales.find((x) => x.codigo === e.codigo)?.cajas_estiba ?? null : null);
+  /* Una estiba nueva SIEMPRE arranca llena: con el factor del Maestro. Si el SKU no tiene factor, con lo que más se repite
+     de ese SKU en este camión (una estiba de 43 es la excepción, no la regla); nunca con la última que se corrigió. */
+  const llena = (e: Escogido | null): number | null => {
+    const fx = factor(e);
+    if (fx != null || !e) return fx;
+    const n = new Map<number, number>();
+    for (const ps of estibas.values()) for (const x of ps) if (x.codigo === e.codigo && x.boom === e.boom && x.cajas > 0) n.set(x.cajas, (n.get(x.cajas) ?? 0) + 1);
+    let mejor: number | null = null, veces = 0;
+    for (const [c, k] of n) if (k > veces || (k === veces && mejor != null && c > mejor)) { mejor = c; veces = k }
+    return mejor;
+  };
   const [lineas, setLineas] = useState<Linea[]>(() => {
     if (ya.length) return ya.map((e, i) => ({
       id: i, esc: { codigo: e.codigo, boom: e.boom, descripcion: e.descripcion ?? "", familia: (e.boom ? "canasta" : e.familia) as FormEstiba["familia"], fuera: e.fuera_maestro },
@@ -288,7 +299,7 @@ function Hoja({ tipo, lugares, numDe, estibas, materiales, recientes, anterior, 
       abiertas: new Set(NOVS.filter((x) => e[x.k] > 0).map((x) => x.k)), vence: e.vence ?? "",
     }));
     const esc = anterior ? { codigo: anterior.codigo, boom: anterior.boom, descripcion: anterior.descripcion, familia: anterior.familia, fuera: anterior.fuera } : null;
-    return [{ id: 0, esc, cajas: String(factor(esc) ?? anterior?.cajas ?? 0), novs: { ...SIN_NOV }, abiertas: new Set(), vence: "" }];
+    return [{ id: 0, esc, cajas: String(llena(esc) ?? anterior?.cajas ?? 0), novs: { ...SIN_NOV }, abiertas: new Set(), vence: "" }];
   });
   const [buscaEn, setBuscaEn] = useState<number | null>(null);   // la línea cuyo material se está buscando
   const [busca, setBusca] = useState("");
@@ -317,7 +328,7 @@ function Hoja({ tipo, lugares, numDe, estibas, materiales, recientes, anterior, 
   /* Al escoger el SKU, las cajas salen de SU factor de estiba (se pueden cambiar después). */
   const escoger = (id: number, e: Escogido) => {
     const l = lineas.find((x) => x.id === id);
-    const fx = factor(e);
+    const fx = llena(e);
     cambiar(id, { esc: e, cajas: fx != null ? String(fx) : l?.cajas || "0" });
     setBusca(""); setBuscaEn(null);
   };
