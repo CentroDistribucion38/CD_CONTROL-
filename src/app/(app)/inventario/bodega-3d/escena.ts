@@ -16,11 +16,11 @@
    ===================================================================== */
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import type { Plano, ModuloPlano, DatoModulo } from "@/modulos/inventario/bodega3d/tipos";
+import type { Plano, ModuloPlano, DatoModulo, Celda, MaterialEnModulo } from "@/modulos/inventario/bodega3d/tipos";
 import { llave } from "@/modulos/inventario/bodega3d/tipos";
-import { COLOR_FRANJA, colorConteo, colorOcupacion, colorSku } from "./colores";
+import { COLOR_FRANJA, colorConteo, colorMixeo, colorOcupacion, colorSku } from "./colores";
 
-export type Modo = "ocupacion" | "producto" | "fefo" | "conteo" | "novedades";
+export type Modo = "ocupacion" | "producto" | "mixeo" | "fefo" | "conteo" | "novedades";
 export type Vista = "aerea" | "plano" | "recorrido";
 
 const OJOS = 1.65;               // la altura de la vista al caminar
@@ -87,6 +87,8 @@ export class Escena {
   private mandoUI = { av: 0, gi: 0, la: 0 };
   private andar: { t0: number; dur: number; p0: THREE.Vector3; p1: THREE.Vector3; y0?: number; y1?: number; c0?: number; c1?: number; salto: boolean } | null = null;
   private escogido = -1;
+  /** Hasta cuántos metros delante de su frente llegan las estibas de más de cada módulo (para no pararse encima). */
+  private sobraHasta = new Map<number, number>();
   private ultima: Pintura | null = null;
   private entrada: { t0: number; dur: number; p0: THREE.Vector3; q0: THREE.Quaternion } | null = null;
   private arrastre: { x: number; y: number; yaw: number; pitch: number } | null = null;
@@ -376,31 +378,60 @@ export class Escena {
   /** Solo la primera vez: las estibas suben desde el piso. */
   private crecerAhora = true;
 
-  private arrumesDe(m: ModuloPlano, i: number, p: Pintura): Arrume[] {
-    const k = llave(m.calle, `${m.num}${m.suf}`);
-    const d = k ? p.datos[k] : undefined;
-    const capPlano = m.celdas.reduce((s, c) => s + c[4], 0);
-    /* FILTRO POR CALLE: lo de las otras calles no se pinta (queda el piso); dentro de la calle, lo que no es el SKU se apaga. */
-    if (p.calle && m.calle !== p.calle) return [];
-    const est = d?.estibas ?? 0;
-    if (est <= 0) return [];
-    const cap = d?.capacidad && d.capacidad > 0 ? d.capacidad : capPlano;
-    /* EN LA PROPORCIÓN DEL MAESTRO sobre las posiciones del plano. */
-    let n = Math.round((Math.min(est, cap) / cap) * capPlano);
-    if (n === 0) n = 1;
-    const sobra = est > cap ? Math.max(1, Math.round(((est - cap) / cap) * capPlano)) : 0;
-    const apagado = (p.sku != null && !(d?.materiales.some((x) => x.sku === p.sku))) || (p.resaltar != null && !p.resaltar.has(m.id));
+  /** LOS DOS LADOS DE UN MÓDULO EN EL PISO. Parado en el pasillo de la calle mirando el módulo, la mitad de las
+      filas a la mano derecha es el _DER y la otra el _IZQ. También dice en qué orden se llenan las posiciones:
+      del fondo hacia el pasillo. Si la calle no tiene un pasillo claro (la P), se mira desde el frente de abajo. */
+  private mitadesCache = new Map<number, { IZQ: Celda[]; DER: Celda[]; orden: (a: Celda, b: Celda) => number }>();
+  private mitades(i: number) {
+    const ya = this.mitadesCache.get(i);
+    if (ya) return ya;
+    const m = this.plano.modulos[i], b = this.cajasMod[i], c = b.getCenter(new THREE.Vector3());
+    const px = this.pasilloX(m.calle);
+    let IZQ: Celda[], DER: Celda[], orden: (a: Celda, b: Celda) => number;
+    if (px != null) {
+      /* Pasillo a lo largo (en z): las filas van en x; los lados se parten en z. */
+      const izquierdaDelPasillo = c.x < px;
+      const filas = [...new Set(m.celdas.map((x) => +(x[1] + x[3] / 2).toFixed(2)))].sort((a, b) => a - b);
+      const corte = filas[Math.floor(filas.length / 2) - 1] ?? -Infinity;   // las de z ≤ corte son la mitad de z menor
+      const zMenor = m.celdas.filter((x) => +(x[1] + x[3] / 2).toFixed(2) <= corte), zMayor = m.celdas.filter((x) => +(x[1] + x[3] / 2).toFixed(2) > corte);
+      /* Mirando hacia −x (módulo a la izquierda del pasillo), la derecha es z menor; mirando hacia +x, z mayor. */
+      if (izquierdaDelPasillo) { DER = zMenor; IZQ = zMayor } else { DER = zMayor; IZQ = zMenor }
+      orden = izquierdaDelPasillo ? (a, b) => a[0] - b[0] || a[1] - b[1] : (a, b) => b[0] - a[0] || a[1] - b[1];
+    } else {
+      const cols = [...new Set(m.celdas.map((x) => +(x[0] + x[2] / 2).toFixed(2)))].sort((a, b) => a - b);
+      const corte = cols[Math.floor(cols.length / 2) - 1] ?? -Infinity;
+      IZQ = m.celdas.filter((x) => +(x[0] + x[2] / 2).toFixed(2) <= corte); DER = m.celdas.filter((x) => +(x[0] + x[2] / 2).toFixed(2) > corte);
+      orden = (a, b) => a[1] - b[1] || a[0] - b[0];
+    }
+    const r = { IZQ, DER, orden };
+    this.mitadesCache.set(i, r);
+    return r;
+  }
+  /** La x del pasillo de una calle (el hueco entre sus dos columnas), o null si no tiene uno claro. */
+  private pasillos = new Map<string, number | null>();
+  private pasilloX(calle: string) {
+    if (this.pasillos.has(calle)) return this.pasillos.get(calle)!;
+    const iv = this.plano.modulos.map((m, i) => (m.calle === calle ? [this.cajasMod[i].min.x, this.cajasMod[i].max.x] : null)).filter((x): x is number[] => !!x).sort((a, b) => a[0] - b[0]);
+    let r: number | null = null;
+    if (iv.length >= 2) {
+      let fin = iv[0][1], best: [number, number] | null = null;
+      for (const [a, b] of iv.slice(1)) { if (a > fin + 0.3 && (!best || a - fin > best[1] - best[0])) best = [fin, a]; fin = Math.max(fin, b) }
+      if (best && best[1] - best[0] >= 1.5 && best[1] - best[0] <= 25) r = (best[0] + best[1]) / 2;
+    }
+    this.pasillos.set(calle, r);
+    return r;
+  }
 
-    /* QUÉ COLOR LLEVA CADA ESTIBA: por material en orden FEFO, en proporción a sus estibas. */
-    const tot = n + sobra;
+  /** De qué color va cada estiba de un grupo (el módulo entero o un lado): por material, en orden FEFO. */
+  private coloresDe(mats: MaterialEnModulo[], tot: number, p: Pintura, ratio: number | null, d: DatoModulo | undefined) {
     const colores: string[] = [];
-    const ratio = d?.capacidad ? est / d.capacidad : null;
-    const mats = d?.materiales ?? [];
     const suma = mats.reduce((s, x) => s + Math.max(0, x.estibas), 0) || 1;
+    const skus = mats.filter((x) => x.estibas > 0).length;
     for (const x of mats) {
       const cuantas = Math.max(0, Math.round((Math.max(0, x.estibas) / suma) * tot));
       let col = "#adb5bd";
       if (p.modo === "producto") col = colorSku(x.sku);
+      else if (p.modo === "mixeo") col = colorMixeo(skus);
       else if (p.modo === "fefo") col = COLOR_FRANJA[x.franja] ?? "#adb5bd";
       else if (p.modo === "novedades") col = x.averia ? "#e03131" : x.pnc ? "#7048e8" : "#d0d5db";
       else if (p.modo === "ocupacion") col = colorOcupacion(ratio);
@@ -408,35 +439,78 @@ export class Escena {
       if (p.sku && x.sku !== p.sku) col = "#e2e5e9";
       for (let j = 0; j < cuantas; j++) colores.push(col);
     }
-    while (colores.length < tot) colores.push(colores[colores.length - 1] ?? (p.modo === "ocupacion" ? colorOcupacion(ratio) : "#adb5bd"));
-    if (apagado) colores.fill("#e2e5e9");
+    while (colores.length < tot) colores.push(colores[colores.length - 1] ?? (p.modo === "ocupacion" ? colorOcupacion(ratio) : p.modo === "mixeo" ? colorMixeo(skus) : "#adb5bd"));
+    return colores.slice(0, tot);
+  }
 
-    /* LAS POSICIONES, de la del fondo hacia el pasillo, columna por columna. */
-    const celdas = [...m.celdas].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  private arrumesDe(m: ModuloPlano, i: number, p: Pintura): Arrume[] {
+    const k = llave(m.calle, `${m.num}${m.suf}`);
+    const d = k ? p.datos[k] : undefined;
+    /* FILTRO POR CALLE: lo de las otras calles no se pinta (queda el piso); dentro de la calle, lo que no es el SKU se apaga. */
+    if (p.calle && m.calle !== p.calle) return [];
+    const est = d?.estibas ?? 0;
+    if (est <= 0) return [];
+    const apagado = (p.sku != null && !(d?.materiales.some((x) => x.sku === p.sku))) || (p.resaltar != null && !p.resaltar.has(m.id));
+
+    /* CADA LADO EN SU MITAD: lo del _DER en las filas de la derecha y lo del _IZQ en las de la izquierda, cada uno
+       con lo suyo. Así se ve si un lado está puro (un solo SKU) y el otro mixeado. Sin lados en el maestro, el módulo entero. */
+    const mi = this.mitades(i);
+    const izq = d?.lados?.find((x) => x.lado === "IZQ"), der = d?.lados?.find((x) => x.lado === "DER");
+    const capMod = d?.capacidad && d.capacidad > 0 ? d.capacidad : null;
+    const capPlano = m.celdas.reduce((s, c) => s + c[4], 0);
+    type Grupo = { celdas: Celda[]; est: number; cap: number; mats: MaterialEnModulo[]; ratio: number | null };
+    const grupo = (celdas: Celda[], e: number, capLado: number | null, mats: MaterialEnModulo[]): Grupo => {
+      const capP = celdas.reduce((s, c) => s + c[4], 0);
+      /* Sin capacidad del lado en el maestro, la del módulo repartida por posiciones del plano. */
+      const cap = capLado && capLado > 0 ? capLado : capMod ? (capMod * capP) / (capPlano || 1) : capP;
+      return { celdas, est: e, cap, mats, ratio: capLado || capMod ? e / cap : null };
+    };
+    const grupos: Grupo[] = izq && der && mi.IZQ.length && mi.DER.length && izq.estibas + der.estibas > 0
+      ? [grupo(mi.IZQ, izq.estibas, izq.capacidad, izq.materiales), grupo(mi.DER, der.estibas, der.capacidad, der.materiales)]
+      : [grupo(m.celdas, est, capMod, d?.materiales ?? [])];
+
     const out: Arrume[] = [];
-    let quedan = n, ci = 0;
-    for (let idx = 0; idx < celdas.length && quedan > 0; idx++) {
-      const [x, z, w, dd, h] = celdas[idx];
-      const max = h % 1 ? (idx % 2 ? Math.floor(h) : Math.ceil(h)) : h;
-      const pone = Math.min(max, quedan);
-      out.push({ mod: i, x: x + w / 2, z: z + dd / 2, w: w - MARGEN * 2, d: dd - MARGEN * 2, n: pone, colores: colores.slice(ci, ci + pone), sobra: false });
-      ci += pone; quedan -= pone;
+    const sobraCols: string[] = [];
+    for (const g of grupos) {
+      if (g.est <= 0) continue;
+      const capP = g.celdas.reduce((s, c) => s + c[4], 0);
+      /* EN LA PROPORCIÓN DEL MAESTRO sobre las posiciones del plano. */
+      let n = Math.round((Math.min(g.est, g.cap) / g.cap) * capP);
+      if (n === 0) n = 1;
+      const sobra = g.est > g.cap ? Math.max(1, Math.round(((g.est - g.cap) / g.cap) * capP)) : 0;
+      const colores = this.coloresDe(g.mats, n + sobra, p, g.ratio, d);
+      if (apagado) colores.fill("#e2e5e9");
+      /* LAS POSICIONES, de la del fondo hacia el pasillo. */
+      const celdas = [...g.celdas].sort(mi.orden);
+      let quedan = n, ci = 0;
+      for (let idx = 0; idx < celdas.length && quedan > 0; idx++) {
+        const [x, z, w, dd, h] = celdas[idx];
+        const max = h % 1 ? (idx % 2 ? Math.floor(h) : Math.ceil(h)) : h;
+        const pone = Math.min(max, quedan);
+        out.push({ mod: i, x: x + w / 2, z: z + dd / 2, w: w - MARGEN * 2, d: dd - MARGEN * 2, n: pone, colores: colores.slice(ci, ci + pone), sobra: false });
+        ci += pone; quedan -= pone;
+      }
+      sobraCols.push(...colores.slice(n));
     }
     /* LO QUE PASA DE LA CAPACIDAD, arrumado en el pasillo delante del módulo (en rojo en Ocupación). */
+    const sobra = sobraCols.length;
+    this.sobraHasta.delete(i);
     if (sobra > 0) {
       const b = this.cajasMod[i];
-      const fila = celdas.filter((c) => Math.abs(c[1] + c[3] - b.max.z) < 0.05);
+      /* En el hueco de abajo del módulo (z mayor), no en el pasillo de la calle: ahí taparía el paso y la vista. */
+      const fila = m.celdas.filter((c) => Math.abs(c[1] + c[3] - b.max.z) < 0.05);
       const alto = this.altoMod[i];
-      let r = sobra, j = 0;
+      let r = sobra, j = 0, ci = 0;
       while (r > 0 && fila.length) {
         const c = fila[j % fila.length];
         const capa = Math.floor(j / fila.length);
         const pone = Math.min(alto, r);
-        const z = b.max.z + 0.35 + c[3] / 2 + capa * (c[3] + 0.2);
-        const cols = colores.slice(ci, ci + pone).map((x) => (p.modo === "ocupacion" ? "#e03131" : x));
-        out.push({ mod: i, x: c[0] + c[2] / 2, z, w: c[2] - MARGEN * 2, d: c[3] - MARGEN * 2, n: pone, colores: cols, sobra: true });
+        const cols = sobraCols.slice(ci, ci + pone).map((x) => (p.modo === "ocupacion" ? "#e03131" : x));
+        const x = c[0] + c[2] / 2, z = b.max.z + 0.35 + c[3] / 2 + capa * (c[3] + 0.2);
+        out.push({ mod: i, x, z, w: c[2] - MARGEN * 2, d: c[3] - MARGEN * 2, n: pone, colores: cols, sobra: true });
+        this.sobraHasta.set(i, Math.max(this.sobraHasta.get(i) ?? 0, 0.35 + c[3] * (capa + 1) + capa * 0.2));
         ci += pone; r -= pone; j++;
-        if (capa >= 0 && j + 1 >= fila.length) break;
+        if (j + 1 >= fila.length) break;
       }
     }
     return out;
@@ -670,6 +744,8 @@ export class Escena {
     const alto = this.altoMod[i] * (ALTO_ESTIBA + HUECO);
     const ideal = Math.max(3.4, alto * 0.75 + 1.4);
     const desde = this.paseo ? this.pos : this.camera.position;
+    const px = this.pasilloX(this.plano.modulos[i].calle);
+    const alPasilloLado = (nx: number, nz: number) => (px != null ? nz === 0 && Math.sign(px - c.x) === nx : nx === 0 && nz === 1);
     const lados: [number, number, number, number][] = [[0, 1, c.x, b.max.z], [0, -1, c.x, b.min.z], [1, 0, b.max.x, c.z], [-1, 0, b.min.x, c.z]];
     let best: { x: number; z: number; fx: number; fz: number; pts: number } | null = null;
     for (const [nx, nz, fx, fz] of lados) {
@@ -678,9 +754,13 @@ export class Escena {
       for (let t = 0.5; t <= 14; t += 0.25) { if (!this.libre(fx + nx * t, fz + nz * t)) break; L = t }
       if (L < 0.5) continue;
       /* En un pasillo angosto se para lo más atrás que puede (contra el arrume de enfrente) para ver más. */
-      const d = Math.min(ideal, L);
+      /* Abajo del módulo pueden estar las estibas de más: uno se para detrás de ellas. */
+      const sh = nx === 0 && nz === 1 ? (this.sobraHasta.get(i) ?? 0) : 0;
+      const d = Math.min(Math.max(ideal, sh ? sh + 2.2 : 0), L);
       const x = fx + nx * d, z = fz + nz * d;
-      const pts = Math.min(L, 9) * 3 + (d >= ideal - 0.01 ? 4 : 0) - Math.hypot(x - desde.x, z - desde.z) * 0.03;
+      /* La cara que da al pasillo de su calle es el frente de verdad (por ahí se sacan las estibas): va primero. */
+      const alPasillo = px != null && alPasilloLado(nx, nz) ? 40 : 0;
+      const pts = alPasillo + Math.min(L, 9) * 3 + (d >= ideal - 0.01 ? 4 : 0) - Math.hypot(x - desde.x, z - desde.z) * 0.03;
       if (!best || pts > best.pts) best = { x, z, fx, fz, pts };
     }
     if (!best) { const [x, z] = this.acomodar(c.x, b.max.z + ideal); best = { x, z, fx: c.x, fz: b.max.z, pts: 0 } }
