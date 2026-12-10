@@ -40,6 +40,13 @@
 .b3-sug button:hover, .b3-sug button:focus-visible { background: #fff8e6 }
 .b3-sug b { font-size: .84rem } .b3-sug small { font-size: .72rem; color: var(--b3-gris) }
 
+.b3-calles { display: flex; flex-wrap: wrap; align-items: stretch; background: #fff; border: 1px solid var(--b3-linea); border-bottom: 2px solid var(--b3-ambar) }
+.b3-calles > span { display: flex; align-items: center; padding: 0 14px; font: 800 .66rem "Archivo", Arial, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--b3-gris); border-right: 1px solid var(--b3-linea) }
+.b3-calles button { display: inline-flex; gap: 6px; align-items: baseline; justify-content: center; min-width: 56px; min-height: 40px; padding: 0 14px; border: 0; border-right: 1px solid var(--b3-linea); background: transparent; color: var(--b3-tinta); font: 700 .8rem "Archivo", Arial, sans-serif; cursor: pointer; align-self: stretch; align-items: center }
+.b3-calles button b { font: 800 .95rem "Archivo", Arial, sans-serif }
+.b3-calles button small { font-weight: 600; font-size: .7rem; color: var(--b3-gris) }
+.b3-calles button:hover { background: #fffaf0 }
+.b3-calles button[aria-pressed="true"] { background: #fff3d1; box-shadow: inset 0 -3px 0 var(--b3-ambar) }
 .b3-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px }
 .b3-cuerpo.con-ficha { grid-template-columns: minmax(0, 1fr) 360px }
 .b3-lienzo { position: relative; isolation: isolate; height: clamp(460px, calc(100vh - 330px), 860px); background: #eef1f4; border: 1px solid var(--b3-linea); overflow: hidden }
@@ -113,5 +120,30 @@
   .b3-seg button { min-height: 42px }
   .b3-seg { overflow-x: auto; max-width: 100% }
   .b3-lienzo { height: 62vh; min-height: 380px }
+  .b3-calles { flex-wrap: nowrap; overflow-x: auto }
+  .b3-calles button { flex: none; min-height: 44px }
   .b3-leyenda { max-width: calc(100% - 76px) }
+}
+
+/* ---- EL RECORRIDO (como Street View) ---- */
+.b3-seg .b3-recorrer { display: inline-flex; gap: 6px; align-items: center }
+.b3-lienzo.caminando .b3-gl { cursor: grab }
+.b3-lienzo.caminando .b3-gl:active { cursor: grabbing }
+.b3-salir { position: absolute; z-index: 6; left: 12px; top: 12px; min-height: 40px; padding: 0 14px; background: #fff; border: 1px solid var(--b3-linea); border-bottom: 2px solid var(--b3-ambar); font: 800 .8rem "Archivo", Arial, sans-serif; color: var(--b3-tinta); cursor: pointer; box-shadow: 0 6px 18px rgba(20,22,26,.12) }
+.b3-salir:hover { background: #fff8e6 }
+.b3-ayuda { position: absolute; z-index: 6; left: 50%; top: 12px; transform: translateX(-50%); margin: 0; padding: 9px 14px; max-width: min(620px, calc(100% - 210px)); background: #fff; border: 1px solid var(--b3-linea); border-bottom: 2px solid var(--b3-ambar); font-size: .8rem; text-align: center; box-shadow: 0 6px 18px rgba(20,22,26,.12); pointer-events: none }
+.b3-mando { position: absolute; z-index: 6; left: 50%; bottom: 14px; transform: translateX(-50%); display: grid; grid-template-columns: repeat(3, 52px); gap: 4px; padding: 6px; background: rgba(255,255,255,.92); border: 1px solid var(--b3-linea); border-top: 2px solid var(--b3-ambar); box-shadow: 0 8px 22px rgba(20,22,26,.16); touch-action: none; user-select: none; -webkit-user-select: none }
+.b3-mando button { width: 52px; height: 46px; border: 1px solid var(--b3-linea); background: #fff; font: 800 1.15rem "Archivo", Arial, sans-serif; color: var(--b3-tinta); cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent }
+.b3-mando button.fuerte { background: #fff3d1; border-color: var(--b3-ambar) }
+.b3-mando button:active { background: var(--b3-ambar); color: #14161a }
+.b3-mini { position: absolute; z-index: 6; right: 12px; bottom: 12px; width: 230px; height: 150px; background: #fff; border: 1px solid var(--b3-linea); border-top: 2px solid var(--b3-ambar); box-shadow: 0 8px 22px rgba(20,22,26,.16) }
+.b3-mini canvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: none }
+.b3-lienzo.caminando .b3-leyenda { bottom: 12px; max-width: 220px }
+@media (max-width: 640px) {
+  .b3-mini { width: 132px; height: 92px; right: 8px; bottom: 8px }
+  .b3-mando { grid-template-columns: repeat(3, 46px); bottom: 8px; left: 8px; transform: none }
+  .b3-mando button { width: 46px; height: 44px }
+  .b3-lienzo.caminando .b3-leyenda { display: none }
+  .b3-ayuda { left: 8px; right: 8px; transform: none; max-width: none; top: 58px }
+  .b3-salir { left: 8px; top: 8px }
 }
