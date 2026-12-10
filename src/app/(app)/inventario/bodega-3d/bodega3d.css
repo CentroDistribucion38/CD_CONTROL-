@@ -1,0 +1,117 @@
+/* ---------------------------------------------------------------------
+   INVENTARIO · BODEGA 3D. Estilo CONTROL: recto, blanco con línea ámbar,
+   negro solo en el texto. Todo cuelga de .b3.
+   --------------------------------------------------------------------- */
+.b3 { --b3-tinta: #14161a; --b3-gris: #5c6570; --b3-linea: #d9dde2; --b3-ambar: #f2a900; --b3-rojo: #c92a2a;
+  display: flex; flex-direction: column; gap: 12px; padding: 4px 0 24px; color: var(--b3-tinta); min-width: 0 }
+.b3 *, .b3 *::before, .b3 *::after { box-sizing: border-box; border-radius: 0 }
+.b3-cab h1 { margin: 4px 0 0; font-size: 1.6rem; line-height: 1.1; font-weight: 800; letter-spacing: -.01em }
+.b3-ojo { margin: 0; font: 600 .68rem/1 var(--fuente-mono, ui-monospace, Consolas, monospace); letter-spacing: .14em; text-transform: uppercase; color: var(--b3-gris) }
+.b3-sub { margin: 6px 0 0; font-size: .84rem; color: var(--b3-gris); max-width: 90ch }
+.b3-sub b { color: var(--b3-tinta) }
+.b3-aviso { margin: 0; padding: 10px 14px; font-size: .86rem; background: #fff; border: 1px solid var(--b3-linea); border-left: 4px solid var(--b3-ambar) }
+.b3-aviso.mal { border-left-color: var(--b3-rojo) }
+
+/* LAS CIFRAS: blancas con línea ámbar; la que está activa, con la línea gruesa. */
+.b3-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); background: #fff; border: 1px solid var(--b3-linea); border-top: 3px solid var(--b3-ambar) }
+.b3-kpis button { position: relative; display: flex; flex-direction: column; gap: 3px; align-items: flex-start; text-align: left; padding: 12px 16px 14px; border: 0; border-right: 1px solid var(--b3-linea); background: transparent; color: inherit; font: inherit; cursor: pointer; min-width: 0 }
+.b3-kpis button:last-child { border-right: 0 }
+.b3-kpis button:hover { background: #fffaf0 }
+.b3-kpis button.on { background: #fff8e6; box-shadow: inset 0 -3px 0 var(--b3-ambar) }
+.b3-kpis span { font: 700 .66rem/1.1 "Archivo", Arial, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--b3-gris) }
+.b3-kpis b { font: 800 1.65rem/1.05 "Archivo", Arial, sans-serif; font-variant-numeric: tabular-nums }
+.b3-kpis b.mal { color: var(--b3-rojo) }
+.b3-kpis small { font-size: .72rem; color: var(--b3-gris); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100% }
+.b3-barra { display: block; width: 100%; height: 5px; background: #eef0f2; margin-top: 4px; position: relative }
+.b3-barra s { position: absolute; inset: 0 auto 0 0; background: var(--b3-ambar) }
+
+.b3-barra-h { display: flex; gap: 10px; flex-wrap: wrap; align-items: stretch }
+.b3-seg { display: inline-flex; background: #fff; border: 1px solid var(--b3-linea); border-bottom: 2px solid var(--b3-ambar) }
+.b3-seg button { min-height: 38px; padding: 0 13px; border: 0; border-right: 1px solid var(--b3-linea); background: transparent; color: var(--b3-tinta); font: 700 .78rem "Archivo", Arial, sans-serif; cursor: pointer; white-space: nowrap }
+.b3-seg button:last-child { border-right: 0 }
+.b3-seg button:hover { background: #fffaf0 }
+.b3-seg button[aria-pressed="true"] { background: #fff3d1; box-shadow: inset 0 -3px 0 var(--b3-ambar) }
+.b3-busca { position: relative; flex: 1 1 260px; min-width: 0 }
+.b3-busca input { width: 100%; height: 100%; min-height: 40px; padding: 0 36px 0 12px; border: 1px solid var(--b3-linea); border-bottom: 2px solid var(--b3-ambar); background: #fff; font: 600 .86rem "Archivo", Arial, sans-serif; color: var(--b3-tinta) }
+.b3-busca input:focus { outline: 2px solid var(--b3-ambar); outline-offset: -2px }
+.b3-x { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; border: 0; background: transparent; font-size: 1.2rem; cursor: pointer; color: var(--b3-gris) }
+.b3-sug { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 2px); margin: 0; padding: 0; list-style: none; background: #fff; border: 1px solid var(--b3-linea); border-top: 2px solid var(--b3-ambar); box-shadow: 0 10px 28px rgba(20,22,26,.14); max-height: 340px; overflow: auto }
+.b3-sug button { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 9px 12px; border: 0; border-bottom: 1px solid #f1f2f4; background: #fff; text-align: left; cursor: pointer; font: inherit; color: inherit }
+.b3-sug button:hover, .b3-sug button:focus-visible { background: #fff8e6 }
+.b3-sug b { font-size: .84rem } .b3-sug small { font-size: .72rem; color: var(--b3-gris) }
+
+.b3-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px }
+.b3-cuerpo.con-ficha { grid-template-columns: minmax(0, 1fr) 360px }
+.b3-lienzo { position: relative; isolation: isolate; height: clamp(460px, calc(100vh - 330px), 860px); background: #eef1f4; border: 1px solid var(--b3-linea); overflow: hidden }
+.b3-gl { position: absolute; inset: 0; touch-action: none }
+.b3-gl canvas { display: block; width: 100% !important; height: 100% !important; outline: none }
+.b3-msg { position: absolute; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--b3-gris) }
+.b3-msg.mal { color: var(--b3-rojo); padding: 20px; text-align: center }
+.b3-filtro { position: absolute; z-index: 5; left: 50%; top: 12px; transform: translateX(-50%); margin: 0; display: flex; gap: 12px; align-items: center; padding: 8px 8px 8px 14px; background: #fff; border: 1px solid var(--b3-linea); border-bottom: 2px solid var(--b3-ambar); font-size: .82rem; box-shadow: 0 6px 18px rgba(20,22,26,.12); max-width: calc(100% - 24px) }
+.b3-filtro button { border: 1px solid var(--b3-tinta); background: #fff; padding: 5px 10px; font: 700 .74rem "Archivo", Arial, sans-serif; cursor: pointer; white-space: nowrap }
+.b3-zoom { position: absolute; z-index: 5; right: 12px; top: 12px; display: flex; flex-direction: column; background: #fff; border: 1px solid var(--b3-linea); border-left: 2px solid var(--b3-ambar) }
+.b3-zoom button { width: 40px; height: 40px; border: 0; border-bottom: 1px solid var(--b3-linea); background: #fff; font: 700 1.1rem "Archivo", Arial, sans-serif; cursor: pointer; color: var(--b3-tinta) }
+.b3-zoom button:last-child { border-bottom: 0 }
+.b3-zoom button:hover { background: #fff8e6 }
+.b3-leyenda { position: absolute; z-index: 5; left: 12px; bottom: 12px; max-width: min(360px, calc(100% - 24px)); background: #fff; border: 1px solid var(--b3-linea); border-top: 2px solid var(--b3-ambar); font-size: .74rem }
+.b3-leyenda > button { display: block; width: 100%; padding: 7px 12px; border: 0; background: #fff; text-align: left; font: 800 .68rem "Archivo", Arial, sans-serif; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; color: var(--b3-tinta) }
+.b3-leyenda ul { margin: 0; padding: 0 12px 10px; list-style: none; display: grid; gap: 4px }
+.b3-leyenda li { display: flex; gap: 8px; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.b3-leyenda i { flex: none; width: 11px; height: 11px }
+.b3-tip { position: absolute; z-index: 6; pointer-events: none; display: flex; flex-direction: column; gap: 2px; padding: 8px 11px; background: #fff; border: 1px solid var(--b3-linea); border-left: 3px solid var(--b3-ambar); box-shadow: 0 8px 22px rgba(20,22,26,.16); font-size: .78rem; max-width: 280px }
+.b3-tip b { font: 800 .95rem "Archivo", Arial, sans-serif } .b3-tip small { color: var(--b3-gris) }
+
+/* LA FICHA del módulo: blanca, con la línea ámbar arriba. */
+.b3-ficha { background: #fff; border: 1px solid var(--b3-linea); border-top: 3px solid var(--b3-ambar); display: flex; flex-direction: column; min-height: 0; max-height: clamp(460px, calc(100vh - 330px), 860px); overflow: auto }
+.b3-ficha-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 14px 16px 10px; border-bottom: 1px solid var(--b3-linea) }
+.b3-ficha-cab h2 { margin: 2px 0 0; font: 800 1.9rem/1 "Archivo", Arial, sans-serif }
+.b3-ficha-cab small { display: block; margin-top: 4px; font-size: .74rem; color: var(--b3-gris); text-transform: uppercase; letter-spacing: .06em }
+.b3-ficha-cab button { width: 36px; height: 36px; border: 1px solid var(--b3-linea); background: #fff; font-size: 1.2rem; cursor: pointer }
+.b3-cap { padding: 12px 16px; border-bottom: 1px solid var(--b3-linea); display: grid; gap: 6px }
+.b3-cap b { font: 800 1.6rem/1 "Archivo", Arial, sans-serif; font-variant-numeric: tabular-nums }
+.b3-cap span { font-size: .84rem; color: var(--b3-gris) }
+.b3-cap small { font-size: .74rem; color: var(--b3-gris) }
+.b3-dl { margin: 0; padding: 10px 16px; display: grid; gap: 6px; border-bottom: 1px solid var(--b3-linea) }
+.b3-dl div { display: grid; grid-template-columns: 92px 1fr; gap: 8px; font-size: .8rem }
+.b3-dl dt { color: var(--b3-gris) } .b3-dl dd { margin: 0; font-weight: 600; word-break: break-word }
+.b3-h3 { margin: 0; padding: 12px 16px 6px; font: 800 .68rem "Archivo", Arial, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--b3-gris) }
+.b3-mats { margin: 0; padding: 0 0 8px; list-style: none }
+.b3-mats li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 16px; border-bottom: 1px solid #f1f2f4 }
+.b3-mats i { width: 10px; height: 30px }
+.b3-mats b { display: block; font-size: .82rem; line-height: 1.2 }
+.b3-mats small { display: block; font-size: .7rem; color: var(--b3-gris) }
+.b3-mats span { font: 800 1.05rem "Archivo", Arial, sans-serif; font-variant-numeric: tabular-nums; text-align: right }
+.b3-mats span small { display: block; font: 600 .64rem "Archivo", Arial, sans-serif; color: var(--b3-gris) }
+.b3-vacio { margin: 0; padding: 14px 16px; font-size: .82rem; color: var(--b3-gris) }
+
+.b3-mas { background: #fff; border: 1px solid var(--b3-linea); border-left: 3px solid var(--b3-ambar) }
+.b3-mas summary { padding: 11px 14px; font: 700 .84rem "Archivo", Arial, sans-serif; cursor: pointer }
+.b3-mas p { margin: 0; padding: 0 14px 10px; font-size: .8rem; color: var(--b3-gris) }
+.b3-chips { display: flex; flex-wrap: wrap; gap: 6px }
+.b3-chips span { display: inline-flex; gap: 6px; align-items: baseline; padding: 4px 8px; border: 1px solid var(--b3-linea); border-bottom: 2px solid var(--b3-ambar); font: 700 .76rem "Archivo", Arial, sans-serif; color: var(--b3-tinta) }
+.b3-chips small { font-weight: 600; color: var(--b3-gris) }
+.b3-tabla { width: 100%; border-collapse: collapse; font-size: .82rem }
+.b3-tabla th { text-align: left; padding: 8px 14px; border-top: 1px solid var(--b3-linea); border-bottom: 2px solid var(--b3-ambar); font: 700 .7rem "Archivo", Arial, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--b3-gris) }
+.b3-tabla td { padding: 7px 14px; border-bottom: 1px solid #f1f2f4; font-variant-numeric: tabular-nums }
+
+@media (max-width: 1180px) {
+  .b3-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  .b3-kpis button:nth-child(3) { border-right: 0 }
+  .b3-kpis button:nth-child(-n+3) { border-bottom: 1px solid var(--b3-linea) }
+  .b3-cuerpo.con-ficha { grid-template-columns: minmax(0, 1fr) }
+  .b3-ficha { max-height: none }
+}
+@media (max-width: 640px) {
+  .b3-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .b3-kpis button { border-bottom: 1px solid var(--b3-linea); padding: 10px 12px }
+  .b3-kpis button:nth-child(3) { border-right: 1px solid var(--b3-linea) }
+  .b3-kpis button:nth-child(2n) { border-right: 0 }
+  .b3-kpis b { font-size: 1.35rem }
+  .b3-barra-h { flex-direction: column }
+  .b3-busca { flex: none }
+  .b3-busca input { min-height: 44px; font-size: 16px }
+  .b3-seg button { min-height: 42px }
+  .b3-seg { overflow-x: auto; max-width: 100% }
+  .b3-lienzo { height: 62vh; min-height: 380px }
+  .b3-leyenda { max-width: calc(100% - 76px) }
+}

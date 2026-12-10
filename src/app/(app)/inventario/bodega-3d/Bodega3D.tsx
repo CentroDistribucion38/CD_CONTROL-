@@ -1,0 +1,357 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { FotoBodega, Plano, DatoModulo } from "@/modulos/inventario/bodega3d/tipos";
+import { llave } from "@/modulos/inventario/bodega3d/tipos";
+import type { PlanoCrudo } from "@/modulos/inventario/bodega3d/plano";
+import type { Escena, Modo, Vista } from "./escena";
+import { COLOR_FRANJA, colorConteo, colorOcupacion, colorSku } from "./colores";
+
+/* =====================================================================
+   INVENTARIO · BODEGA 3D — la AG22 · Bodega 38 como es, con lo que tiene.
+
+   ARRIBA las cifras; cada una abre el modo que la explica (tocar «Riesgo
+   FEFO» pinta la bodega por fecha de salida). EN EL CENTRO la bodega.
+   AL LADO, la ficha del módulo que se toca. ABAJO, cerrado, lo que no cabe
+   en el plano. Nada se inventa: lo que no está contado no se pinta.
+   ===================================================================== */
+const nf = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 });
+const nf1 = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 1 });
+const pct = (x: number) => `${nf.format(Math.round(x * 100))} %`;
+const fechaCorta = (s: string | null) => {
+  if (!s) return "—";
+  const d = new Date(s.length <= 10 ? `${s}T12:00:00` : s);
+  return d.toLocaleDateString("es-CO", { day: "numeric", month: "short" }).replace(".", "");
+};
+
+const MODOS: { k: Modo; t: string; que: string }[] = [
+  { k: "ocupacion", t: "Ocupación", que: "Cada módulo según lo que tiene contra su capacidad del maestro." },
+  { k: "producto", t: "Producto", que: "Un color por SKU: se ve dónde está cada producto." },
+  { k: "fefo", t: "Riesgo FEFO", que: "Por fecha de salida: lo rojo y naranja debe salir primero." },
+  { k: "conteo", t: "Último conteo", que: "Días desde que se contó cada módulo." },
+  { k: "novedades", t: "Novedades", que: "Avería y PNC encontradas al contar." },
+];
+
+const FRANJA_TXT: Record<string, string> = {
+  vencido: "Vencido", pasado: "Fuera de despacho", semana: "0–7 días", quince: "8–15 días", mes: "16–30 días", ok: "+30 días", sinfecha: "Sin fecha",
+};
+
+type Props = { foto: FotoBodega };
+
+export function Bodega3D({ foto }: Props) {
+  const caja = useRef<HTMLDivElement>(null);
+  const esc = useRef<Escena | null>(null);
+  const [plano, setPlano] = useState<Plano | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [modo, setModo] = useState<Modo>("ocupacion");
+  const [sel, setSel] = useState<string | null>(null);
+  const [vista, setVista] = useState<Vista>("aerea");
+  const [busca, setBusca] = useState("");
+  const [abierta, setAbierta] = useState(false);
+  const [sku, setSku] = useState<string | null>(null);
+  const [resaltar, setResaltar] = useState<{ que: string; ids: Set<string> } | null>(null);
+  const [pasa, setPasa] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [lista, setLista] = useState(true);
+  /* En el celular la leyenda arranca cerrada: tapa media bodega. */
+  useEffect(() => { if (window.innerWidth < 640) setLista(false) }, []);
+
+  /* EL PLANO se carga aparte (es grande y solo lo necesita esta pantalla). */
+  useEffect(() => {
+    let vivo = true;
+    Promise.all([import("@/modulos/inventario/bodega3d/plano-ag22.json"), import("@/modulos/inventario/bodega3d/plano")])
+      .then(([m, { abrirPlano }]) => { if (vivo) setPlano(abrirPlano((m.default ?? m) as unknown as PlanoCrudo)) })
+      .catch(() => vivo && setError("No se pudo cargar el plano de la bodega."));
+    return () => { vivo = false };
+  }, []);
+
+  /* Lo del maestro, por módulo del plano. */
+  const datoDe = useMemo(() => {
+    const m = new Map<string, DatoModulo | undefined>();
+    for (const x of plano?.modulos ?? []) m.set(x.id, foto.modulos[llave(x.calle, `${x.num}${x.suf}`) ?? ""]);
+    return m;
+  }, [plano, foto.modulos]);
+
+  /* LAS CIFRAS DE ARRIBA: solo de los módulos que están en el plano (lo de afuera va abajo, aparte). */
+  const k = useMemo(() => {
+    let est = 0, cap = 0, estConCap = 0, libres = 0, pasados = 0, riesgo = 0, viejos = 0, nunca = 0, novedades = 0;
+    const idsPasados = new Set<string>(), idsViejos = new Set<string>(), idsRiesgo = new Set<string>(), idsNov = new Set<string>();
+    for (const [id, d] of datoDe) {
+      if (!d) continue;
+      est += d.estibas;
+      if (d.capacidad) {
+        cap += d.capacidad; estConCap += d.estibas;
+        libres += Math.max(0, d.capacidad - d.estibas);
+        if (d.estibas > d.capacidad) { pasados++; idsPasados.add(id) }
+      }
+      for (const x of d.materiales) {
+        if (["vencido", "pasado", "semana", "quince"].includes(x.franja)) { riesgo += x.estibas; idsRiesgo.add(id) }
+        if (x.averia || x.pnc) { novedades += x.estibas; idsNov.add(id) }
+      }
+      if (d.dias == null) nunca++;
+      else if (d.dias > 14) { viejos++; idsViejos.add(id) }
+    }
+    const fuera = foto.fuera.reduce((s, f) => s + f.estibas, 0);
+    return { est, cap, ocup: cap ? estConCap / cap : 0, libres, pasados, riesgo, viejos, nunca, novedades, fuera, idsPasados, idsViejos, idsRiesgo, idsNov };
+  }, [datoDe, foto.fuera]);
+
+  /* LA ESCENA: se arma una vez, con el plano. */
+  useEffect(() => {
+    if (!plano || !caja.current) return;
+    let vivo = true;
+    let e: Escena | null = null;
+    (async () => {
+      try {
+        const { Escena } = await import("./escena");
+        if (!vivo || !caja.current) return;
+        const movil = window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 760;
+        const quieto = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        e = new Escena(caja.current, plano, { movil, quieto });
+        e.alTocar = (id) => setSel(id);
+        e.alPasar = (id, x, y) => setPasa(id ? { id, x, y } : null);
+        esc.current = e;
+        e.pintar({ modo: "ocupacion", datos: foto.modulos, sku: null, resaltar: null });
+      } catch {
+        setError("Este equipo no pudo abrir el 3D (WebGL apagado o sin memoria).");
+      }
+    })();
+    return () => { vivo = false; e?.destruir(); esc.current = null };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plano]);
+
+  /* Cada cambio de modo, búsqueda o resaltado vuelve a pintar las estibas. */
+  const primera = useRef(true);
+  useEffect(() => {
+    if (primera.current) { primera.current = false; return }
+    esc.current?.pintar({ modo, datos: foto.modulos, sku, resaltar: resaltar?.ids ?? null });
+  }, [modo, sku, resaltar, foto.modulos]);
+
+  useEffect(() => { esc.current?.escoger(sel) }, [sel]);
+  useEffect(() => { const t = (ev: KeyboardEvent) => { if (ev.key === "Escape") { setSel(null); setAbierta(false) } }; window.addEventListener("keydown", t); return () => window.removeEventListener("keydown", t) }, []);
+
+  /* LA BÚSQUEDA: por módulo («B30»), por SKU o por nombre de producto. */
+  const opciones = useMemo(() => {
+    const q = busca.trim().toUpperCase();
+    if (!q || !plano) return [] as { tipo: "mod" | "sku"; id: string; t: string; n: string }[];
+    const out: { tipo: "mod" | "sku"; id: string; t: string; n: string }[] = [];
+    for (const m of plano.modulos) if (m.id.startsWith(q)) out.push({ tipo: "mod", id: m.id, t: m.id, n: `${nf1.format(datoDe.get(m.id)?.estibas ?? 0)} estibas` });
+    const skus = new Map<string, { nombre: string; est: number; mods: number }>();
+    for (const [, d] of datoDe) for (const x of d?.materiales ?? []) {
+      if (!x.sku.toUpperCase().startsWith(q) && !x.nombre.toUpperCase().includes(q)) continue;
+      const s = skus.get(x.sku) ?? { nombre: x.nombre, est: 0, mods: 0 };
+      s.est += x.estibas; s.mods++; skus.set(x.sku, s);
+    }
+    for (const [s, v] of [...skus].sort((a, b) => b[1].est - a[1].est)) out.push({ tipo: "sku", id: s, t: `${s} · ${v.nombre}`, n: `${nf1.format(v.est)} est. en ${v.mods} ${v.mods === 1 ? "módulo" : "módulos"}` });
+    return out.slice(0, 12);
+  }, [busca, plano, datoDe]);
+
+  const escogerOpcion = (o: { tipo: "mod" | "sku"; id: string }) => {
+    setAbierta(false);
+    if (o.tipo === "mod") { setSku(null); setResaltar(null); setSel(o.id); setBusca(o.id); return }
+    setSku(o.id); setResaltar(null); setModo((m) => (m === "ocupacion" ? "producto" : m));
+    const nom = [...datoDe.values()].flatMap((d) => d?.materiales ?? []).find((x) => x.sku === o.id)?.nombre ?? "";
+    setBusca(`${o.id} · ${nom}`);
+    setSel(null);
+    esc.current?.vista("aerea");
+  };
+  const limpiar = () => { setBusca(""); setSku(null); setResaltar(null) };
+
+  /* LO QUE EL MAESTRO TIENE Y EL PLANO NO DIBUJA: la numeración del layout no siempre es la del maestro. Se dice, no se esconde. */
+  const sinPlano = useMemo(() => {
+    if (!plano) return [] as { clave: string; estibas: number; capacidad: number | null }[];
+    const en = new Set(plano.modulos.map((m) => llave(m.calle, `${m.num}${m.suf}`)));
+    return Object.values(foto.modulos).filter((d) => !en.has(d.clave) && d.estibas > 0)
+      .map((d) => ({ clave: d.clave, estibas: d.estibas, capacidad: d.capacidad }))
+      .sort((a, b) => a.clave.localeCompare(b.clave, "es", { numeric: true }));
+  }, [plano, foto.modulos]);
+  const sinPlanoEst = sinPlano.reduce((s, x) => s + x.estibas, 0);
+
+  const ficha = sel ? plano?.modulos.find((m) => m.id === sel) ?? null : null;
+  const dato = sel ? datoDe.get(sel) : undefined;
+  const capPlano = ficha ? ficha.celdas.reduce((s, c) => s + c[4], 0) : 0;
+  const pasaDato = pasa ? datoDe.get(pasa.id) : undefined;
+
+  /* LA LEYENDA del modo (y en Producto, los SKU que más ocupan). */
+  const leyenda = useMemo(() => {
+    if (modo === "ocupacion") return [["#8ce99a", "Menos de 50 %"], ["#2f9e44", "50–84 %"], ["#f2a900", "85–100 %"], ["#e03131", "Pasado de capacidad"], ["#adb5bd", "Sin capacidad en el maestro"]];
+    if (modo === "fefo") return Object.entries(FRANJA_TXT).map(([f, t]) => [COLOR_FRANJA[f], t]);
+    if (modo === "conteo") return [[colorConteo(0), "Hoy o ayer"], [colorConteo(5), "2–7 días"], [colorConteo(10), "8–14 días"], [colorConteo(20), "Más de 14 días"], [colorConteo(null), "Nunca"]];
+    if (modo === "novedades") return [["#e03131", "Avería"], ["#7048e8", "PNC"], ["#d0d5db", "Sin novedad"]];
+    const por = new Map<string, { n: string; e: number }>();
+    for (const [, d] of datoDe) for (const x of d?.materiales ?? []) { const v = por.get(x.sku) ?? { n: x.nombre, e: 0 }; v.e += x.estibas; por.set(x.sku, v) }
+    return [...por].sort((a, b) => b[1].e - a[1].e).slice(0, 8).map(([s, v]) => [colorSku(s), `${s} · ${v.n}`]);
+  }, [modo, datoDe]);
+
+  const irA = (m: Modo, ids: Set<string> | null, que: string) => {
+    setModo(m); setSku(null); setBusca("");
+    setResaltar(ids && ids.size ? { que, ids } : null);
+    setSel(null);
+    esc.current?.vista("aerea");
+  };
+
+  const compartir = async () => {
+    const url = esc.current?.foto();
+    if (!url) return;
+    const a = document.createElement("a");
+    a.href = url; a.download = `bodega-38-3d-${new Date().toISOString().slice(0, 10)}.png`; a.click();
+  };
+
+  return (
+    <div className="b3">
+      <header className="b3-cab">
+        <div>
+          <p className="b3-ojo">Inventario · Bodega 3D</p>
+          <h1>AG22 · Bodega 38</h1>
+          <p className="b3-sub">
+            Lo último contado en cada ubicación (el recorrido más reciente que pasó por ella)
+            {foto.hasta ? <> · conteos del <b>{fechaCorta(foto.desde)}</b> al <b>{fechaCorta(foto.hasta)}</b> ({nf.format(foto.recorridos)} recorridos)</> : null}.
+            Plano: layout 2026 de la bodega, a piso.
+          </p>
+        </div>
+      </header>
+
+      {foto.falta && <p className="b3-aviso mal">Falta preparar el inventario en Supabase: sin él no hay qué pintar.</p>}
+
+      <section className="b3-kpis" aria-label="Resumen de la bodega">
+        <button type="button" className={modo === "ocupacion" && !resaltar ? "on" : ""} onClick={() => irA("ocupacion", null, "")}>
+          <span>Ocupación</span><b>{pct(k.ocup)}</b><small>{nf.format(k.est)} de {nf.format(k.cap)} estibas</small>
+          <i className="b3-barra"><s style={{ width: `${Math.min(100, k.ocup * 100)}%` }} /></i>
+        </button>
+        <button type="button" onClick={() => irA("ocupacion", null, "")}>
+          <span>Posiciones libres</span><b>{nf.format(k.libres)}</b><small>estibas que aún caben</small>
+        </button>
+        <button type="button" className={resaltar?.que === "pasados" ? "on" : ""} onClick={() => irA("ocupacion", k.idsPasados, "pasados")}>
+          <span>Módulos pasados</span><b className={k.pasados ? "mal" : ""}>{nf.format(k.pasados)}</b><small>con más de lo que caben</small>
+        </button>
+        <button type="button" className={modo === "fefo" ? "on" : ""} onClick={() => irA("fefo", k.idsRiesgo, "riesgo")}>
+          <span>Riesgo FEFO</span><b className={k.riesgo ? "mal" : ""}>{nf.format(k.riesgo)}</b><small>estibas que salen en ≤ 15 días</small>
+        </button>
+        <button type="button" className={modo === "conteo" ? "on" : ""} onClick={() => irA("conteo", k.idsViejos, "viejos")}>
+          <span>Sin contar +14 días</span><b className={k.viejos ? "mal" : ""}>{nf.format(k.viejos)}</b><small>{k.nunca ? `y ${nf.format(k.nunca)} nunca contados` : "módulos"}</small>
+        </button>
+        <button type="button" className={modo === "novedades" ? "on" : ""} onClick={() => irA("novedades", k.idsNov, "novedades")}>
+          <span>Avería y PNC</span><b>{nf.format(k.novedades)}</b><small>estibas con novedad</small>
+        </button>
+      </section>
+
+      <div className="b3-barra-h">
+        <div className="b3-seg" role="group" aria-label="Cómo pintar la bodega">
+          {MODOS.map((m) => (
+            <button key={m.k} type="button" aria-pressed={modo === m.k} title={m.que} onClick={() => { setModo(m.k); if (m.k !== "producto" && m.k !== "fefo") setSku(null) }}>{m.t}</button>
+          ))}
+        </div>
+        <div className="b3-busca">
+          <input value={busca} placeholder="Buscar módulo, SKU o producto…" aria-label="Buscar módulo, SKU o producto"
+            onChange={(e) => { setBusca(e.target.value); setAbierta(true) }} onFocus={() => setAbierta(true)}
+            onKeyDown={(e) => { if (e.key === "Enter" && opciones[0]) escogerOpcion(opciones[0]) }} />
+          {(busca || sku) && <button type="button" className="b3-x" onClick={limpiar} aria-label="Limpiar la búsqueda">×</button>}
+          {abierta && opciones.length > 0 && (
+            <ul className="b3-sug" role="listbox">
+              {opciones.map((o) => (
+                <li key={o.tipo + o.id}><button type="button" onClick={() => escogerOpcion(o)}>
+                  <b>{o.tipo === "mod" ? `Módulo ${o.t}` : o.t}</b><small>{o.n}</small></button></li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div className="b3-seg" role="group" aria-label="Vista">
+          {([["aerea", "Aérea"], ["plano", "Plano"], ["piso", "A piso"]] as [Vista, string][]).map(([v, t]) => (
+            <button key={v} type="button" aria-pressed={vista === v} onClick={() => { setVista(v); esc.current?.vista(v) }}>{t}</button>
+          ))}
+        </div>
+      </div>
+
+      <div className={"b3-cuerpo" + (ficha ? " con-ficha" : "")}>
+        <div className="b3-lienzo">
+          <div ref={caja} className="b3-gl" />
+          {!plano && !error && <p className="b3-msg">Armando la bodega…</p>}
+          {error && <p className="b3-msg mal">{error}</p>}
+          {(sku || resaltar) && (
+            <p className="b3-filtro">
+              {sku ? <>Mostrando solo <b>{busca || sku}</b></> : resaltar?.que === "pasados" ? <>Resaltados los <b>{resaltar.ids.size}</b> módulos pasados de capacidad</>
+                : resaltar?.que === "riesgo" ? <>Resaltados los <b>{resaltar.ids.size}</b> módulos con salida en ≤ 15 días</>
+                : resaltar?.que === "viejos" ? <>Resaltados los <b>{resaltar.ids.size}</b> módulos sin contar hace más de 14 días</>
+                : <>Resaltados los <b>{resaltar?.ids.size}</b> módulos con avería o PNC</>}
+              <button type="button" onClick={limpiar}>Ver todo</button>
+            </p>
+          )}
+          <div className="b3-zoom">
+            <button type="button" onClick={() => esc.current?.acercar(0.7)} aria-label="Acercar">+</button>
+            <button type="button" onClick={() => esc.current?.acercar(1.4)} aria-label="Alejar">−</button>
+            <button type="button" onClick={compartir} aria-label="Descargar una imagen de lo que se ve" title="Descargar imagen">⤓</button>
+          </div>
+          <div className={"b3-leyenda" + (lista ? "" : " cerrada")}>
+            <button type="button" onClick={() => setLista((x) => !x)} aria-expanded={lista}>{MODOS.find((m) => m.k === modo)?.t} {lista ? "▾" : "▸"}</button>
+            {lista && <ul>{leyenda.map(([c, t]) => <li key={t}><i style={{ background: c }} />{t}</li>)}</ul>}
+          </div>
+          {pasa && !sel && (
+            <div className="b3-tip" style={{ left: pasa.x + 14, top: pasa.y + 14 }}>
+              <b>{pasa.id}</b>
+              {pasaDato ? <span>{nf1.format(pasaDato.estibas)}{pasaDato.capacidad ? ` / ${nf.format(pasaDato.capacidad)}` : ""} estibas{pasaDato.capacidad ? ` · ${pct(pasaDato.estibas / pasaDato.capacidad)}` : ""}</span> : <span>No está en el maestro</span>}
+              {pasaDato?.materiales[0] && <small>{pasaDato.materiales[0].nombre}{pasaDato.materiales.length > 1 ? ` y ${pasaDato.materiales.length - 1} más` : ""}</small>}
+            </div>
+          )}
+        </div>
+
+        {ficha && (
+          <aside className="b3-ficha" aria-label={`Módulo ${ficha.id}`}>
+            <div className="b3-ficha-cab">
+              <div><p className="b3-ojo">Módulo</p><h2>{ficha.id}</h2>{dato?.familiaMaestro && <small>{dato.familiaMaestro}</small>}</div>
+              <button type="button" onClick={() => setSel(null)} aria-label="Cerrar la ficha">×</button>
+            </div>
+            {!dato ? (
+              <p className="b3-vacio">Este módulo está en el plano pero no en el maestro de ubicaciones: no se ha contado como «{ficha.calle}{String(ficha.num).padStart(2, "0")}».</p>
+            ) : (<>
+              <div className="b3-cap">
+                <div><b>{nf1.format(dato.estibas)}</b><span>{dato.capacidad ? ` de ${nf.format(dato.capacidad)} estibas` : " estibas"}</span></div>
+                {dato.capacidad ? <i className="b3-barra"><s style={{ width: `${Math.min(100, (dato.estibas / dato.capacidad) * 100)}%`, background: colorOcupacion(dato.estibas / dato.capacidad) }} /></i> : null}
+                <small>
+                  {dato.capacidad ? `${pct(dato.estibas / dato.capacidad)} ocupado` : "Sin capacidad en el maestro"}
+                  {dato.capacidad && dato.estibas > dato.capacidad ? ` · ${nf1.format(dato.estibas - dato.capacidad)} de más` : ""}
+                  {` · ${nf.format(dato.cajas)} cajas · plano: ${nf1.format(capPlano)} posiciones`}
+                </small>
+              </div>
+              <dl className="b3-dl">
+                <div><dt>Contado</dt><dd>{dato.contado ? `${fechaCorta(dato.contado)} · hace ${dato.dias === 0 ? "menos de un día" : `${dato.dias} ${dato.dias === 1 ? "día" : "días"}`}` : "Nunca"}</dd></div>
+                {dato.quien && <div><dt>Contó</dt><dd>{dato.quien}</dd></div>}
+                <div><dt>Ubicaciones</dt><dd>{dato.ubicaciones.join(" · ")}</dd></div>
+              </dl>
+              <h3 className="b3-h3">Qué hay · lo que sale primero arriba</h3>
+              {dato.materiales.length === 0 ? <p className="b3-vacio">Vacío en la foto del inventario.</p> : (
+                <ul className="b3-mats">
+                  {dato.materiales.map((x) => (
+                    <li key={x.sku}>
+                      <i style={{ background: modo === "producto" ? colorSku(x.sku) : COLOR_FRANJA[x.franja] }} />
+                      <div>
+                        <b>{x.nombre}</b>
+                        <small>{x.sku}{x.vence ? ` · vence ${fechaCorta(x.vence)}` : ""}{x.tipo === "ENVASE" ? " · envase" : ` · ${FRANJA_TXT[x.franja]}`}{x.averia ? " · avería" : ""}{x.pnc ? " · PNC" : ""}</small>
+                      </div>
+                      <span>{nf1.format(x.estibas)}<small>est.</small></span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>)}
+          </aside>
+        )}
+      </div>
+
+      {sinPlano.length > 0 && (
+        <details className="b3-mas">
+          <summary>En el maestro pero no en el plano · {nf.format(sinPlano.length)} módulos con {nf1.format(sinPlanoEst)} estibas</summary>
+          <p>Módulos que se cuentan con un número que el layout no tiene (o que el layout dibuja con otro número). No se pintan en 3D ni suman en las cifras de arriba.</p>
+          <p className="b3-chips">{sinPlano.map((x) => <span key={x.clave}>{x.clave.replace("|", "")}<small>{nf1.format(x.estibas)}</small></span>)}</p>
+        </details>
+      )}
+      {foto.fuera.length > 0 && (
+        <details className="b3-mas">
+          <summary>Contado fuera del plano · {nf1.format(k.fuera)} estibas en {foto.fuera.length} {foto.fuera.length === 1 ? "zona" : "zonas"}</summary>
+          <p>Ubicaciones del maestro que el layout no dibuja (fábrica, bahías, carpa, exportación…). Suman en el inventario, no en la ocupación de arriba.</p>
+          <table className="b3-tabla">
+            <thead><tr><th>Zona</th><th>Ubicaciones</th><th>Estibas</th><th>Cajas</th></tr></thead>
+            <tbody>{foto.fuera.map((f) => <tr key={f.calle}><td>{f.calle}</td><td>{nf.format(f.ubicaciones)}</td><td>{nf1.format(f.estibas)}</td><td>{nf.format(f.cajas)}</td></tr>)}</tbody>
+          </table>
+        </details>
+      )}
+    </div>
+  );
+}
