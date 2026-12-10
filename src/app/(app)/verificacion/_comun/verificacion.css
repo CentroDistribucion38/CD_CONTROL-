@@ -399,3 +399,7 @@
 .rc .tm .rc-c.ok { background: #fff3c4 }
 .rc .tm .rc-c.mal { background: var(--rc-mal-suave) }
 .rc .tm .rc-c.sel { background: var(--rc-marca) }
+
+/* Vaciar varias estibas marcadas: la canequita en la barra de abajo */
+.rc .rc-vaciar svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8 }
+.rc .rc-vaciar:disabled { opacity: .5; cursor: wait }
