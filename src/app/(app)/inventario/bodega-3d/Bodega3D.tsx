@@ -154,11 +154,19 @@ export function Bodega3D({ foto }: Props) {
   }, [modo, sku, resaltar, calle, foto.modulos]);
   const escogerCalle = (c: string | null) => {
     setCalle(c);
+    /* La ficha abierta de un módulo de otra calle se cierra: si no, «Recorrer» llevaría a un módulo apagado. */
+    if (c && sel && plano?.modulos.find((x) => x.id === sel)?.calle !== c) setSel(null);
     if (c) esc.current?.enfocarCalle(c);
     else if (!esc.current?.caminando) esc.current?.vista("aerea");
   };
 
-  useEffect(() => { esc.current?.escoger(sel) }, [sel]);
+  /* Escoger un módulo de otra calle cambia el filtro a su calle: si no, se llega a un módulo vacío. */
+  useEffect(() => {
+    const m = sel ? plano?.modulos.find((x) => x.id === sel) : null;
+    if (m && calle && m.calle !== calle) setCalle(m.calle);
+    esc.current?.escoger(sel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sel]);
 
   /* EL TECLADO AL CAMINAR: flechas o WASD, Q/E de lado, Shift corre, Esc sale. No se roba las teclas de la búsqueda. */
   const caminando = vista === "recorrido";
