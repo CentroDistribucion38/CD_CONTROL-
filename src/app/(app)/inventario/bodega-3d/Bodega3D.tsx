@@ -54,6 +54,22 @@ export function Bodega3D({ foto }: Props) {
   const [pasa, setPasa] = useState<{ id: string; x: number; y: number } | null>(null);
   const [lista, setLista] = useState(true);
   const [calle, setCalle] = useState<string | null>(null);
+  /* PANTALLA COMPLETA: doble clic en la bodega (o el botón ⛶). Donde el navegador no la deja (iPhone), la bodega tapa la página. */
+  const cuerpo = useRef<HTMLDivElement>(null);
+  const [completa, setCompleta] = useState(false);
+  const [completaNativa, setCompletaNativa] = useState(false);
+  useEffect(() => {
+    const cambio = () => { const si = !!document.fullscreenElement; setCompletaNativa(si); if (!si) setCompleta(false) };
+    document.addEventListener("fullscreenchange", cambio);
+    return () => document.removeEventListener("fullscreenchange", cambio);
+  }, []);
+  const pantallaCompleta = () => {
+    if (document.fullscreenElement) { void document.exitFullscreen(); return }
+    if (completa) { setCompleta(false); return }
+    const el = cuerpo.current;
+    setCompleta(true);
+    if (el?.requestFullscreen) el.requestFullscreen().catch(() => { /* sin permiso: queda la versión que tapa la página */ });
+  };
   /* En el celular la leyenda arranca cerrada: tapa media bodega. */
   useEffect(() => { if (window.innerWidth < 640) setLista(false) }, []);
 
@@ -173,6 +189,7 @@ export function Bodega3D({ foto }: Props) {
   useEffect(() => {
     const t = (ev: KeyboardEvent) => {
       if (ev.key !== "Escape") return;
+      if (!document.fullscreenElement) setCompleta(false);
       setAbierta(false);
       /* Esc primero cierra la ficha; si no hay ficha y se está caminando, sale del recorrido. */
       setSel((s) => { if (!s && esc.current?.caminando) { setVista("aerea"); esc.current?.vista("aerea") } return null });
@@ -357,9 +374,9 @@ export function Bodega3D({ foto }: Props) {
         })}
       </div>
 
-      <div className={"b3-cuerpo" + (ficha ? " con-ficha" : "")}>
+      <div ref={cuerpo} className={"b3-cuerpo" + (ficha ? " con-ficha" : "") + (completa || completaNativa ? " completa" : "")}>
         <div className={"b3-lienzo" + (caminando ? " caminando" : "")}>
-          <div ref={caja} className="b3-gl" />
+          <div ref={caja} className="b3-gl" onDoubleClick={(e) => { e.preventDefault(); pantallaCompleta() }} />
           {caminando && (<>
             <button type="button" className="b3-salir" onClick={() => cambiarVista("aerea")}>← Salir del recorrido</button>
             {ayuda && <p className="b3-ayuda" role="status"><b>Arrastra</b> para mirar · <b>toca el piso</b> para caminar hasta ahí · <b>toca un módulo</b> para ver qué tiene · flechas o <b>W A S D</b></p>}
@@ -390,6 +407,11 @@ export function Bodega3D({ foto }: Props) {
           <div className="b3-zoom">
             <button type="button" onClick={() => esc.current?.acercar(0.7)} aria-label="Acercar">+</button>
             <button type="button" onClick={() => esc.current?.acercar(1.4)} aria-label="Alejar">−</button>
+            <button type="button" onClick={pantallaCompleta} aria-label={completa || completaNativa ? "Salir de pantalla completa" : "Pantalla completa"} title={completa || completaNativa ? "Salir de pantalla completa (Esc)" : "Pantalla completa (o doble clic en la bodega)"}>
+              {completa || completaNativa
+                ? <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" strokeWidth="2.2" /></svg>
+                : <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" strokeWidth="2.2" /></svg>}
+            </button>
             <button type="button" onClick={compartir} aria-label="Descargar una imagen de lo que se ve" title="Descargar imagen">⤓</button>
           </div>
           <div className={"b3-leyenda" + (lista ? "" : " cerrada")}>

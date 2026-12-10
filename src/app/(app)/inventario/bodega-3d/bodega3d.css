@@ -147,3 +147,11 @@
   .b3-ayuda { left: 8px; right: 8px; transform: none; max-width: none; top: 58px }
   .b3-salir { left: 8px; top: 8px }
 }
+
+/* ---- PANTALLA COMPLETA: la bodega (y su ficha) ocupan toda la pantalla ---- */
+.b3-cuerpo.completa { position: fixed; inset: 0; z-index: 9000; margin: 0; padding: 0; gap: 0; background: #eef1f4; height: 100vh; height: 100dvh }
+.b3-cuerpo.completa .b3-lienzo { height: 100%; border: 0 }
+.b3-cuerpo.completa .b3-ficha { max-height: 100vh; max-height: 100dvh; border-top-width: 3px }
+.b3-cuerpo.completa.con-ficha { grid-template-columns: minmax(0, 1fr) 380px }
+@media (max-width: 1180px) { .b3-cuerpo.completa.con-ficha { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto } .b3-cuerpo.completa .b3-ficha { max-height: 45vh } }
+.b3-cuerpo:fullscreen { width: 100vw; height: 100vh }
