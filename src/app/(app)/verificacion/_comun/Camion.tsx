@@ -124,7 +124,8 @@ export function Camion({ tipo, viaje, estibasIniciales, items: materiales, orige
     const r = await borrarEstibas(viaje.id, ks);
     if (r.error) { avisar.mal(r.error); return }
     setEstibas((m) => { const x = new Map(m); ks.forEach((k) => x.delete(k)); return x });
-    setHoja(null); avisar.bien("Estiba vaciada."); router.refresh();
+    setHoja(null); setMarcadas(new Set());
+    avisar.bien(ks.length === 1 ? "Estiba vaciada." : `${ks.length} estibas vaciadas.`); router.refresh();
   });
 
   const lado = (l: Lado) => {
@@ -214,6 +215,21 @@ export function Camion({ tipo, viaje, estibasIniciales, items: materiales, orige
           <div><span className="n">{marcadas.size}</span><small>estibas marcadas</small></div>
           <div className="der">
             <button type="button" className="rc-btn plano" onClick={() => setMarcadas(new Set())}>Quitar</button>
+            {/* Si entre las marcadas hay estibas ya llenas, se pueden vaciar todas de una (con confirmación propia). */}
+            {edita && (() => {
+              const llenas = [...marcadas].filter((k) => estibas.has(k)).sort((a, b) => (numDe.get(a) ?? 0) - (numDe.get(b) ?? 0));
+              if (!llenas.length) return null;
+              const nums = llenas.map((k) => numDe.get(k)).join(", ");
+              return (
+                <button type="button" className="rc-btn mal rc-vaciar" disabled={pend} title={`Vaciar ${llenas.length === 1 ? "la estiba" : "las estibas"} ${nums}`}
+                  onClick={async () => {
+                    if (await pedir({ titulo: llenas.length === 1 ? `¿Vaciar la estiba ${nums}?` : `¿Vaciar ${llenas.length} estibas?`, dice: `Se borra lo verificado en ${llenas.length === 1 ? "la estiba" : "las estibas"} ${nums}.`, confirmar: "Vaciar", peligro: true })) borrar(llenas);
+                  }}>
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M6 4V2h4v2M4 4l1 10h6l1-10M7 7v5M9 7v5" /></svg>
+                  Vaciar{llenas.length > 1 ? ` ${llenas.length}` : ""}
+                </button>
+              );
+            })()}
             <button type="button" className="rc-btn" onClick={() => setHoja([...marcadas].sort((a, b) => (numDe.get(a) ?? 0) - (numDe.get(b) ?? 0)))}>Llenar las {marcadas.size} →</button>
           </div>
         </>) : (<>
