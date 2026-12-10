@@ -87,6 +87,7 @@ export class Escena {
   private mandoUI = { av: 0, gi: 0, la: 0 };
   private andar: { t0: number; dur: number; p0: THREE.Vector3; p1: THREE.Vector3; y0?: number; y1?: number; c0?: number; c1?: number; salto: boolean } | null = null;
   private escogido = -1;
+  private ultima: Pintura | null = null;
   private entrada: { t0: number; dur: number; p0: THREE.Vector3; q0: THREE.Quaternion } | null = null;
   private arrastre: { x: number; y: number; yaw: number; pitch: number } | null = null;
   private aro: THREE.Group;
@@ -331,6 +332,7 @@ export class Escena {
 
   /* ------------------------------------------------------------------ lo que cambia: las estibas */
   pintar(p: Pintura) {
+    this.ultima = p;
     const arrumes: Arrume[] = [];
     this.plano.modulos.forEach((m, i) => arrumes.push(...this.arrumesDe(m, i, p)));
     const total = arrumes.reduce((s, a) => s + a.n, 0);
@@ -459,12 +461,23 @@ export class Escena {
       /* Tamaño fijo en pantalla (≈ 24 px de alto) para los destacados, con la punta sobre el módulo; en metros para los demás. */
       const alto = destaca ? 0.036 : 1.05;
       sp.scale.set((s.w / s.h) * alto, alto, 1);
-      if (destaca) sp.center.set(0.5, (s as { base?: number }).base ?? 0);
+      if (destaca) { sp.center.set(0.5, (s as { base?: number }).base ?? 0); sp.userData.tarjeta = s.w / s.h }
       const b = this.cajasMod[i], c = b.getCenter(new THREE.Vector3());
       sp.position.set(c.x, this.altoMod[i] * (ALTO_ESTIBA + HUECO) + (destaca ? 0.4 : 1.6), c.z);
       sp.renderOrder = destaca ? 20 : 10;
       this.rotulos.add(sp);
     });
+    this.escalarTarjetas();
+  }
+
+  /** Las tarjetas de tamaño fijo dependen del ángulo de la cámara: al caminar (lente más abierto) se agrandan
+      para que se vean igual que desde arriba. */
+  private escalarTarjetas() {
+    const k = Math.tan((this.camera.fov * Math.PI) / 360) / Math.tan((38 * Math.PI) / 360);
+    for (const o of this.rotulos.children) {
+      const a = o.userData.tarjeta as number | undefined;
+      if (a) o.scale.set(a * 0.036 * k, 0.036 * k, 1);
+    }
   }
 
   /* ------------------------------------------------------------------ selección y cámara */
@@ -498,7 +511,7 @@ export class Escena {
   enfocarCalle(calle: string) {
     const idx = this.plano.modulos.map((m, i) => ({ m, i })).filter((x) => x.m.calle === calle).sort((a, b) => a.m.num - b.m.num);
     if (!idx.length) return;
-    if (this.paseo) { this.irAlFrente(idx[0].i); return }
+    if (this.paseo) { this.irAlFrente(this.puertaDeCalle(calle)); return }
     const b = new THREE.Box3();
     for (const { i } of idx) b.union(this.cajasMod[i]);
     const c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3());
@@ -555,9 +568,28 @@ export class Escena {
   }
   private avisarPosicion() { this.alPosicion?.(this.pos.x, this.pos.z, this.yaw) }
 
+  /** El módulo de la calle por donde se entra a caminar: el que más tiene del SKU buscado, o el primero
+      resaltado, o el de número más bajo. */
+  private puertaDeCalle(calle: string) {
+    const p = this.ultima;
+    const idx = this.plano.modulos.map((m, i) => ({ m, i })).filter((x) => x.m.calle === calle).sort((a, b) => a.m.num - b.m.num);
+    if (p?.sku) {
+      let best = -1, be = 0;
+      for (const { m, i } of idx) {
+        const d = p.datos[llave(m.calle, `${m.num}${m.suf}`) ?? ""];
+        const e = (d?.materiales ?? []).filter((x) => x.sku === p.sku).reduce((t, x) => t + x.estibas, 0);
+        if (e > be) { be = e; best = i }
+      }
+      if (best >= 0) return best;
+    }
+    if (p?.resaltar) { const r = idx.find((x) => p.resaltar!.has(x.m.id)); if (r) return r.i }
+    return idx[0]?.i ?? -1;
+  }
+
   /** Entrar a caminar: frente al módulo escogido, o en el pasillo central mirando hacia la bodega. */
   entrar(x?: number, z?: number) {
-    const i = this.marco.visible ? this.escogido : -1;
+    /* Sin módulo escogido pero con una calle filtrada, se entra por el pasillo de esa calle. */
+    const i = this.marco.visible ? this.escogido : this.ultima?.calle ? this.puertaDeCalle(this.ultima.calle) : -1;
     let px: number, pz: number, yaw: number, pitch = -0.06;
     if (x != null && z != null) { [px, pz] = this.acomodar(x, z); yaw = this.yaw }
     else if (i >= 0) { const f = this.frente(i); px = f.x; pz = f.z; yaw = f.yaw; pitch = f.pitch }
@@ -565,7 +597,7 @@ export class Escena {
     const p0 = this.camera.position.clone(), q0 = this.camera.quaternion.clone();
     this.paseo = true;
     this.controls.enabled = false;
-    this.camera.fov = 68; this.camera.updateProjectionMatrix();
+    this.camera.fov = 68; this.camera.updateProjectionMatrix(); this.escalarTarjetas();
     this.scene.fog = new THREE.Fog("#eef1f4", 60, 190);
     this.hover.visible = false;
     this.pos.set(px, OJOS, pz); this.yaw = yaw; this.pitch = pitch;
@@ -580,7 +612,7 @@ export class Escena {
     if (!this.paseo) return;
     this.paseo = false; this.andar = null; this.entrada = null; this.teclas.clear(); this.mandoUI = { av: 0, gi: 0, la: 0 };
     this.aro.visible = false;
-    this.camera.fov = 38; this.camera.updateProjectionMatrix();
+    this.camera.fov = 38; this.camera.updateProjectionMatrix(); this.escalarTarjetas();
     this.scene.fog = new THREE.Fog("#eef1f4", this.radio * 3.2, this.radio * 7);
     /* La órbita sigue donde iba mirando quien caminaba. */
     const dir = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
