@@ -338,6 +338,8 @@ export class Escena {
     const k = llave(m.calle, `${m.num}${m.suf}`);
     const d = k ? p.datos[k] : undefined;
     const capPlano = m.celdas.reduce((s, c) => s + c[4], 0);
+    /* FILTRO POR CALLE: lo de las otras calles no se pinta (queda el piso); dentro de la calle, lo que no es el SKU se apaga. */
+    if (p.calle && m.calle !== p.calle) return [];
     const est = d?.estibas ?? 0;
     if (est <= 0) return [];
     const cap = d?.capacidad && d.capacidad > 0 ? d.capacidad : capPlano;
@@ -345,7 +347,7 @@ export class Escena {
     let n = Math.round((Math.min(est, cap) / cap) * capPlano);
     if (n === 0) n = 1;
     const sobra = est > cap ? Math.max(1, Math.round(((est - cap) / cap) * capPlano)) : 0;
-    const apagado = (p.sku != null && !(d?.materiales.some((x) => x.sku === p.sku))) || (p.resaltar != null && !p.resaltar.has(m.id)) || (!!p.calle && m.calle !== p.calle);
+    const apagado = (p.sku != null && !(d?.materiales.some((x) => x.sku === p.sku))) || (p.resaltar != null && !p.resaltar.has(m.id));
 
     /* QUÉ COLOR LLEVA CADA ESTIBA: por material en orden FEFO, en proporción a sus estibas. */
     const tot = n + sobra;
@@ -403,7 +405,8 @@ export class Escena {
     this.plano.modulos.forEach((m, i) => {
       const k = llave(m.calle, `${m.num}${m.suf}`);
       const d = k ? p.datos[k] : undefined;
-      const apagado = (p.sku != null && !(d?.materiales.some((x) => x.sku === p.sku))) || (p.resaltar != null && !p.resaltar.has(m.id)) || (!!p.calle && m.calle !== p.calle);
+      if (p.calle && m.calle !== p.calle) return;
+      const apagado = (p.sku != null && !(d?.materiales.some((x) => x.sku === p.sku))) || (p.resaltar != null && !p.resaltar.has(m.id));
       const s = this.letrero(m.id, { fondo: apagado ? "#f1f3f5" : "#ffffff", tinta: apagado ? "#adb5bd" : "#141414", alto: 56, linea: apagado ? undefined : "#f2a900" });
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: s.tex, depthTest: true, transparent: true }));
       const alto = 1.05;
