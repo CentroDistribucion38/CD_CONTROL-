@@ -880,6 +880,8 @@ export const MODULOS: Modulo[] = [
          a Conteos y la bifurcación no existía. `ramaDeRuta` lo dice arriba:
          la ruta del módulo nunca puede caer dentro de una rama. */
       { nombre: "Tablero", ruta: "/inventario/tablero", rama: "conteos" },
+      /* BODEGA 3D: la AG22 · Bodega 38 en 3D (plano del layout 2026, a piso) con lo último contado encima. EN PRUEBAS: solo quien manda. */
+      { nombre: "Bodega 3D", ruta: "/inventario/bodega-3d", rama: "conteos", soloManda: true },
       /* DESPACHO FIFO ya no es una opción del menú: es una hoja DENTRO del Tablero (?vista=despacho). */
       { nombre: "Maestro", ruta: "/inventario/maestro", rama: "conteos" },
       { nombre: "Recepción", ruta: "/inventario/recibir", rama: "conteos" },
