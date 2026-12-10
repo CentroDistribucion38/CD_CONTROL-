@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type PointerEvent as EvPuntero, type MouseEvent as EvRaton } from "react";
-import type { FotoBodega, Plano, DatoModulo } from "@/modulos/inventario/bodega3d/tipos";
+import type { FotoBodega, Plano, DatoModulo, MaterialEnModulo } from "@/modulos/inventario/bodega3d/tipos";
 import { llave } from "@/modulos/inventario/bodega3d/tipos";
 import type { PlanoCrudo } from "@/modulos/inventario/bodega3d/plano";
 import type { Escena, Modo, Vista } from "./escena";
-import { COLOR_FRANJA, colorConteo, colorOcupacion, colorSku } from "./colores";
+import { COLOR_FRANJA, colorConteo, colorMixeo, colorOcupacion, colorSku } from "./colores";
 import { Minimapa } from "./Minimapa";
 
 /* =====================================================================
@@ -28,10 +28,15 @@ const fechaCorta = (s: string | null) => {
 const MODOS: { k: Modo; t: string; que: string }[] = [
   { k: "ocupacion", t: "Ocupación", que: "Cada módulo según lo que tiene contra su capacidad del maestro." },
   { k: "producto", t: "Producto", que: "Un color por SKU: se ve dónde está cada producto." },
+  { k: "mixeo", t: "Mixeo", que: "Cada lado del módulo (derecha e izquierda) por cuántos SKU tiene: verde un solo SKU, ámbar dos, rojo tres o más." },
   { k: "fefo", t: "Riesgo FEFO", que: "Por fecha de salida: lo rojo y naranja debe salir primero." },
   { k: "conteo", t: "Último conteo", que: "Días desde que se contó cada módulo." },
   { k: "novedades", t: "Novedades", que: "Avería y PNC encontradas al contar." },
 ];
+
+/** Cuántos SKU distintos tiene una lista (lo que pesa algo). */
+const skusDe = (mats: MaterialEnModulo[]) => mats.filter((x) => x.estibas > 0).length;
+const MIXEO_TXT = (n: number) => (n <= 1 ? "Puro" : n === 2 ? "Mixeado · 2 SKU" : `Mixeado · ${n} SKU`);
 
 const FRANJA_TXT: Record<string, string> = {
   vencido: "Vencido", pasado: "Fuera de despacho", semana: "0–7 días", quince: "8–15 días", mes: "16–30 días", ok: "+30 días", sinfecha: "Sin fecha",
@@ -275,6 +280,16 @@ export function Bodega3D({ foto }: Props) {
     if (modo === "fefo") return Object.entries(FRANJA_TXT).map(([f, t]) => [COLOR_FRANJA[f], t]);
     if (modo === "conteo") return [[colorConteo(0), "Hoy o ayer"], [colorConteo(5), "2–7 días"], [colorConteo(10), "8–14 días"], [colorConteo(20), "Más de 14 días"], [colorConteo(null), "Nunca"]];
     if (modo === "novedades") return [["#e03131", "Avería"], ["#7048e8", "PNC"], ["#d0d5db", "Sin novedad"]];
+    if (modo === "mixeo") {
+      /* Se cuentan LADOS (E10_DER, E10_IZQ); un módulo sin lados en el maestro cuenta como uno. */
+      const n = [0, 0, 0];
+      for (const [id, d] of datoDe) {
+        if (!enCalle.has(id) || !d) continue;
+        const grupos = d.lados.length ? d.lados.map((l) => l.materiales) : [d.materiales];
+        for (const g of grupos) { const k = skusDe(g); if (k) n[Math.min(k, 3) - 1]++ }
+      }
+      return [[colorMixeo(1), `Puro · un solo SKU · ${nf.format(n[0])} lados`], [colorMixeo(2), `Mixeado · 2 SKU · ${nf.format(n[1])} lados`], [colorMixeo(3), `Mixeado · 3 o más · ${nf.format(n[2])} lados`]];
+    }
     const por = new Map<string, { n: string; e: number }>();
     for (const [id, d] of datoDe) {
       if (!enCalle.has(id)) continue;
@@ -463,21 +478,38 @@ export function Bodega3D({ foto }: Props) {
                 {dato.quien && <div><dt>Contó</dt><dd>{dato.quien}</dd></div>}
                 <div><dt>Ubicaciones</dt><dd>{dato.ubicaciones.join(" · ")}</dd></div>
               </dl>
-              <h3 className="b3-h3">Qué hay · lo que sale primero arriba</h3>
-              {dato.materiales.length === 0 ? <p className="b3-vacio">Vacío en la foto del inventario.</p> : (
-                <ul className="b3-mats">
-                  {dato.materiales.map((x) => (
-                    <li key={x.sku}>
-                      <i style={{ background: modo === "producto" ? colorSku(x.sku) : COLOR_FRANJA[x.franja] }} />
-                      <div>
-                        <b>{x.nombre}</b>
-                        <small>{x.sku}{x.vence ? ` · vence ${fechaCorta(x.vence)}` : ""}{x.tipo === "ENVASE" ? " · envase" : ` · ${FRANJA_TXT[x.franja]}`}{x.averia ? " · avería" : ""}{x.pnc ? " · PNC" : ""}</small>
-                      </div>
-                      <span>{nf1.format(x.estibas)}<small>est.</small></span>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              {(() => {
+                const item = (x: MaterialEnModulo) => (
+                  <li key={x.sku}>
+                    <i style={{ background: modo === "producto" || modo === "mixeo" ? colorSku(x.sku) : COLOR_FRANJA[x.franja] }} />
+                    <div>
+                      <b>{x.nombre}</b>
+                      <small>{x.sku}{x.vence ? ` · vence ${fechaCorta(x.vence)}` : ""}{x.tipo === "ENVASE" ? " · envase" : ` · ${FRANJA_TXT[x.franja]}`}{x.averia ? " · avería" : ""}{x.pnc ? " · PNC" : ""}</small>
+                    </div>
+                    <span>{nf1.format(x.estibas)}<small>est.</small></span>
+                  </li>
+                );
+                /* POR LADO: izquierda y derecha, cada una con lo suyo y si está pura o mixeada. */
+                if (dato.lados.length >= 2 && dato.lados.some((l) => l.estibas > 0)) return (<>
+                  <h3 className="b3-h3">Qué hay por lado · lo que sale primero arriba</h3>
+                  {dato.lados.map((l) => {
+                    const n = skusDe(l.materiales);
+                    return (
+                      <section key={l.lado} className="b3-lado">
+                        <header>
+                          <div><b>{l.lado === "IZQ" ? "Izquierda" : "Derecha"}</b><small>{l.ubicacion} · {nf1.format(l.estibas)}{l.capacidad ? ` de ${nf.format(l.capacidad)}` : ""} est.</small></div>
+                          {n > 0 && <em style={{ borderColor: colorMixeo(n), color: n > 1 ? "#141414" : "#2b6b33" }}><i style={{ background: colorMixeo(n) }} />{MIXEO_TXT(n)}</em>}
+                        </header>
+                        {l.materiales.length === 0 ? <p className="b3-vacio">Vacío en la foto del inventario.</p> : <ul className="b3-mats">{l.materiales.map(item)}</ul>}
+                      </section>
+                    );
+                  })}
+                </>);
+                return (<>
+                  <h3 className="b3-h3">Qué hay · lo que sale primero arriba</h3>
+                  {dato.materiales.length === 0 ? <p className="b3-vacio">Vacío en la foto del inventario.</p> : <ul className="b3-mats">{dato.materiales.map(item)}</ul>}
+                </>);
+              })()}
             </>)}
           </aside>
         )}
