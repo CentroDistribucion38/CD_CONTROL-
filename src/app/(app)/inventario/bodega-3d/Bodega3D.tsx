@@ -180,21 +180,29 @@ export function Bodega3D({ foto }: Props) {
     window.addEventListener("keydown", t); return () => window.removeEventListener("keydown", t)
   }, []);
 
+  /* Con una calle escogida, la búsqueda, la leyenda y las cifras se quedan en esa calle. */
+  const enCalle = useMemo(() => {
+    const ids = new Set<string>();
+    for (const m of plano?.modulos ?? []) if (!calle || m.calle === calle) ids.add(m.id);
+    return ids;
+  }, [plano, calle]);
+
   /* LA BÚSQUEDA: por módulo («B30»), por SKU o por nombre de producto. */
   const opciones = useMemo(() => {
     const q = busca.trim().toUpperCase();
     if (!q || !plano) return [] as { tipo: "mod" | "sku"; id: string; t: string; n: string }[];
     const out: { tipo: "mod" | "sku"; id: string; t: string; n: string }[] = [];
-    for (const m of plano.modulos) if (m.id.startsWith(q)) out.push({ tipo: "mod", id: m.id, t: m.id, n: `${nf1.format(datoDe.get(m.id)?.estibas ?? 0)} estibas` });
+    for (const m of plano.modulos) if (enCalle.has(m.id) && m.id.startsWith(q)) out.push({ tipo: "mod", id: m.id, t: m.id, n: `${nf1.format(datoDe.get(m.id)?.estibas ?? 0)} estibas` });
     const skus = new Map<string, { nombre: string; est: number; mods: number }>();
-    for (const [, d] of datoDe) for (const x of d?.materiales ?? []) {
+    for (const [id, d] of datoDe) for (const x of d?.materiales ?? []) {
+      if (!enCalle.has(id)) continue;
       if (!x.sku.toUpperCase().startsWith(q) && !x.nombre.toUpperCase().includes(q)) continue;
       const s = skus.get(x.sku) ?? { nombre: x.nombre, est: 0, mods: 0 };
       s.est += x.estibas; s.mods++; skus.set(x.sku, s);
     }
     for (const [s, v] of [...skus].sort((a, b) => b[1].est - a[1].est)) out.push({ tipo: "sku", id: s, t: `${s} · ${v.nombre}`, n: `${nf1.format(v.est)} est. en ${v.mods} ${v.mods === 1 ? "módulo" : "módulos"}` });
     return out.slice(0, 12);
-  }, [busca, plano, datoDe]);
+  }, [busca, plano, datoDe, enCalle]);
 
   const escogerOpcion = (o: { tipo: "mod" | "sku"; id: string }) => {
     setAbierta(false);
@@ -203,7 +211,9 @@ export function Bodega3D({ foto }: Props) {
     const nom = [...datoDe.values()].flatMap((d) => d?.materiales ?? []).find((x) => x.sku === o.id)?.nombre ?? "";
     setBusca(`${o.id} · ${nom}`);
     setSel(null);
-    if (!esc.current?.caminando) esc.current?.vista("aerea");
+    /* Con una calle escogida, la cámara se queda en esa calle. */
+    if (calle) esc.current?.enfocarCalle(calle);
+    else if (!esc.current?.caminando) esc.current?.vista("aerea");
   };
   const limpiar = () => { setBusca(""); setSku(null); setResaltar(null) };
 
@@ -217,6 +227,18 @@ export function Bodega3D({ foto }: Props) {
   }, [plano, foto.modulos]);
   const sinPlanoEst = sinPlano.reduce((s, x) => s + x.estibas, 0);
 
+  /* Cuánto hay del SKU buscado (en la calle, si hay una escogida) y en cuántos módulos. */
+  const skuEn = useMemo(() => {
+    if (!sku) return null;
+    let e = 0, n = 0;
+    for (const [id, d] of datoDe) {
+      if (!enCalle.has(id)) continue;
+      const x = d?.materiales.find((y) => y.sku === sku);
+      if (x) { e += x.estibas; n++ }
+    }
+    return { e, n };
+  }, [sku, datoDe, enCalle]);
+
   const ficha = sel ? plano?.modulos.find((m) => m.id === sel) ?? null : null;
   const dato = sel ? datoDe.get(sel) : undefined;
   const capPlano = ficha ? ficha.celdas.reduce((s, c) => s + c[4], 0) : 0;
@@ -229,9 +251,13 @@ export function Bodega3D({ foto }: Props) {
     if (modo === "conteo") return [[colorConteo(0), "Hoy o ayer"], [colorConteo(5), "2–7 días"], [colorConteo(10), "8–14 días"], [colorConteo(20), "Más de 14 días"], [colorConteo(null), "Nunca"]];
     if (modo === "novedades") return [["#e03131", "Avería"], ["#7048e8", "PNC"], ["#d0d5db", "Sin novedad"]];
     const por = new Map<string, { n: string; e: number }>();
-    for (const [, d] of datoDe) for (const x of d?.materiales ?? []) { const v = por.get(x.sku) ?? { n: x.nombre, e: 0 }; v.e += x.estibas; por.set(x.sku, v) }
+    for (const [id, d] of datoDe) {
+      if (!enCalle.has(id)) continue;
+      for (const x of d?.materiales ?? []) { const v = por.get(x.sku) ?? { n: x.nombre, e: 0 }; v.e += x.estibas; por.set(x.sku, v) }
+    }
+    if (sku) { const v = por.get(sku); return v ? [[colorSku(sku), `${sku} · ${v.n} · ${nf1.format(v.e)} est.`]] : [] }
     return [...por].sort((a, b) => b[1].e - a[1].e).slice(0, 8).map(([s, v]) => [colorSku(s), `${s} · ${v.n}`]);
-  }, [modo, datoDe]);
+  }, [modo, datoDe, enCalle, sku]);
 
   const irA = (m: Modo, ids: Set<string> | null, que: string) => {
     setModo(m); setSku(null); setBusca("");
@@ -354,7 +380,7 @@ export function Bodega3D({ foto }: Props) {
           )}
           {(sku || resaltar) && (
             <p className="b3-filtro">
-              {sku ? <>Mostrando solo <b>{busca || sku}</b></> : resaltar?.que === "pasados" ? <>Resaltados los <b>{resaltar.ids.size}</b> módulos pasados de capacidad</>
+              {sku ? <>{calle ? <>Calle <b>{calleTxt(calle)}</b> · </> : null}<b>{busca || sku}</b>{skuEn ? <> · {skuEn.n ? `${nf1.format(skuEn.e)} estibas en ${skuEn.n} ${skuEn.n === 1 ? "módulo" : "módulos"}` : "no hay en esta calle"}</> : null}</> : resaltar?.que === "pasados" ? <>Resaltados los <b>{resaltar.ids.size}</b> módulos pasados de capacidad</>
                 : resaltar?.que === "riesgo" ? <>Resaltados los <b>{resaltar.ids.size}</b> módulos con salida en ≤ 15 días</>
                 : resaltar?.que === "viejos" ? <>Resaltados los <b>{resaltar.ids.size}</b> módulos sin contar hace más de 14 días</>
                 : <>Resaltados los <b>{resaltar?.ids.size}</b> módulos con avería o PNC</>}
