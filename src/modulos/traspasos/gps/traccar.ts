@@ -24,8 +24,8 @@ async function pedir<T>(ruta: string, params?: Record<string, string>): Promise<
     ? `Bearer ${process.env.TRACCAR_TOKEN}`
     : "Basic " + Buffer.from(`${process.env.TRACCAR_USER}:${process.env.TRACCAR_PASSWORD}`).toString("base64");
   const r = await fetch(url, { headers: { Authorization: auth, Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(20_000) });
-  if (r.status === 401 || r.status === 403) throw new Error("Traccar no aceptó la llave (revisa TRACCAR_TOKEN).");
-  if (!r.ok) throw new Error(`Traccar respondió ${r.status}.`);
+  if (r.status === 401 || r.status === 403) throw new Error("El servidor GPS no aceptó la llave.");
+  if (!r.ok) throw new Error(`El servidor GPS respondió ${r.status}.`);
   return (await r.json()) as T;
 }
 
