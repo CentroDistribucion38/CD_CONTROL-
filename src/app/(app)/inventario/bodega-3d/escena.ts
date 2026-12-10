@@ -283,6 +283,45 @@ export class Escena {
     return { tex, w, h };
   }
 
+  /** La tarjeta de un módulo destacado: blanca, con raya ámbar a la izquierda, el módulo en negrita,
+      lo que hay en gris oscuro, sombra suave y una punta que señala el arrume. Se dibuja al doble para que se vea nítida. */
+  private tarjeta(id: string, dato: string | null) {
+    const k = 2, fId = `800 ${26 * k}px Archivo, "Arial Narrow", Arial, sans-serif`, fDato = `700 ${21 * k}px Archivo, "Arial Narrow", Arial, sans-serif`;
+    const cv = document.createElement("canvas");
+    const ctx = cv.getContext("2d")!;
+    ctx.font = fId; const wId = ctx.measureText(id).width;
+    ctx.font = fDato; const wDato = dato ? ctx.measureText(dato).width : 0;
+    const somb = 8 * k, barra = 5 * k, padX = 11 * k, gap = 9 * k, alto = 38 * k, punta = 9 * k;
+    const ancho = barra + padX + wId + (dato ? gap * 2 + 1 * k + wDato : 0) + padX;
+    const w = Math.ceil(ancho + somb * 2), h = Math.ceil(alto + punta + somb * 2);
+    cv.width = w; cv.height = h;
+    const x0 = somb, y0 = somb;
+    /* Tarjeta y punta con sombra. */
+    ctx.save();
+    ctx.shadowColor = "rgba(20,20,20,.28)"; ctx.shadowBlur = 7 * k; ctx.shadowOffsetY = 2 * k;
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.moveTo(x0, y0); ctx.lineTo(x0 + ancho, y0); ctx.lineTo(x0 + ancho, y0 + alto);
+    ctx.lineTo(w / 2 + punta, y0 + alto); ctx.lineTo(w / 2, y0 + alto + punta); ctx.lineTo(w / 2 - punta, y0 + alto);
+    ctx.lineTo(x0, y0 + alto); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = "#f2a900"; ctx.fillRect(x0, y0, barra, alto);
+    ctx.textBaseline = "middle";
+    let x = x0 + barra + padX;
+    ctx.font = fId; ctx.fillStyle = "#141414"; ctx.fillText(id, x, y0 + alto / 2 + 1 * k);
+    if (dato) {
+      x += wId + gap;
+      ctx.fillStyle = "#e3e5e8"; ctx.fillRect(x, y0 + alto * 0.26, 1 * k, alto * 0.48);
+      x += 1 * k + gap;
+      ctx.font = fDato; ctx.fillStyle = "#4a4f57"; ctx.fillText(dato, x, y0 + alto / 2 + 1 * k);
+    }
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    /* La punta queda en el borde de abajo de la textura (menos la sombra): se corrige con center.y. */
+    return { tex, w, h, base: somb / h };
+  }
+
   private contorno(color: string, ancho: number) {
     const l = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color, linewidth: ancho, transparent: true, opacity: 0.95 }));
     l.visible = false;
@@ -412,14 +451,17 @@ export class Escena {
          cualquier distancia y por encima de los arrumes, con lo que hay del SKU: así se distingue A10 de A26. */
       const destaca = !apagado && (p.sku != null || p.resaltar != null);
       const est = p.sku != null ? (d?.materiales ?? []).filter((x) => x.sku === p.sku).reduce((t, x) => t + x.estibas, 0) : 0;
-      const txt = destaca && p.sku != null ? `${m.id} · ${new Intl.NumberFormat("es-CO", { maximumFractionDigits: 1 }).format(est)} est.` : m.id;
-      const s = this.letrero(txt, { fondo: apagado ? "#f1f3f5" : "#ffffff", tinta: apagado ? "#adb5bd" : "#141414", alto: destaca ? 64 : 56, linea: apagado ? undefined : "#f2a900" });
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: s.tex, depthTest: !destaca, transparent: true, sizeAttenuation: !destaca }));
-      /* Tamaño fijo en pantalla (≈ 30 px de alto) para los destacados; en metros para los demás. */
-      const alto = destaca ? 0.034 : 1.05;
+      const s = destaca
+        ? this.tarjeta(m.id, p.sku != null ? `${new Intl.NumberFormat("es-CO", { maximumFractionDigits: 1 }).format(est)} est.` : null)
+        : this.letrero(m.id, { fondo: apagado ? "#f1f3f5" : "#ffffff", tinta: apagado ? "#adb5bd" : "#141414", alto: 56, linea: apagado ? undefined : "#f2a900" });
+      /* toneMapped:false: si no, el blanco del letrero sale gris. */
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: s.tex, depthTest: !destaca, transparent: true, sizeAttenuation: !destaca, toneMapped: false }));
+      /* Tamaño fijo en pantalla (≈ 24 px de alto) para los destacados, con la punta sobre el módulo; en metros para los demás. */
+      const alto = destaca ? 0.036 : 1.05;
       sp.scale.set((s.w / s.h) * alto, alto, 1);
+      if (destaca) sp.center.set(0.5, (s as { base?: number }).base ?? 0);
       const b = this.cajasMod[i], c = b.getCenter(new THREE.Vector3());
-      sp.position.set(c.x, this.altoMod[i] * (ALTO_ESTIBA + HUECO) + (destaca ? 2.4 : 1.6), c.z);
+      sp.position.set(c.x, this.altoMod[i] * (ALTO_ESTIBA + HUECO) + (destaca ? 0.4 : 1.6), c.z);
       sp.renderOrder = destaca ? 20 : 10;
       this.rotulos.add(sp);
     });
