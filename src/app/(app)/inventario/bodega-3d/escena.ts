@@ -511,7 +511,11 @@ export class Escena {
   enfocarCalle(calle: string) {
     const idx = this.plano.modulos.map((m, i) => ({ m, i })).filter((x) => x.m.calle === calle).sort((a, b) => a.m.num - b.m.num);
     if (!idx.length) return;
-    if (this.paseo) { this.irAlFrente(this.puertaDeCalle(calle)); return }
+    if (this.paseo) {
+      const e = this.ultima?.sku || this.ultima?.resaltar ? null : this.entradaDeCalle(calle);
+      if (e) this.irA(e.x, e.z, e.yaw, e.pitch); else this.irAlFrente(this.puertaDeCalle(calle));
+      return;
+    }
     const b = new THREE.Box3();
     for (const { i } of idx) b.union(this.cajasMod[i]);
     const c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3());
@@ -568,6 +572,38 @@ export class Escena {
   }
   private avisarPosicion() { this.alPosicion?.(this.pos.x, this.pos.z, this.yaw) }
 
+  /** LA ENTRADA DEL PASILLO DE UNA CALLE: las calles son dos columnas de módulos con el pasillo en medio.
+      Se busca el hueco entre las dos columnas y se para uno en la punta de abajo del pasillo
+      (la del lado de las bahías), mirando hacia adentro. Si la calle no tiene esa forma, null. */
+  private entradaDeCalle(calle: string) {
+    const bs = this.plano.modulos.map((m, i) => (m.calle === calle ? this.cajasMod[i] : null)).filter((b): b is THREE.Box3 => !!b);
+    if (bs.length < 2) return null;
+    const hueco = (iv: [number, number][]) => {
+      iv.sort((a, b) => a[0] - b[0]);
+      let fin = iv[0][1], best: [number, number] | null = null;
+      for (const [a, b] of iv.slice(1)) {
+        if (a > fin + 0.3 && (!best || a - fin > best[1] - best[0])) best = [fin, a];
+        fin = Math.max(fin, b);
+      }
+      return best;
+    };
+    const hx = hueco(bs.map((b) => [b.min.x, b.max.x])), hz = hueco(bs.map((b) => [b.min.z, b.max.z]));
+    const ancho = (h: [number, number] | null) => (h ? h[1] - h[0] : 0);
+    const caja = new THREE.Box3(); for (const b of bs) caja.union(b);
+    /* El pasillo de la calle va a lo largo (en z): se usa ese hueco si lo hay; el hueco en z suele ser el
+       pasillo atravesado que comparten todas las calles, y solo se usa si la calle no tiene el otro. */
+    const okX = !!hx && ancho(hx) >= 1.5 && ancho(hx) <= 25;
+    if (okX && hx) {
+      const [x, z] = this.acomodar((hx[0] + hx[1]) / 2, caja.max.z + 2.5);
+      return { x, z, yaw: 0, pitch: -0.04 };
+    }
+    if (!hz || ancho(hz) < 1.5 || ancho(hz) > 25) return null;
+    /* Pasillo atravesado: se entra por la punta más cercana al centro de la bodega. */
+    const derecha = Math.abs(caja.max.x - this.centro.x) < Math.abs(caja.min.x - this.centro.x);
+    const [x, z] = this.acomodar(derecha ? caja.max.x + 2.5 : caja.min.x - 2.5, (hz[0] + hz[1]) / 2);
+    return { x, z, yaw: derecha ? Math.PI / 2 : -Math.PI / 2, pitch: -0.04 };
+  }
+
   /** El módulo de la calle por donde se entra a caminar: el que más tiene del SKU buscado, o el primero
       resaltado, o el de número más bajo. */
   private puertaDeCalle(calle: string) {
@@ -589,9 +625,12 @@ export class Escena {
   /** Entrar a caminar: frente al módulo escogido, o en el pasillo central mirando hacia la bodega. */
   entrar(x?: number, z?: number) {
     /* Sin módulo escogido pero con una calle filtrada, se entra por el pasillo de esa calle. */
-    const i = this.marco.visible ? this.escogido : this.ultima?.calle ? this.puertaDeCalle(this.ultima.calle) : -1;
+    const u = this.ultima;
+    const entrada = !this.marco.visible && u?.calle && !u.sku && !u.resaltar ? this.entradaDeCalle(u.calle) : null;
+    const i = this.marco.visible ? this.escogido : u?.calle && !entrada ? this.puertaDeCalle(u.calle) : -1;
     let px: number, pz: number, yaw: number, pitch = -0.06;
     if (x != null && z != null) { [px, pz] = this.acomodar(x, z); yaw = this.yaw }
+    else if (entrada) { px = entrada.x; pz = entrada.z; yaw = entrada.yaw; pitch = entrada.pitch }
     else if (i >= 0) { const f = this.frente(i); px = f.x; pz = f.z; yaw = f.yaw; pitch = f.pitch }
     else { [px, pz] = this.acomodar(this.centro.x, this.centro.z + this.radio * 0.42); yaw = 0 }
     const p0 = this.camera.position.clone(), q0 = this.camera.quaternion.clone();
