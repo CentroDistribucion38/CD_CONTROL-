@@ -30,7 +30,7 @@ export async function fotoBodega3D(): Promise<FotoBodega> {
 
   const supabase = await createClient();
   const r = await todas<Fila>((d, h) => supabase.from("v_bodega3d_foto")
-    .select("conteo,t_recorrido,ubicacion_id,ubicacion,calle,modulo,codigo,material,tipo_material,familia,estibas_eq,total_cajas,vencimiento,dias_para_vencer,dias_para_salir,averia,pnc,conto,contado_en")
+    .select("conteo,t_recorrido,ubicacion_id,ubicacion,calle,modulo,codigo,material,tipo_material,familia,estibas_eq,total_cajas,vencimiento,dias_para_vencer,dias_para_salir,averia,pnc,conto,contado_en,lado")
     .order("id").range(d, h));
   if (r.error) return { ...vacia, falta: /v_bodega3d_foto|does not exist|relation/i.test(r.error) };
 

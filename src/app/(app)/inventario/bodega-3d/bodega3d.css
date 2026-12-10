@@ -85,6 +85,12 @@
 .b3-dl div { display: grid; grid-template-columns: 92px 1fr; gap: 8px; font-size: .8rem }
 .b3-dl dt { color: var(--b3-gris) } .b3-dl dd { margin: 0; font-weight: 600; word-break: break-word }
 .b3-h3 { margin: 0; padding: 12px 16px 6px; font: 800 .68rem "Archivo", Arial, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--b3-gris) }
+.b3-lado { border-top: 1px solid var(--b3-linea) }
+.b3-lado header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 16px 6px; background: #fcfcfd }
+.b3-lado header b { display: block; font: 800 .86rem "Archivo", Arial, sans-serif }
+.b3-lado header small { display: block; font-size: .7rem; color: var(--b3-gris); font-variant-numeric: tabular-nums }
+.b3-lado em { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 3px 8px; border: 1px solid; border-left-width: 3px; background: #fff; font: 700 .68rem "Archivo", Arial, sans-serif; font-style: normal; white-space: nowrap }
+.b3-lado em i { width: 7px; height: 7px }
 .b3-mats { margin: 0; padding: 0 0 8px; list-style: none }
 .b3-mats li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 16px; border-bottom: 1px solid #f1f2f4 }
 .b3-mats i { width: 10px; height: 30px }

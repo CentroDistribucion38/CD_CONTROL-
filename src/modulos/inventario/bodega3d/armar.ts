@@ -1,5 +1,5 @@
 import { franja, peor } from "../riesgo";
-import { llave, type DatoModulo, type FotoBodega } from "./tipos";
+import { llave, type DatoModulo, type FotoBodega, type LadoModulo, type MaterialEnModulo } from "./tipos";
 
 /* Suma la foto (un renglón por material y ubicación) por módulo del maestro. Va aparte del servidor para poder probarla sola. */
 export type Fila = {
@@ -8,15 +8,45 @@ export type Fila = {
   estibas_eq: number | string | null; total_cajas: number | string | null;
   vencimiento: string | null; dias_para_vencer: number | null; dias_para_salir: number | null;
   averia: boolean; pnc: boolean; conto: string | null; contado_en: string | null;
+  lado?: string | null;
 };
 
-type Ubi = { id: string; bodega_id: string; clave: string; calle: string | null; modulo: string | null; capacidad: number | null; familia: string | null };
+type Ubi = { id: string; bodega_id: string; clave: string; calle: string | null; modulo: string | null; lado?: string | null; capacidad: number | null; familia: string | null };
+
+/** El lado de una ubicación: la columna `lado` del maestro o, si no la tiene, el final de la clave (E10_DER). */
+const ladoDe = (lado: string | null | undefined, clave: string | null | undefined): "IZQ" | "DER" | null => {
+  const x = (lado ?? "").toUpperCase().trim() || (/_(IZQ|DER)$/i.exec(clave ?? "")?.[1] ?? "").toUpperCase();
+  return x === "IZQ" || x === "DER" ? x : null;
+};
+
+/** Sumar un renglón a la lista de materiales (la del módulo o la de un lado). */
+function sumar(lista: MaterialEnModulo[], l: Fila, est: number, cj: number) {
+  const fr = l.tipo_material === "ENVASE" ? "sinfecha" : franja(l);
+  let mat = lista.find((x) => x.sku === l.codigo);
+  if (!mat) {
+    mat = { sku: l.codigo, nombre: l.material, tipo: l.tipo_material, familia: l.familia, estibas: 0, cajas: 0,
+      franja: fr, vence: null, diasSalir: null, averia: false, pnc: false };
+    lista.push(mat);
+  }
+  mat.estibas += est; mat.cajas += cj;
+  mat.franja = peor(mat.franja, fr);
+  const v = l.vencimiento ? l.vencimiento.slice(0, 10) : null;
+  if (v && (!mat.vence || v < mat.vence)) mat.vence = v;
+  if (l.dias_para_salir != null && (mat.diasSalir == null || l.dias_para_salir < mat.diasSalir)) mat.diasSalir = l.dias_para_salir;
+  mat.averia ||= !!l.averia; mat.pnc ||= !!l.pnc;
+}
+const ordenar = (xs: MaterialEnModulo[]) => {
+  /* Primero lo que debe salir primero (FEFO), y lo grande antes que lo chico. */
+  xs.sort((a, b) => (a.diasSalir ?? 9e9) - (b.diasSalir ?? 9e9) || b.estibas - a.estibas);
+  for (const x of xs) x.estibas = Math.round(x.estibas * 10) / 10;
+};
 const num = (x: unknown) => { const n = Number(x); return Number.isFinite(n) ? n : 0 };
 
 export function armarFoto(filas: Fila[], ubicaciones: Ubi[], bodega: { id: string; codigo: string } | null): FotoBodega {
   /* EL ESQUELETO: todos los módulos del maestro de esta bodega, aunque estén vacíos. Un módulo vacío también es un dato. */
   const modulos: Record<string, DatoModulo> = {};
   const deUbi = new Map<string, string>();     // ubicación id → llave
+  const ladoUbi = new Map<string, LadoModulo>(); // ubicación id → su lado
   for (const u of ubicaciones) {
     if (bodega && u.bodega_id !== bodega.id) continue;
     const k = llave(u.calle, u.modulo);
@@ -24,9 +54,15 @@ export function armarFoto(filas: Fila[], ubicaciones: Ubi[], bodega: { id: strin
     deUbi.set(u.id, k);
     const d = modulos[k] ?? (modulos[k] = {
       clave: k, ubicaciones: [], capacidad: null, familiaMaestro: u.familia ?? null,
-      estibas: 0, cajas: 0, materiales: [], contado: null, quien: null, dias: null,
+      estibas: 0, cajas: 0, materiales: [], lados: [], contado: null, quien: null, dias: null,
     });
     d.ubicaciones.push(u.clave);
+    const ld = ladoDe(u.lado, u.clave);
+    if (ld) {
+      const x = d.lados.find((y) => y.lado === ld) ?? (d.lados.push({ lado: ld, ubicacion: u.clave, capacidad: null, estibas: 0, materiales: [] }), d.lados[d.lados.length - 1]);
+      if (u.capacidad != null && Number(u.capacidad) > 0) x.capacidad = (x.capacidad ?? 0) + Number(u.capacidad);
+      ladoUbi.set(u.id, x);
+    }
     if (u.capacidad != null && Number(u.capacidad) > 0) d.capacidad = (d.capacidad ?? 0) + Number(u.capacidad);
     if (!d.familiaMaestro && u.familia) d.familiaMaestro = u.familia;
   }
@@ -49,19 +85,9 @@ export function armarFoto(filas: Fila[], ubicaciones: Ubi[], bodega: { id: strin
       continue;
     }
     d.estibas += est; d.cajas += cj;
-    const fr = l.tipo_material === "ENVASE" ? "sinfecha" : franja(l);
-    let mat = d.materiales.find((x) => x.sku === l.codigo);
-    if (!mat) {
-      mat = { sku: l.codigo, nombre: l.material, tipo: l.tipo_material, familia: l.familia, estibas: 0, cajas: 0,
-        franja: fr, vence: null, diasSalir: null, averia: false, pnc: false };
-      d.materiales.push(mat);
-    }
-    mat.estibas += est; mat.cajas += cj;
-    mat.franja = peor(mat.franja, fr);
-    const v = l.vencimiento ? l.vencimiento.slice(0, 10) : null;
-    if (v && (!mat.vence || v < mat.vence)) mat.vence = v;
-    if (l.dias_para_salir != null && (mat.diasSalir == null || l.dias_para_salir < mat.diasSalir)) mat.diasSalir = l.dias_para_salir;
-    mat.averia ||= !!l.averia; mat.pnc ||= !!l.pnc;
+    sumar(d.materiales, l, est, cj);
+    const ld = ladoUbi.get(l.ubicacion_id);
+    if (ld) { ld.estibas += est; sumar(ld.materiales, l, est, cj) }
     const cuando = l.contado_en ?? l.t_recorrido ?? null;
     if (cuando && (!d.contado || cuando > d.contado)) { d.contado = cuando; d.quien = l.conto ?? null }
   }
@@ -69,10 +95,10 @@ export function armarFoto(filas: Fila[], ubicaciones: Ubi[], bodega: { id: strin
   const hoy = Date.now();
   for (const d of Object.values(modulos)) {
     d.dias = d.contado ? Math.max(0, Math.floor((hoy - Date.parse(d.contado)) / 86_400_000)) : null;
-    /* Primero lo que debe salir primero (FEFO), y lo grande antes que lo chico. */
-    d.materiales.sort((a, b) => (a.diasSalir ?? 9e9) - (b.diasSalir ?? 9e9) || b.estibas - a.estibas);
+    ordenar(d.materiales);
     d.estibas = Math.round(d.estibas * 10) / 10;
-    for (const x of d.materiales) x.estibas = Math.round(x.estibas * 10) / 10;
+    d.lados.sort((a, b) => (a.lado === "IZQ" ? 0 : 1) - (b.lado === "IZQ" ? 0 : 1));
+    for (const x of d.lados) { ordenar(x.materiales); x.estibas = Math.round(x.estibas * 10) / 10 }
   }
 
   return {

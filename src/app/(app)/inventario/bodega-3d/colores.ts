@@ -14,3 +14,5 @@ export const colorSku = (sku: string) => {
   return PALETA[h % PALETA.length];
 };
 
+/* MIXEO de un lado: un solo SKU (puro), dos, o tres o más. */
+export const colorMixeo = (n: number) => (n <= 1 ? "#2f9e44" : n === 2 ? "#f2a900" : "#e03131");

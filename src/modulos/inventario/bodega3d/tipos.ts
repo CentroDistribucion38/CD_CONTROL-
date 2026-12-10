@@ -57,6 +57,17 @@ export type MaterialEnModulo = {
   pnc: boolean;
 };
 
+/** Un lado de un módulo (la ubicación _DER o _IZQ del maestro): lo que tiene ese lado solo. */
+export type LadoModulo = {
+  lado: "IZQ" | "DER";
+  /** La ubicación del maestro, p. ej. «E10_DER». */
+  ubicacion: string;
+  capacidad: number | null;
+  estibas: number;
+  /** Ordenados como los del módulo (FEFO). Más de un SKU = lado mixeado. */
+  materiales: MaterialEnModulo[];
+};
+
 /** Lo que dice el inventario de un módulo del maestro (sus dos lados juntos). */
 export type DatoModulo = {
   /** calle|módulo, p. ej. «B|30», «EST|4», «C|28A». */
@@ -69,6 +80,8 @@ export type DatoModulo = {
   estibas: number;
   cajas: number;
   materiales: MaterialEnModulo[];
+  /** Cada lado por aparte (vacío si el maestro no separa el módulo en _DER e _IZQ). */
+  lados: LadoModulo[];
   /** Cuándo se contó por última vez (ISO) y quién; de la foto o, si no salió en ella, del maestro de «sin contar». */
   contado: string | null;
   quien: string | null;
