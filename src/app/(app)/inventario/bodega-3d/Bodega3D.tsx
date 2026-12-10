@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as EvPuntero, type MouseEvent as EvRaton } from "react";
 import type { FotoBodega, Plano, DatoModulo } from "@/modulos/inventario/bodega3d/tipos";
 import { llave } from "@/modulos/inventario/bodega3d/tipos";
 import type { PlanoCrudo } from "@/modulos/inventario/bodega3d/plano";
 import type { Escena, Modo, Vista } from "./escena";
 import { COLOR_FRANJA, colorConteo, colorOcupacion, colorSku } from "./colores";
+import { Minimapa } from "./Minimapa";
 
 /* =====================================================================
    INVENTARIO · BODEGA 3D — la AG22 · Bodega 38 como es, con lo que tiene.
@@ -52,6 +53,7 @@ export function Bodega3D({ foto }: Props) {
   const [resaltar, setResaltar] = useState<{ que: string; ids: Set<string> } | null>(null);
   const [pasa, setPasa] = useState<{ id: string; x: number; y: number } | null>(null);
   const [lista, setLista] = useState(true);
+  const [calle, setCalle] = useState<string | null>(null);
   /* En el celular la leyenda arranca cerrada: tapa media bodega. */
   useEffect(() => { if (window.innerWidth < 640) setLista(false) }, []);
 
@@ -64,6 +66,14 @@ export function Bodega3D({ foto }: Props) {
     return () => { vivo = false };
   }, []);
 
+  /* LAS CALLES del plano, en el orden en que se recorren: A, B, C, D, E, ES y los pasivos (P). */
+  const calles = useMemo(() => {
+    const orden = ["A", "B", "C", "D", "E", "EST", "P"];
+    const pos = (c: string) => { const i = orden.indexOf(c); return i < 0 ? 99 : i };
+    return [...new Set((plano?.modulos ?? []).map((m) => m.calle))].sort((a, b) => pos(a) - pos(b) || a.localeCompare(b));
+  }, [plano]);
+  const calleTxt = (c: string) => (c === "EST" ? "ES" : c);
+
   /* Lo del maestro, por módulo del plano. */
   const datoDe = useMemo(() => {
     const m = new Map<string, DatoModulo | undefined>();
@@ -75,8 +85,10 @@ export function Bodega3D({ foto }: Props) {
   const k = useMemo(() => {
     let est = 0, cap = 0, estConCap = 0, libres = 0, pasados = 0, riesgo = 0, viejos = 0, nunca = 0, novedades = 0;
     const idsPasados = new Set<string>(), idsViejos = new Set<string>(), idsRiesgo = new Set<string>(), idsNov = new Set<string>();
+    const calleDe = new Map((plano?.modulos ?? []).map((m) => [m.id, m.calle]));
     for (const [id, d] of datoDe) {
       if (!d) continue;
+      if (calle && calleDe.get(id) !== calle) continue;
       est += d.estibas;
       if (d.capacidad) {
         cap += d.capacidad; estConCap += d.estibas;
@@ -92,7 +104,7 @@ export function Bodega3D({ foto }: Props) {
     }
     const fuera = foto.fuera.reduce((s, f) => s + f.estibas, 0);
     return { est, cap, ocup: cap ? estConCap / cap : 0, libres, pasados, riesgo, viejos, nunca, novedades, fuera, idsPasados, idsViejos, idsRiesgo, idsNov };
-  }, [datoDe, foto.fuera]);
+  }, [datoDe, foto.fuera, calle, plano]);
 
   /* LA ESCENA: se arma una vez, con el plano. */
   useEffect(() => {
@@ -109,7 +121,7 @@ export function Bodega3D({ foto }: Props) {
         e.alTocar = (id) => setSel(id);
         e.alPasar = (id, x, y) => setPasa(id ? { id, x, y } : null);
         esc.current = e;
-        e.pintar({ modo: "ocupacion", datos: foto.modulos, sku: null, resaltar: null });
+        e.pintar({ modo: "ocupacion", datos: foto.modulos, sku: null, resaltar: null, calle: null });
       } catch {
         setError("Este equipo no pudo abrir el 3D (WebGL apagado o sin memoria).");
       }
@@ -122,11 +134,51 @@ export function Bodega3D({ foto }: Props) {
   const primera = useRef(true);
   useEffect(() => {
     if (primera.current) { primera.current = false; return }
-    esc.current?.pintar({ modo, datos: foto.modulos, sku, resaltar: resaltar?.ids ?? null });
-  }, [modo, sku, resaltar, foto.modulos]);
+    esc.current?.pintar({ modo, datos: foto.modulos, sku, resaltar: resaltar?.ids ?? null, calle });
+  }, [modo, sku, resaltar, calle, foto.modulos]);
+  const escogerCalle = (c: string | null) => {
+    setCalle(c);
+    if (c) esc.current?.enfocarCalle(c);
+    else if (!esc.current?.caminando) esc.current?.vista("aerea");
+  };
 
   useEffect(() => { esc.current?.escoger(sel) }, [sel]);
-  useEffect(() => { const t = (ev: KeyboardEvent) => { if (ev.key === "Escape") { setSel(null); setAbierta(false) } }; window.addEventListener("keydown", t); return () => window.removeEventListener("keydown", t) }, []);
+
+  /* EL TECLADO AL CAMINAR: flechas o WASD, Q/E de lado, Shift corre, Esc sale. No se roba las teclas de la búsqueda. */
+  const caminando = vista === "recorrido";
+  const [ayuda, setAyuda] = useState(false);
+  useEffect(() => {
+    if (!caminando) return;
+    setAyuda(true);
+    const fuera = window.setTimeout(() => setAyuda(false), 7000);
+    const propias = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE", "ShiftLeft", "ShiftRight"]);
+    const escribiendo = (ev: KeyboardEvent) => { const t = ev.target as HTMLElement | null; return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable) };
+    const abajo = (ev: KeyboardEvent) => {
+      if (escribiendo(ev) || !propias.has(ev.code)) return;
+      ev.preventDefault(); setAyuda(false);
+      esc.current?.tecla(ev.code, true);
+    };
+    const arriba = (ev: KeyboardEvent) => { if (propias.has(ev.code)) esc.current?.tecla(ev.code, false) };
+    window.addEventListener("keydown", abajo);
+    window.addEventListener("keyup", arriba);
+    return () => { window.clearTimeout(fuera); window.removeEventListener("keydown", abajo); window.removeEventListener("keyup", arriba) };
+  }, [caminando]);
+  const cambiarVista = (v: Vista) => { setVista(v); esc.current?.vista(v) };
+  /* Un botón del mando: se mueve mientras se mantiene apretado (dedo o ratón). */
+  const boton = (m: { av?: number; gi?: number; la?: number }) => ({
+    onPointerDown: (e: EvPuntero) => { e.preventDefault(); (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); setAyuda(false); esc.current?.mando(m) },
+    onPointerUp: () => esc.current?.mando(null), onPointerCancel: () => esc.current?.mando(null), onLostPointerCapture: () => esc.current?.mando(null),
+    onContextMenu: (e: EvRaton) => e.preventDefault(),
+  });
+  useEffect(() => {
+    const t = (ev: KeyboardEvent) => {
+      if (ev.key !== "Escape") return;
+      setAbierta(false);
+      /* Esc primero cierra la ficha; si no hay ficha y se está caminando, sale del recorrido. */
+      setSel((s) => { if (!s && esc.current?.caminando) { setVista("aerea"); esc.current?.vista("aerea") } return null });
+    };
+    window.addEventListener("keydown", t); return () => window.removeEventListener("keydown", t)
+  }, []);
 
   /* LA BÚSQUEDA: por módulo («B30»), por SKU o por nombre de producto. */
   const opciones = useMemo(() => {
@@ -151,7 +203,7 @@ export function Bodega3D({ foto }: Props) {
     const nom = [...datoDe.values()].flatMap((d) => d?.materiales ?? []).find((x) => x.sku === o.id)?.nombre ?? "";
     setBusca(`${o.id} · ${nom}`);
     setSel(null);
-    esc.current?.vista("aerea");
+    if (!esc.current?.caminando) esc.current?.vista("aerea");
   };
   const limpiar = () => { setBusca(""); setSku(null); setResaltar(null) };
 
@@ -185,6 +237,7 @@ export function Bodega3D({ foto }: Props) {
     setModo(m); setSku(null); setBusca("");
     setResaltar(ids && ids.size ? { que, ids } : null);
     setSel(null);
+    setVista("aerea");
     esc.current?.vista("aerea");
   };
 
@@ -254,17 +307,51 @@ export function Bodega3D({ foto }: Props) {
           )}
         </div>
         <div className="b3-seg" role="group" aria-label="Vista">
-          {([["aerea", "Aérea"], ["plano", "Plano"], ["piso", "A piso"]] as [Vista, string][]).map(([v, t]) => (
-            <button key={v} type="button" aria-pressed={vista === v} onClick={() => { setVista(v); esc.current?.vista(v) }}>{t}</button>
+          {([["aerea", "Aérea"], ["plano", "Plano"], ["recorrido", "Recorrer"]] as [Vista, string][]).map(([v, t]) => (
+            <button key={v} type="button" aria-pressed={vista === v} onClick={() => cambiarVista(v)} className={v === "recorrido" ? "b3-recorrer" : undefined}>
+              {v === "recorrido" && <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="4.5" r="2.3" fill="currentColor" /><path d="M9.5 8.5h5l1.2 6h-1.9l-.8 7h-2l-.8-7H8.3z" fill="currentColor" /></svg>}
+              {t}
+            </button>
           ))}
         </div>
       </div>
 
+      <div className="b3-calles" role="group" aria-label="Filtrar por calle">
+        <span>Calle</span>
+        <button type="button" aria-pressed={!calle} onClick={() => escogerCalle(null)}>Todas</button>
+        {calles.map((c) => {
+          const ms = plano?.modulos.filter((m) => m.calle === c) ?? [];
+          let e = 0, cap = 0;
+          for (const m of ms) { const d = datoDe.get(m.id); if (d) { e += d.estibas; if (d.capacidad) cap += d.capacidad } }
+          return (
+            <button key={c} type="button" aria-pressed={calle === c} onClick={() => escogerCalle(calle === c ? null : c)} title={`Calle ${calleTxt(c)}: ${ms.length} módulos`}>
+              <b>{calleTxt(c)}</b>{cap ? <small>{pct(e / cap)}</small> : null}
+            </button>
+          );
+        })}
+      </div>
+
       <div className={"b3-cuerpo" + (ficha ? " con-ficha" : "")}>
-        <div className="b3-lienzo">
+        <div className={"b3-lienzo" + (caminando ? " caminando" : "")}>
           <div ref={caja} className="b3-gl" />
+          {caminando && (<>
+            <button type="button" className="b3-salir" onClick={() => cambiarVista("aerea")}>← Salir del recorrido</button>
+            {ayuda && <p className="b3-ayuda" role="status"><b>Arrastra</b> para mirar · <b>toca el piso</b> para caminar hasta ahí · <b>toca un módulo</b> para ver qué tiene · flechas o <b>W A S D</b></p>}
+            <div className="b3-mando" role="group" aria-label="Caminar">
+              <button type="button" aria-label="Girar a la izquierda" {...boton({ gi: 1 })}>↺</button>
+              <button type="button" aria-label="Adelante" className="fuerte" {...boton({ av: 1 })}>▲</button>
+              <button type="button" aria-label="Girar a la derecha" {...boton({ gi: -1 })}>↻</button>
+              <button type="button" aria-label="Un paso a la izquierda" {...boton({ la: -1 })}>◀</button>
+              <button type="button" aria-label="Atrás" {...boton({ av: -1 })}>▼</button>
+              <button type="button" aria-label="Un paso a la derecha" {...boton({ la: 1 })}>▶</button>
+            </div>
+            {plano && <Minimapa plano={plano} esc={esc} datos={datoDe} modo={modo} />}
+          </>)}
           {!plano && !error && <p className="b3-msg">Armando la bodega…</p>}
           {error && <p className="b3-msg mal">{error}</p>}
+          {calle && !sku && !resaltar && !caminando && (
+            <p className="b3-filtro">Calle <b>{calleTxt(calle)}</b> · {nf.format(k.est)} de {nf.format(k.cap)} estibas · {pct(k.ocup)}<button type="button" onClick={() => escogerCalle(null)}>Ver todas</button></p>
+          )}
           {(sku || resaltar) && (
             <p className="b3-filtro">
               {sku ? <>Mostrando solo <b>{busca || sku}</b></> : resaltar?.que === "pasados" ? <>Resaltados los <b>{resaltar.ids.size}</b> módulos pasados de capacidad</>
