@@ -85,7 +85,8 @@ export class Escena {
   private pos = new THREE.Vector3();
   private teclas = new Set<string>();
   private mandoUI = { av: 0, gi: 0, la: 0 };
-  private andar: { t0: number; dur: number; p0: THREE.Vector3; p1: THREE.Vector3; y0?: number; y1?: number; salto: boolean } | null = null;
+  private andar: { t0: number; dur: number; p0: THREE.Vector3; p1: THREE.Vector3; y0?: number; y1?: number; c0?: number; c1?: number; salto: boolean } | null = null;
+  private escogido = -1;
   private entrada: { t0: number; dur: number; p0: THREE.Vector3; q0: THREE.Quaternion } | null = null;
   private arrastre: { x: number; y: number; yaw: number; pitch: number } | null = null;
   private aro: THREE.Group;
@@ -407,13 +408,19 @@ export class Escena {
       const d = k ? p.datos[k] : undefined;
       if (p.calle && m.calle !== p.calle) return;
       const apagado = (p.sku != null && !(d?.materiales.some((x) => x.sku === p.sku))) || (p.resaltar != null && !p.resaltar.has(m.id));
-      const s = this.letrero(m.id, { fondo: apagado ? "#f1f3f5" : "#ffffff", tinta: apagado ? "#adb5bd" : "#141414", alto: 56, linea: apagado ? undefined : "#f2a900" });
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: s.tex, depthTest: true, transparent: true }));
-      const alto = 1.05;
+      /* CON UN FILTRO (SKU o resaltados), los módulos que sí cumplen llevan un letrero grande que se lee a
+         cualquier distancia y por encima de los arrumes, con lo que hay del SKU: así se distingue A10 de A26. */
+      const destaca = !apagado && (p.sku != null || p.resaltar != null);
+      const est = p.sku != null ? (d?.materiales ?? []).filter((x) => x.sku === p.sku).reduce((t, x) => t + x.estibas, 0) : 0;
+      const txt = destaca && p.sku != null ? `${m.id} · ${new Intl.NumberFormat("es-CO", { maximumFractionDigits: 1 }).format(est)} est.` : m.id;
+      const s = this.letrero(txt, { fondo: apagado ? "#f1f3f5" : "#ffffff", tinta: apagado ? "#adb5bd" : "#141414", alto: destaca ? 64 : 56, linea: apagado ? undefined : "#f2a900" });
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: s.tex, depthTest: !destaca, transparent: true, sizeAttenuation: !destaca }));
+      /* Tamaño fijo en pantalla (≈ 30 px de alto) para los destacados; en metros para los demás. */
+      const alto = destaca ? 0.034 : 1.05;
       sp.scale.set((s.w / s.h) * alto, alto, 1);
       const b = this.cajasMod[i], c = b.getCenter(new THREE.Vector3());
-      sp.position.set(c.x, this.altoMod[i] * (ALTO_ESTIBA + HUECO) + 1.6, c.z);
-      sp.renderOrder = 10;
+      sp.position.set(c.x, this.altoMod[i] * (ALTO_ESTIBA + HUECO) + (destaca ? 2.4 : 1.6), c.z);
+      sp.renderOrder = destaca ? 20 : 10;
       this.rotulos.add(sp);
     });
   }
@@ -421,6 +428,7 @@ export class Escena {
   /* ------------------------------------------------------------------ selección y cámara */
   escoger(id: string | null, volar = true) {
     const i = id ? this.plano.modulos.findIndex((m) => m.id === id) : -1;
+    this.escogido = i;
     if (i < 0) { this.marco.visible = false; this.pedir(); return }
     this.ponerContorno(this.marco, i, 0.5);
     if (volar && this.paseo) { this.irAlFrente(i); this.pedir(); return }
@@ -437,8 +445,9 @@ export class Escena {
 
   private ponerContorno(l: THREE.LineSegments, i: number, pad: number) {
     const b = this.cajasMod[i], c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3());
-    const h = this.altoMod[i] * (ALTO_ESTIBA + HUECO) + 0.3;
-    l.position.set(c.x, h / 2, c.z);
+    /* Caminando, el contorno va pintado en el piso: una caja de líneas alrededor tapa la vista de cerca. */
+    const h = this.paseo ? 0.1 : this.altoMod[i] * (ALTO_ESTIBA + HUECO) + 0.3;
+    l.position.set(c.x, this.paseo ? 0.06 : h / 2, c.z);
     l.scale.set(s.x + pad * 2, h, s.z + pad * 2);
     l.visible = true;
   }
@@ -506,10 +515,10 @@ export class Escena {
 
   /** Entrar a caminar: frente al módulo escogido, o en el pasillo central mirando hacia la bodega. */
   entrar(x?: number, z?: number) {
-    const i = this.marco.visible ? this.cajasMod.findIndex((b) => Math.abs(b.getCenter(new THREE.Vector3()).x - this.marco.position.x) < 0.01 && Math.abs(b.getCenter(new THREE.Vector3()).z - this.marco.position.z) < 0.01) : -1;
-    let px: number, pz: number, yaw: number;
+    const i = this.marco.visible ? this.escogido : -1;
+    let px: number, pz: number, yaw: number, pitch = -0.06;
     if (x != null && z != null) { [px, pz] = this.acomodar(x, z); yaw = this.yaw }
-    else if (i >= 0) { const f = this.frente(i); px = f.x; pz = f.z; yaw = f.yaw }
+    else if (i >= 0) { const f = this.frente(i); px = f.x; pz = f.z; yaw = f.yaw; pitch = f.pitch }
     else { [px, pz] = this.acomodar(this.centro.x, this.centro.z + this.radio * 0.42); yaw = 0 }
     const p0 = this.camera.position.clone(), q0 = this.camera.quaternion.clone();
     this.paseo = true;
@@ -517,7 +526,8 @@ export class Escena {
     this.camera.fov = 68; this.camera.updateProjectionMatrix();
     this.scene.fog = new THREE.Fog("#eef1f4", 60, 190);
     this.hover.visible = false;
-    this.pos.set(px, OJOS, pz); this.yaw = yaw; this.pitch = -0.06;
+    this.pos.set(px, OJOS, pz); this.yaw = yaw; this.pitch = pitch;
+    if (this.marco.visible && this.escogido >= 0) this.ponerContorno(this.marco, this.escogido, 0.5);
     if (this.quieto) this.orientar();
     else this.entrada = { t0: performance.now(), dur: 1300, p0, q0 };
     this.avisarPosicion();
@@ -535,30 +545,43 @@ export class Escena {
     this.controls.target.copy(this.pos.clone().setY(0).add(dir.multiplyScalar(6)));
     this.controls.enabled = true;
     this.controls.update();
+    if (this.marco.visible && this.escogido >= 0) this.ponerContorno(this.marco, this.escogido, 0.5);
     this.pedir();
   }
 
-  /** El punto del pasillo delante de un módulo (el lado libre más cercano) y el rumbo para mirarlo. */
+  /** DÓNDE PARARSE PARA VER UN MÓDULO: en el pasillo que tiene al lado, de frente y a una distancia en que
+      se ve el arrume completo. De los cuatro lados escoge el que da a un pasillo de verdad (el más despejado);
+      si el pasillo es angosto, se para lo más atrás que puede. Mira al centro del módulo, un poco hacia arriba si es alto. */
   private frente(i: number) {
     const b = this.cajasMod[i], c = b.getCenter(new THREE.Vector3());
-    const cand: [number, number][] = [[c.x, b.max.z + 2.6], [c.x, b.min.z - 2.6], [b.max.x + 2.6, c.z], [b.min.x - 2.6, c.z]];
+    const alto = this.altoMod[i] * (ALTO_ESTIBA + HUECO);
+    const ideal = Math.max(3.4, alto * 0.75 + 1.4);
     const desde = this.paseo ? this.pos : this.camera.position;
-    let best: [number, number] | null = null, bd = Infinity;
-    for (const [x, z] of cand) {
-      if (!this.libre(x, z)) continue;
-      const d = Math.hypot(x - desde.x, z - desde.z);
-      if (d < bd) { bd = d; best = [x, z] }
+    const lados: [number, number, number, number][] = [[0, 1, c.x, b.max.z], [0, -1, c.x, b.min.z], [1, 0, b.max.x, c.z], [-1, 0, b.min.x, c.z]];
+    let best: { x: number; z: number; fx: number; fz: number; pts: number } | null = null;
+    for (const [nx, nz, fx, fz] of lados) {
+      /* Lo despejado delante de esa cara (hasta 14 m). */
+      let L = 0;
+      for (let t = 0.5; t <= 14; t += 0.25) { if (!this.libre(fx + nx * t, fz + nz * t)) break; L = t }
+      if (L < 0.5) continue;
+      /* En un pasillo angosto se para lo más atrás que puede (contra el arrume de enfrente) para ver más. */
+      const d = Math.min(ideal, L);
+      const x = fx + nx * d, z = fz + nz * d;
+      const pts = Math.min(L, 9) * 3 + (d >= ideal - 0.01 ? 4 : 0) - Math.hypot(x - desde.x, z - desde.z) * 0.03;
+      if (!best || pts > best.pts) best = { x, z, fx, fz, pts };
     }
-    const [x, z] = best ?? this.acomodar(c.x, b.max.z + 2.6);
-    return { x, z, yaw: Math.atan2(-(c.x - x), -(c.z - z)) };
+    if (!best) { const [x, z] = this.acomodar(c.x, b.max.z + ideal); best = { x, z, fx: c.x, fz: b.max.z, pts: 0 } }
+    const dist = Math.max(0.5, Math.hypot(best.fx - best.x, best.fz - best.z));
+    const pitch = Math.max(-0.1, Math.min(0.42, Math.atan2(alto * 0.5 - OJOS, dist)));
+    return { x: best.x, z: best.z, yaw: Math.atan2(-(c.x - best.x), -(c.z - best.z)), pitch };
   }
   private irAlFrente(i: number) {
     const f = this.frente(i);
-    this.irA(f.x, f.z, f.yaw);
+    this.irA(f.x, f.z, f.yaw, f.pitch);
   }
 
   /** Caminar hasta un punto (tocar el piso o el minimapa). Si hay arrumes en medio, se salta por encima. */
-  irA(x: number, z: number, yaw?: number) {
+  irA(x: number, z: number, yaw?: number, pitch?: number) {
     if (!this.paseo) { this.entrar(x, z); return }
     const [tx, tz] = this.acomodar(x, z);
     const d = Math.hypot(tx - this.pos.x, tz - this.pos.z);
@@ -568,7 +591,7 @@ export class Escena {
       if (!this.libre(this.pos.x + (tx - this.pos.x) * u, this.pos.z + (tz - this.pos.z) * u)) { tapado = true; break }
     }
     const dur = this.quieto ? 0 : Math.min(1800, Math.max(350, d * (tapado ? 22 : 60)));
-    this.andar = { t0: performance.now(), dur, p0: this.pos.clone(), p1: new THREE.Vector3(tx, OJOS, tz), y0: this.yaw, y1: yaw, salto: tapado };
+    this.andar = { t0: performance.now(), dur, p0: this.pos.clone(), p1: new THREE.Vector3(tx, OJOS, tz), y0: this.yaw, y1: yaw, c0: this.pitch, c1: pitch, salto: tapado };
     this.pedir();
   }
 
@@ -734,6 +757,7 @@ export class Escena {
             dy = Math.atan2(Math.sin(dy), Math.cos(dy));
             this.yaw = a.y0 + dy * e;
           }
+          if (a.c1 != null && a.c0 != null) this.pitch = a.c0 + (a.c1 - a.c0) * e;
           if (k >= 1) { this.andar = null; this.pos.y = OJOS }
           cambio = true;
         }
