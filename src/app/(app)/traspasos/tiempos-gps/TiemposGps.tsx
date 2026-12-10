@@ -442,7 +442,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
     const j = r ? ((await r.json().catch(() => ({}))) as { error?: string; nuevas?: number; omitidas?: number; total?: number }) : { error: "Sin conexión con el servidor." };
     setOcupado(false);
     if (j.error) { setMal(j.error); return }
-    setOk(`De Traccar: ${j.nuevas ?? 0} ${j.nuevas === 1 ? "zona nueva" : "zonas nuevas"}${j.omitidas ? ` (${j.omitidas} ya estaban o no sirven como zona)` : ""}.`);
+    setOk(`Del servidor GPS: ${j.nuevas ?? 0} ${j.nuevas === 1 ? "zona nueva" : "zonas nuevas"}${j.omitidas ? ` (${j.omitidas} ya estaban o no sirven como zona)` : ""}.`);
     await cargar(); setAjuste((n) => n + 1);
   }
   /** Quitar una placa de la lista y del mapa (una escrita mal, una prueba, un celular que ya no se usa). Su historia
@@ -614,8 +614,8 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
         </div>
       </header>
 
-      {enDemo && <p className="tg-aviso" role="note"><b>MODO DEMO.</b> Todavía nadie está compartiendo su ubicación: estos vehículos son simulados (el reloj corre 20 veces más rápido) y nada se guarda. Para verlo de verdad, el conductor abre <b>Traspasos → Compartir ubicación</b> en su celular (o se conecta Traccar). Las zonas sí son de verdad: dibújalas en la pestaña «Zonas».</p>}
-      {conectado && nVeh === 0 && <p className="tg-aviso" role="status">Traccar conectado. Esperando la primera posición de los equipos…</p>}
+      {enDemo && <p className="tg-aviso" role="note"><b>MODO DEMO.</b> Todavía nadie está compartiendo su ubicación: estos vehículos son simulados (el reloj corre 20 veces más rápido) y nada se guarda. Para verlo de verdad, el conductor abre <b>Traspasos → Compartir ubicación</b> en su celular. Las zonas sí son de verdad: dibújalas en la pestaña «Zonas».</p>}
+      {conectado && nVeh === 0 && <p className="tg-aviso" role="status">Servidor GPS conectado. Esperando la primera posición de los equipos…</p>}
       {mal && <p className="tg-aviso mal" role="alert">{mal}</p>}
       {ok && <p className="tg-aviso bien" role="status">{ok}</p>}
 
@@ -882,7 +882,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
                   <button type="button" className="tg-btn fuerte" disabled={!!dibujo || !!nueva || !!editar} onClick={nuevaPorDireccion}>⌖ Zona por dirección</button>
                   <button type="button" className="tg-btn" disabled={!!dibujo || !!nueva || !!editar} onClick={() => { setOk(null); setMal(null); setDibujo("rect") }}>▭ Dibujar rectángulo</button>
                   <button type="button" className="tg-btn" disabled={!!dibujo || !!nueva || !!editar} onClick={() => { setOk(null); setMal(null); setDibujo("poli") }}>⬠ Dibujar polígono</button>
-                  {conectado && <button type="button" className="tg-btn plano" disabled={ocupado} onClick={() => void traerDeTraccar()}>Traer las de Traccar</button>}
+                  {conectado && <button type="button" className="tg-btn plano" disabled={ocupado} onClick={() => void traerDeTraccar()}>Traer del servidor GPS</button>}
                 </div>
               ) : <p className="tg-nota">Solo ves las zonas. Para dibujarlas hace falta permiso de edición en esta pantalla (Admin → Roles).</p>}
 

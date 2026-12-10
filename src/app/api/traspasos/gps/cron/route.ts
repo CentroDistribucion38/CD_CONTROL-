@@ -40,7 +40,7 @@ async function atender(req: Request) {
     if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.estado });
     return NextResponse.json({ conectado: true, ...r });
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : "No se pudo hablar con Traccar." }, { status: 502 });
+    return NextResponse.json({ error: e instanceof Error ? e.message : "No se pudo hablar con el servidor GPS." }, { status: 502 });
   }
 }
 
