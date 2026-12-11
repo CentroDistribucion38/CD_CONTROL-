@@ -13,6 +13,10 @@ export type Fila = {
 
 type Ubi = { id: string; bodega_id: string; clave: string; calle: string | null; modulo: string | null; lado?: string | null; capacidad: number | null; familia: string | null };
 
+/** NO SON DE LA AG22: EXPORTACIÓN (AG17), BTS (AG16), FÁBRICA (AG18) y CARNAVAL (AG07) son almacenes aparte aunque se cuenten en el
+    mismo recorrido; no van en la Bodega 3D ni en «fuera del plano». */
+const OTRO_ALMACEN = /^(EXPORTACI[OÓ]N|BTS|F[AÁ]BRICA|CARNAVAL)/i;
+
 /** El lado de una ubicación: la columna `lado` del maestro o, si no la tiene, el final de la clave (E10_DER). */
 const ladoDe = (lado: string | null | undefined, clave: string | null | undefined): "IZQ" | "DER" | null => {
   const x = (lado ?? "").toUpperCase().trim() || (/_(IZQ|DER)$/i.exec(clave ?? "")?.[1] ?? "").toUpperCase();
@@ -49,6 +53,7 @@ export function armarFoto(filas: Fila[], ubicaciones: Ubi[], bodega: { id: strin
   const ladoUbi = new Map<string, LadoModulo>(); // ubicación id → su lado
   for (const u of ubicaciones) {
     if (bodega && u.bodega_id !== bodega.id) continue;
+    if (OTRO_ALMACEN.test(u.calle ?? "") || OTRO_ALMACEN.test(u.clave)) continue;
     const k = llave(u.calle, u.modulo);
     if (!k) continue;
     deUbi.set(u.id, k);
@@ -72,6 +77,7 @@ export function armarFoto(filas: Fila[], ubicaciones: Ubi[], bodega: { id: strin
   const recorridos = new Set<string>();
   let desde: string | null = null, hasta: string | null = null;
   for (const l of filas) {
+    if (OTRO_ALMACEN.test(l.calle ?? "") || OTRO_ALMACEN.test(l.ubicacion ?? "")) continue;
     const t = l.t_recorrido?.slice(0, 10) ?? null;
     if (t) { if (!desde || t < desde) desde = t; if (!hasta || t > hasta) hasta = t }
     recorridos.add(l.conteo);
