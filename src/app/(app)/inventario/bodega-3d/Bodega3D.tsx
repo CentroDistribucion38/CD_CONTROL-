@@ -549,7 +549,7 @@ export function Bodega3D({ foto }: Props) {
         {ficha && (
           <aside className="b3-ficha" aria-label={`Módulo ${ficha.id}`}>
             <div className="b3-ficha-cab">
-              <div><p className="b3-ojo">Módulo</p><h2>{ficha.id}</h2>{dato?.familiaMaestro && <small>{dato.familiaMaestro}</small>}</div>
+              <div><p className="b3-ojo">Módulo</p><h2>{ficha.id}</h2>{dato?.familiaMaestro && <small>{dato.familiaMaestro}</small>}{ficha.conf && <small className="b3-conf">Posición por confirmar en piso</small>}</div>
               <button type="button" onClick={() => setSel(null)} aria-label="Cerrar la ficha">×</button>
             </div>
             {!dato ? (
