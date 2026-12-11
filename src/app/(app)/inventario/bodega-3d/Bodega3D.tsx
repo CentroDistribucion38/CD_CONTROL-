@@ -395,7 +395,7 @@ export function Bodega3D({ foto }: Props) {
         )}
       </header>
 
-      {foto.falta && <p className="b3-aviso mal">Falta preparar el inventario en Supabase: sin él no hay qué pintar.</p>}
+      {foto.falta && <p className="b3-aviso mal">{foto.error ? <>No se pudo leer el conteo. La base respondió: <b>{foto.error}</b></> : "Falta preparar el inventario en Supabase: sin él no hay qué pintar."}</p>}
 
       <section className="b3-kpis" aria-label="Resumen de la bodega">
         <button type="button" className={modo === "ocupacion" && !resaltar ? "on" : ""} onClick={() => irA("ocupacion", null, "")}>

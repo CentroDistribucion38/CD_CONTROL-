@@ -105,6 +105,8 @@ export type FotoBodega = {
   pedido?: string | null;
   /** Los días con conteos cerrados (últimos 120), para escoger otro. */
   dias?: { dia: string; recorridos: number; ubicaciones: number }[];
+  /** Lo que respondió la base si no se pudo leer (solo lo ve quien manda: la pantalla está en pruebas). */
+  error?: string;
 };
 
 /** La llave común entre el plano y el maestro: «B|30», «EST|4», «C|28A». */
