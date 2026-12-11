@@ -44,8 +44,9 @@ export async function fotoBodega3D(dia?: string | null): Promise<FotoBodega> {
   const pedido = dia && /^\d{4}-\d{2}-\d{2}$/.test(dia) ? dia : hoyCo();
   const usar = dias.some((d) => d.dia === pedido) ? pedido : (dias[0]?.dia ?? pedido);
 
+  /* Sin .select() ni .order(): PostgREST no deja nombrar columnas del resultado de esta función (devuelve filas de
+     la vista y las busca como «v_bodega3d_foto.columna»). El orden viene de la función. */
   const r = await todas<Fila>((d, h) => supabase.rpc("bodega3d_foto_dia", { p_dia: usar, p_bodega: bodega?.id ?? null })
-    .select("conteo,t_recorrido,ubicacion_id,ubicacion,calle,modulo,codigo,material,tipo_material,familia,estibas_eq,total_cajas,vencimiento,dias_para_vencer,dias_para_salir,averia,pnc,conto,contado_en,lado")
     .range(d, h) as unknown as PromiseLike<{ data: Fila[] | null; error: { message: string } | null }>);
   if (r.error) return { ...vacia, falta: true, error: `Conteo del ${usar}: ${r.error}`, dias };
 
