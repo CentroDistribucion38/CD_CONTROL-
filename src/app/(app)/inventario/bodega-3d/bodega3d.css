@@ -106,6 +106,7 @@
 .b3-ficha-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 14px 16px 10px; border-bottom: 1px solid var(--b3-linea) }
 .b3-ficha-cab h2 { margin: 2px 0 0; font: 800 1.9rem/1 "Archivo", Arial, sans-serif }
 .b3-ficha-cab small { display: block; margin-top: 4px; font-size: .74rem; color: var(--b3-gris); text-transform: uppercase; letter-spacing: .06em }
+.b3-ficha-cab small.b3-conf { display: inline-block; margin-top: 6px; padding: 2px 6px; border: 1px solid #d99a00; color: #8a5a00; background: #fff8e6; text-transform: none; letter-spacing: 0 }
 .b3-ficha-cab button { width: 36px; height: 36px; border: 1px solid var(--b3-linea); background: #fff; font-size: 1.2rem; cursor: pointer }
 .b3-cap { padding: 12px 16px; border-bottom: 1px solid var(--b3-linea); display: grid; gap: 6px }
 .b3-cap b { font: 800 1.6rem/1 "Archivo", Arial, sans-serif; font-variant-numeric: tabular-nums }

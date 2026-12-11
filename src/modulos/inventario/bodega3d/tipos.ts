@@ -22,6 +22,8 @@ export type ModuloPlano = {
   /** El color del plano (sin «#»). */
   color: string;
   celdas: Celda[];
+  /** Posición puesta para cuadrar con el maestro (el dibujo traía menos módulos): falta confirmarla en piso. */
+  conf?: boolean;
 };
 
 export type Plano = {
