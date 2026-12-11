@@ -9,14 +9,14 @@ export const dynamic = "force-dynamic";
  * INVENTARIO · BODEGA 3D.
  *
  * La AG22 · Bodega 38 en 3D: el plano del layout 2026 (a piso, no
- * estantería) con lo último contado de cada ubicación encima. Se alimenta
+ * estantería) con lo contado EL DÍA escogido encima (por defecto hoy; `?dia=AAAA-MM-DD` para otro). Se alimenta
  * de los inventarios —lo último contado en cada ubicación— y no tiene datos propios:
  * si algo se ve raro aquí, está raro en el conteo.
  *
  * POR AHORA SOLO PARA QUIEN MANDA (`soloManda` en el registro): está en
  * pruebas y nadie más la ve hasta que se decida mostrarla.
  */
-export default async function Bodega3DPage() {
+export default async function Bodega3DPage({ searchParams }: { searchParams: Promise<{ dia?: string }> }) {
   const p = await misPermisos();
   if (!p.manda) {
     return (
@@ -25,6 +25,7 @@ export default async function Bodega3DPage() {
       </div>
     );
   }
-  const foto = await fotoBodega3D();
+  const { dia } = await searchParams;
+  const foto = await fotoBodega3D(dia);
   return <Bodega3D foto={foto} />;
 }

@@ -99,6 +99,12 @@ export type FotoBodega = {
   /** Lo contado en ubicaciones que no están en el plano (FÁBRICA, BAHÍA, CARPA, EXPORTACIÓN…). */
   fuera: { calle: string; estibas: number; cajas: number; ubicaciones: number }[];
   falta: boolean;
+  /** EL DÍA QUE SE ESTÁ VIENDO (AAAA-MM-DD, hora de Colombia): la foto es lo contado ese día. */
+  dia?: string | null;
+  /** El día que se pidió, si no tenía conteos y se mostró otro (p. ej. hoy temprano, antes del primer recorrido cerrado). */
+  pedido?: string | null;
+  /** Los días con conteos cerrados (últimos 120), para escoger otro. */
+  dias?: { dia: string; recorridos: number; ubicaciones: number }[];
 };
 
 /** La llave común entre el plano y el maestro: «B|30», «EST|4», «C|28A». */
