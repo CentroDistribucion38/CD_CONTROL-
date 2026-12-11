@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type PointerEvent as EvPuntero, type MouseEvent as EvRaton } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition, type PointerEvent as EvPuntero, type MouseEvent as EvRaton } from "react";
 import type { FotoBodega, Plano, DatoModulo, MaterialEnModulo } from "@/modulos/inventario/bodega3d/tipos";
 import { llave } from "@/modulos/inventario/bodega3d/tipos";
 import type { PlanoCrudo } from "@/modulos/inventario/bodega3d/plano";
 import type { Encuadre, Escena, Modo, Vista } from "./escena";
 import { COLOR_FRANJA, colorConteo, colorMixeo, colorOcupacion, colorSku } from "./colores";
 import { Minimapa } from "./Minimapa";
+import { useRouter } from "next/navigation";
+import { Selector } from "@/components/Selector";
 
 /* =====================================================================
    INVENTARIO · BODEGA 3D — la AG22 · Bodega 38 como es, con lo que tiene.
@@ -24,6 +26,10 @@ const fechaCorta = (s: string | null) => {
   const d = new Date(s.length <= 10 ? `${s}T12:00:00` : s);
   return d.toLocaleDateString("es-CO", { day: "numeric", month: "short" }).replace(".", "");
 };
+
+/** «jueves 11 de dic» — el día del conteo, en el encabezado. */
+const diaLargo = (s: string) => new Date(`${s}T12:00:00`).toLocaleDateString("es-CO", { weekday: "long", day: "numeric", month: "short" }).replace(".", "");
+const hoyCo = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
 
 const MODOS: { k: Modo; t: string; que: string }[] = [
   { k: "ocupacion", t: "Ocupación", que: "Cada módulo según lo que tiene contra su capacidad del maestro." },
@@ -74,6 +80,15 @@ export function Bodega3D({ foto }: Props) {
   const [pasa, setPasa] = useState<{ id: string; x: number; y: number } | null>(null);
   const [lista, setLista] = useState(true);
   const [calle, setCalle] = useState<string | null>(null);
+  /* EL DÍA DEL CONTEO: siempre el de hoy; otro día se escoge en la lista (va en la dirección, ?dia=AAAA-MM-DD). */
+  const router = useRouter();
+  const [cargandoDia, startDia] = useTransition();
+  const hoy = hoyCo();
+  const opcDias = useMemo(() => (foto.dias ?? []).map((d) => ({
+    valor: d.dia, etiqueta: `${d.dia === hoy ? "Hoy · " : ""}${diaLargo(d.dia)}`,
+    nota: `${nf.format(d.recorridos)} ${d.recorridos === 1 ? "recorrido" : "recorridos"} · ${nf.format(d.ubicaciones)} ubicaciones`,
+  })), [foto.dias, hoy]);
+  const verDia = (d: string) => { if (d && d !== foto.dia) startDia(() => router.push(d === hoy ? "/inventario/bodega-3d" : `/inventario/bodega-3d?dia=${d}`)) };
   /* ENCUADRAR LO ESCOGIDO y LA VUELTA AUTOMÁTICA: la velocidad la elige la persona y se recuerda en este equipo. */
   const [encuadre, setEncuadre] = useState(false);
   const [girando, setGirando] = useState(false);
@@ -140,8 +155,8 @@ export function Bodega3D({ foto }: Props) {
         if (["vencido", "pasado", "semana", "quince"].includes(x.franja)) { riesgo += x.estibas; idsRiesgo.add(id) }
         if (x.averia || x.pnc) { novedades += x.estibas; idsNov.add(id) }
       }
-      if (d.dias == null) nunca++;
-      else if (d.dias > 14) { viejos++; idsViejos.add(id) }
+      /* SIN CONTAR ESE DÍA: módulos del plano que el día escogido no tuvieron ningún conteo. */
+      if (!d.contado) { viejos++; idsViejos.add(id) }
     }
     const fuera = foto.fuera.reduce((s, f) => s + f.estibas, 0);
     return { est, cap, ocup: cap ? estConCap / cap : 0, libres, pasados, riesgo, viejos, nunca, novedades, fuera, idsPasados, idsViejos, idsRiesgo, idsNov };
@@ -364,11 +379,20 @@ export function Bodega3D({ foto }: Props) {
           <p className="b3-ojo">Inventario · Bodega 3D</p>
           <h1>AG22 · Bodega 38</h1>
           <p className="b3-sub">
-            Lo último contado en cada ubicación (el recorrido más reciente que pasó por ella)
-            {foto.hasta ? <> · conteos del <b>{fechaCorta(foto.desde)}</b> al <b>{fechaCorta(foto.hasta)}</b> ({nf.format(foto.recorridos)} recorridos)</> : null}.
+            {foto.dia
+              ? <>Lo contado el <b>{diaLargo(foto.dia)}</b>{foto.dia === hoy ? " (hoy)" : ""}: el último recorrido cerrado de ese día en cada ubicación · {nf.format(foto.recorridos)} {foto.recorridos === 1 ? "recorrido" : "recorridos"}. </>
+              : <>Todavía no hay conteos cerrados. </>}
             Plano: layout 2026 de la bodega, a piso.
           </p>
+          {foto.pedido && <p className="b3-sub b3-sub-ojo">{foto.pedido === hoy ? "Hoy todavía no hay recorridos cerrados" : `El ${diaLargo(foto.pedido)} no tiene recorridos cerrados`}: se muestra el último día con conteo.</p>}
         </div>
+        {opcDias.length > 0 && (
+          <div className={"b3-dia" + (cargandoDia ? " cargando" : "")}>
+            <small>Conteo del día</small>
+            <Selector ariaLabel="Día del conteo" valor={foto.dia ?? ""} onCambiar={verDia} opciones={opcDias} />
+            {foto.dia !== hoy && opcDias.some((o) => o.valor === hoy) && <button type="button" onClick={() => verDia(hoy)}>Volver a hoy</button>}
+          </div>
+        )}
       </header>
 
       {foto.falta && <p className="b3-aviso mal">Falta preparar el inventario en Supabase: sin él no hay qué pintar.</p>}
@@ -388,7 +412,7 @@ export function Bodega3D({ foto }: Props) {
           <span>Riesgo FEFO</span><b className={k.riesgo ? "mal" : ""}>{nf.format(k.riesgo)}</b><small>estibas que salen en ≤ 15 días</small>
         </button>
         <button type="button" className={modo === "conteo" ? "on" : ""} onClick={() => irA("conteo", k.idsViejos, "viejos")}>
-          <span>Sin contar +14 días</span><b className={k.viejos ? "mal" : ""}>{nf.format(k.viejos)}</b><small>{k.nunca ? `y ${nf.format(k.nunca)} nunca contados` : "módulos"}</small>
+          <span>Sin contar ese día</span><b className={k.viejos ? "mal" : ""}>{nf.format(k.viejos)}</b><small>módulos del plano sin conteo</small>
         </button>
         <button type="button" className={modo === "novedades" ? "on" : ""} onClick={() => irA("novedades", k.idsNov, "novedades")}>
           <span>Avería y PNC</span><b>{nf.format(k.novedades)}</b><small>estibas con novedad</small>
@@ -465,7 +489,7 @@ export function Bodega3D({ foto }: Props) {
             <p className="b3-filtro">
               {sku ? <>{calle ? <>Calle <b>{calleTxt(calle)}</b> · </> : null}<b>{busca || sku}</b>{skuEn ? <> · {skuEn.n ? `${nf1.format(skuEn.e)} estibas en ${skuEn.n} ${skuEn.n === 1 ? "módulo" : "módulos"}` : "no hay en esta calle"}</> : null}</> : resaltar?.que === "pasados" ? <>Resaltados los <b>{resaltar.ids.size}</b> módulos pasados de capacidad</>
                 : resaltar?.que === "riesgo" ? <>Resaltados los <b>{resaltar.ids.size}</b> módulos con salida en ≤ 15 días</>
-                : resaltar?.que === "viejos" ? <>Resaltados los <b>{resaltar.ids.size}</b> módulos sin contar hace más de 14 días</>
+                : resaltar?.que === "viejos" ? <>Resaltados los <b>{resaltar.ids.size}</b> módulos sin conteo ese día</>
                 : <>Resaltados los <b>{resaltar?.ids.size}</b> módulos con avería o PNC</>}
               <button type="button" onClick={limpiar}>Ver todo</button>
             </p>
