@@ -5,6 +5,16 @@
 .b3 { --b3-tinta: #14161a; --b3-gris: #5c6570; --b3-linea: #d9dde2; --b3-ambar: #f2a900; --b3-rojo: #c92a2a;
   display: flex; flex-direction: column; gap: 12px; padding: 4px 0 24px; color: var(--b3-tinta); min-width: 0 }
 .b3 *, .b3 *::before, .b3 *::after { box-sizing: border-box; border-radius: 0 }
+.b3-cab { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px }
+.b3-sub-ojo { color: #8a5a00 }
+/* EL DÍA DEL CONTEO: la lista de días, blanca con línea ámbar, a la derecha del título. */
+.b3-dia { display: grid; gap: 4px; min-width: 250px }
+.b3-dia small { font: 700 .62rem "Archivo", Arial, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--b3-gris) }
+.b3-dia > button { justify-self: end; padding: 0; border: 0; background: none; font: 700 .74rem "Archivo", Arial, sans-serif; color: #8a5a00; text-decoration: underline; cursor: pointer }
+/* La lista del día sin bloque negro: el escogido va en crema con raya ámbar, como todo lo de la Bodega 3D. */
+.b3-dia .selx-op.on, .b3-dia .selx-op.on.act { background: #fff3cf; color: var(--b3-tinta) }
+.b3-dia .selx-op.on * { color: inherit }
+.b3-dia.cargando { opacity: .55; pointer-events: none }
 .b3-cab h1 { margin: 4px 0 0; font-size: 1.6rem; line-height: 1.1; font-weight: 800; letter-spacing: -.01em }
 .b3-ojo { margin: 0; font: 600 .68rem/1 var(--fuente-mono, ui-monospace, Consolas, monospace); letter-spacing: .14em; text-transform: uppercase; color: var(--b3-gris) }
 .b3-sub { margin: 6px 0 0; font-size: .84rem; color: var(--b3-gris); max-width: 90ch }
