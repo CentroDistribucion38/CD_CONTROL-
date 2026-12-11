@@ -21,6 +21,8 @@ import { llave } from "@/modulos/inventario/bodega3d/tipos";
 import { COLOR_FRANJA, colorConteo, colorMixeo, colorOcupacion, colorSku } from "./colores";
 
 export type Modo = "ocupacion" | "producto" | "mixeo" | "fefo" | "conteo" | "novedades";
+/** CÓMO ENCUADRAR LO ESCOGIDO (una calle, un SKU, un módulo): desde arriba, en tres cuartos, de frente o de lado. */
+export type Encuadre = "arriba" | "tres4" | "frente" | "lado";
 export type Vista = "aerea" | "plano" | "recorrido";
 
 const OJOS = 1.65;               // la altura de la vista al caminar
@@ -90,6 +92,9 @@ export class Escena {
   /** Hasta cuántos metros delante de su frente llegan las estibas de más de cada módulo (para no pararse encima). */
   private sobraHasta = new Map<number, number>();
   private ultima: Pintura | null = null;
+  /** LA VUELTA AUTOMÁTICA: la cámara gira sola alrededor de lo escogido, a la velocidad que se elija (vueltas por minuto). */
+  private giro: { vpm: number } | null = null;
+  alGiro: ((girando: boolean) => void) | null = null;
   private entrada: { t0: number; dur: number; p0: THREE.Vector3; q0: THREE.Quaternion } | null = null;
   private arrastre: { x: number; y: number; yaw: number; pitch: number } | null = null;
   private aro: THREE.Group;
@@ -118,6 +123,8 @@ export class Escena {
     this.controls.maxDistance = 900;
     this.controls.screenSpacePanning = false;
     this.controls.addEventListener("change", () => this.pedir());
+    /* Si la persona toma la cámara (arrastra, rueda), la vuelta automática para. */
+    this.controls.addEventListener("start", () => { if (this.giro) this.girar(null) });
 
     /* LOS LÍMITES DE LO QUE IMPORTA (módulos y patios), no del dibujo entero: el Excel tiene cosas sueltas lejos. */
     const caja = new THREE.Box3();
@@ -597,8 +604,50 @@ export class Escena {
     this.volar(new THREE.Vector3(c.x + r * 0.35, r * 0.95, c.z + r * 0.95), c.clone(), 900);
   }
 
+  /** ENCUADRAR LO ESCOGIDO: la caja de esos módulos, vista desde el ángulo pedido y a la distancia en que cabe
+      entera en la pantalla. Sin módulos (o ninguno en el plano), toda la bodega. */
+  encuadrar(ids: string[] | null, v: Encuadre) {
+    if (this.paseo) this.salir();
+    const b = new THREE.Box3();
+    if (ids?.length) { const q = new Set(ids); this.plano.modulos.forEach((m, i) => { if (q.has(m.id)) b.union(this.cajasMod[i]) }) }
+    if (b.isEmpty()) this.cajasMod.forEach((x) => b.union(x));
+    const c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3());
+    c.y = 0;
+    const tv = Math.tan((this.camera.fov * Math.PI) / 360), asp = Math.max(0.3, this.camera.aspect), m = 1.18;
+    let p: THREE.Vector3;
+    if (v === "arriba") {
+      /* Desde arriba: lo largo de la calle queda de arriba a abajo en la pantalla, como en el plano. */
+      const d = Math.max((Math.max(sz.z, 8) / 2) * m / tv, (Math.max(sz.x, 8) / 2) * m / (tv * asp)) + 6;
+      p = new THREE.Vector3(c.x, d, c.z + 0.01);
+    } else {
+      const dir = (v === "tres4" ? new THREE.Vector3(0.5, 0.78, 0.95) : v === "frente" ? new THREE.Vector3(0, 0.45, 1) : new THREE.Vector3(1, 0.5, 0.05)).normalize();
+      /* A LA MEDIDA: se proyectan las 8 esquinas de la caja (con la altura de los arrumes) y se acerca o aleja
+         la cámara hasta que la selección llena ~85 % de la pantalla, sin salirse. */
+      const cam = this.camera.clone(), alto = 6.5;
+      const esq: THREE.Vector3[] = [];
+      for (const x of [b.min.x, b.max.x]) for (const y of [0, alto]) for (const z of [b.min.z, b.max.z]) esq.push(new THREE.Vector3(x, y, z));
+      let d = Math.max(30, 0.5 * Math.hypot(sz.x, sz.z) / tv);
+      for (let k = 0; k < 6; k++) {
+        cam.position.copy(c).add(dir.clone().multiplyScalar(d)); cam.lookAt(c); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+        let mx = 0;
+        for (const e of esq) { const q = e.clone().project(cam); mx = Math.max(mx, Math.abs(q.x), Math.abs(q.y)) }
+        d *= Math.max(0.5, Math.min(2, mx / 0.85));
+      }
+      p = c.clone().add(dir.multiplyScalar(d));
+    }
+    this.volar(p, c, this.giro ? 600 : 1000);
+  }
+
+  /** LA VUELTA AUTOMÁTICA alrededor de lo que se está mirando: `vpm` = vueltas por minuto; null la para. */
+  girar(vpm: number | null) {
+    this.giro = vpm && !this.paseo ? { vpm } : null;
+    this.alGiro?.(!!this.giro);
+    this.pedir();
+  }
+  get girando() { return !!this.giro }
+
   vista(v: Vista, ya = false) {
-    if (v === "recorrido") { this.entrar(); return }
+    if (v === "recorrido") { if (this.giro) this.girar(null); this.entrar(); return }
     if (this.paseo) this.salir();
     const c = this.centro, r = this.radio;
     let p: THREE.Vector3, o: THREE.Vector3;
@@ -987,6 +1036,17 @@ export class Escena {
       }
       this.estibas.instanceMatrix.needsUpdate = true;
       this.bases.instanceMatrix.needsUpdate = true;
+      this.pendiente = true;
+    }
+    if (this.giro && !this.paseo && !this.vuelo) {
+      /* Gira la cámara alrededor del punto que mira, sin cambiar la altura ni la distancia. */
+      const a = (this.giro.vpm * 2 * Math.PI / 60) * dt, o = this.controls.target;
+      const x = this.camera.position.x - o.x, z = this.camera.position.z - o.z;
+      if (Math.hypot(x, z) < 0.5) this.camera.position.z += 0.5;    // desde arriba exacto no hay alrededor: se corre un pelo
+      const ca = Math.cos(a), sa = Math.sin(a);
+      this.camera.position.x = o.x + x * ca - z * sa;
+      this.camera.position.z = o.z + x * sa + z * ca;
+      this.camera.lookAt(o);
       this.pendiente = true;
     }
     if (!this.paseo && this.controls.update()) this.pendiente = true;
