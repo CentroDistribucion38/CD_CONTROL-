@@ -160,21 +160,7 @@ arriba = sorted([g for g in og if g["color"] == "00B0F0" and g["c"][0] <= 10], k
 if len(arriba) == 13:
     for j, g in enumerate(arriba): om.append({"id": f"P{j+1}", "calle": "P", "num": j+1, "suf": "", "color": g["color"], "c": g["c"]})
     og = [g for g in og if g not in arriba]
-# BAHÍA 1–5 del maestro = «BAHIA T1 1–5» del dibujo (las cajas rojas): se llenan por dentro a piso.
-for lr, lc, t in [(c.row, c.column, str(c.value).strip().upper()) for row in ws.iter_rows() for c in row if isinstance(c.value, str)]:
-    mb = re.match(r"^BAHIA T1 (\d)$", t)
-    if not mb: continue
-    roja = [(r, c) for (r, c), col in fill.items() if abs(r-lr) <= 5 and abs(c-lc) <= 25 and col in ("FF0000", "C00000")]
-    if not roja: continue
-    rset = set(roja); st = [min(roja, key=lambda p: abs(p[0]-lr)+abs(p[1]-lc))]; near = {st[0]}   # la caja roja de ese rótulo
-    while st:
-        r, c = st.pop()
-        for q in ((r+1, c), (r-1, c), (r, c+1), (r, c-1)):
-            if q in rset and q not in near: near.add(q); st.append(q)
-    r0, r1 = min(p[0] for p in near), max(p[0] for p in near); c0, c1 = min(p[1] for p in near), max(p[1] for p in near)
-    if r1-r0 < 2 or c1-c0 < 2: continue
-    n = int(mb.group(1))
-    om.append({"id": f"BAHIA{n}", "calle": "BAHIA", "num": n, "suf": "", "color": "D9D9D9", "c": [x for r in range(r0+1, r1) for x in (r, c0+1, c1-1, 4)], "conf": 1})
+# BAHÍA 1–5 del maestro NO son las «BAHIA T1» del dibujo: es la antigua bahía junto a la calle A (por fuera del plano por ahora).
 # el piso: rectángulos de un mismo color [col_ini, col_fin, fila_ini, fila_fin, color]
 colores = sorted(set(fill.values())); ci = {c: i for i, c in enumerate(colores)}
 rows = collections.defaultdict(list)
