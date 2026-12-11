@@ -41,6 +41,9 @@ where r.orden = 1
       and x.averia = r.averia and x.pnc = r.pnc
       and x.retirado_en > coalesce(r.contado_en, r.t_recorrido)
       and x.retirado_en < ((p_dia + 1)::timestamp at time zone 'America/Bogota'))
+/* El orden va aquí y no en la llamada: PostgREST no deja ordenar por una columna del resultado de una función que
+   devuelve las filas de una vista («column v_bodega3d_foto.id does not exist»), y sin orden las páginas no son estables. */
+order by r.id
 $$;
 
 create or replace function public.bodega3d_dias(p_bodega uuid default null)

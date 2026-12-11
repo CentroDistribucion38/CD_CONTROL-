@@ -46,7 +46,7 @@ export async function fotoBodega3D(dia?: string | null): Promise<FotoBodega> {
 
   const r = await todas<Fila>((d, h) => supabase.rpc("bodega3d_foto_dia", { p_dia: usar, p_bodega: bodega?.id ?? null })
     .select("conteo,t_recorrido,ubicacion_id,ubicacion,calle,modulo,codigo,material,tipo_material,familia,estibas_eq,total_cajas,vencimiento,dias_para_vencer,dias_para_salir,averia,pnc,conto,contado_en,lado")
-    .order("id").range(d, h) as unknown as PromiseLike<{ data: Fila[] | null; error: { message: string } | null }>);
+    .range(d, h) as unknown as PromiseLike<{ data: Fila[] | null; error: { message: string } | null }>);
   if (r.error) return { ...vacia, falta: true, error: `Conteo del ${usar}: ${r.error}`, dias };
 
   return { ...armarFoto(r.data, m.ubicaciones, bodega), dia: usar, pedido: usar !== pedido ? pedido : null, dias };
