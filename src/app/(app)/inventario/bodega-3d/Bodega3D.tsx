@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as EvPuntero, t
 import type { FotoBodega, Plano, DatoModulo, MaterialEnModulo } from "@/modulos/inventario/bodega3d/tipos";
 import { llave } from "@/modulos/inventario/bodega3d/tipos";
 import type { PlanoCrudo } from "@/modulos/inventario/bodega3d/plano";
-import type { Escena, Modo, Vista } from "./escena";
+import type { Encuadre, Escena, Modo, Vista } from "./escena";
 import { COLOR_FRANJA, colorConteo, colorMixeo, colorOcupacion, colorSku } from "./colores";
 import { Minimapa } from "./Minimapa";
 
@@ -34,6 +34,21 @@ const MODOS: { k: Modo; t: string; que: string }[] = [
   { k: "novedades", t: "Novedades", que: "Avería y PNC encontradas al contar." },
 ];
 
+/* LOS ÍCONOS del encuadre y la vuelta: el mismo trazo que los del zoom. */
+const ic = (d: string) => <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d={d} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" strokeLinejoin="miter" /></svg>;
+const IC_ENCUADRE = ic("M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M10 10h4v4h-4z");
+const IC_GIRO = ic("M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4");
+const IC_PAUSA = ic("M9 6v12M15 6v12");
+const icv = (d: string) => <svg viewBox="0 0 32 24" width="40" height="30" aria-hidden="true"><path d={d} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></svg>;
+const ENCUADRES: { k: Encuadre; t: string; ic: React.ReactNode }[] = [
+  { k: "arriba", t: "Desde arriba", ic: icv("M8 3h16v18H8zM12 6h8v3h-8zM12 11h8v3h-8zM12 16h8v2h-8z") },
+  { k: "tres4", t: "En 3/4", ic: icv("M16 3l11 5v9l-11 5-11-5V8zM5 8l11 5 11-5M16 13v9") },
+  { k: "frente", t: "De frente", ic: icv("M4 21L12 5h8l8 16zM10 13h12M7 17h18") },
+  { k: "lado", t: "De lado", ic: icv("M2 20h28M4 20V9h7v11M13 20V7h7v13M22 20v-9h6v9") },
+];
+/** Velocidad de la vuelta automática, en vueltas por minuto. */
+const VELOCIDADES = [{ v: 0.5, t: "Lenta" }, { v: 1, t: "Normal" }, { v: 2, t: "Rápida" }, { v: 4, t: "Muy rápida" }];
+
 /** Cuántos SKU distintos tiene una lista (lo que pesa algo). */
 const skusDe = (mats: MaterialEnModulo[]) => mats.filter((x) => x.estibas > 0).length;
 const MIXEO_TXT = (n: number) => (n <= 1 ? "Puro" : n === 2 ? "Mixeado · 2 SKU" : `Mixeado · ${n} SKU`);
@@ -59,6 +74,11 @@ export function Bodega3D({ foto }: Props) {
   const [pasa, setPasa] = useState<{ id: string; x: number; y: number } | null>(null);
   const [lista, setLista] = useState(true);
   const [calle, setCalle] = useState<string | null>(null);
+  /* ENCUADRAR LO ESCOGIDO y LA VUELTA AUTOMÁTICA: la velocidad la elige la persona y se recuerda en este equipo. */
+  const [encuadre, setEncuadre] = useState(false);
+  const [girando, setGirando] = useState(false);
+  const [vel, setVel] = useState(1);
+  useEffect(() => { try { const v = Number(localStorage.getItem("b3-vel")); if (VELOCIDADES.some((x) => x.v === v)) setVel(v) } catch { /* sin almacenamiento */ } }, []);
   /* PANTALLA COMPLETA: doble clic en la bodega (o el botón ⛶). Donde el navegador no la deja (iPhone), la bodega tapa la página. */
   const cuerpo = useRef<HTMLDivElement>(null);
   const [completa, setCompleta] = useState(false);
@@ -141,6 +161,7 @@ export function Bodega3D({ foto }: Props) {
         e = new Escena(caja.current, plano, { movil, quieto });
         e.alTocar = (id) => setSel(id);
         e.alPasar = (id, x, y) => setPasa(id ? { id, x, y } : null);
+        e.alGiro = (g) => setGirando(g);
         esc.current = e;
         e.pintar({ modo: "ocupacion", datos: foto.modulos, sku: null, resaltar: null, calle: null });
       } catch {
@@ -204,6 +225,7 @@ export function Bodega3D({ foto }: Props) {
       if (ev.key !== "Escape") return;
       if (!document.fullscreenElement) setCompleta(false);
       setAbierta(false);
+      setEncuadre(false);
       /* Esc primero cierra la ficha; si no hay ficha y se está caminando, sale del recorrido. */
       setSel((s) => { if (!s && esc.current?.caminando) { setVista("aerea"); esc.current?.vista("aerea") } return null });
     };
@@ -270,6 +292,27 @@ export function Bodega3D({ foto }: Props) {
   }, [sku, datoDe, enCalle]);
 
   const ficha = sel ? plano?.modulos.find((m) => m.id === sel) ?? null : null;
+
+  /* LO QUE SE ENCUADRA: el SKU buscado (en su calle), lo resaltado, la calle escogida o el módulo abierto; si no, toda la bodega. */
+  const encuadrables = useMemo(() => {
+    if (!plano) return null;
+    if (sku) return plano.modulos.filter((m) => enCalle.has(m.id) && datoDe.get(m.id)?.materiales.some((x) => x.sku === sku)).map((m) => m.id);
+    if (resaltar) return [...resaltar.ids].filter((id) => enCalle.has(id));
+    if (calle) return plano.modulos.filter((m) => m.calle === calle).map((m) => m.id);
+    if (sel) return [sel];
+    return null;
+  }, [plano, sku, resaltar, calle, sel, enCalle, datoDe]);
+  const queEncuadra = sku ? `${busca || sku}${calle ? ` · calle ${calleTxt(calle)}` : ""}` : resaltar ? "Los módulos resaltados" : calle ? `Calle ${calleTxt(calle)}` : sel ? `Módulo ${sel}` : "Toda la bodega";
+  const encuadrar = (v: Encuadre) => {
+    if (esc.current?.caminando) setVista("aerea");
+    esc.current?.encuadrar(encuadrables, v);
+  };
+  const girar = (v = vel) => { if (esc.current?.caminando) return; esc.current?.girar(girando && v === vel ? null : v) };
+  const escogerVel = (v: number) => {
+    setVel(v);
+    try { localStorage.setItem("b3-vel", String(v)) } catch { /* sin almacenamiento */ }
+    if (girando) esc.current?.girar(v);
+  };
   const dato = sel ? datoDe.get(sel) : undefined;
   const capPlano = ficha ? ficha.celdas.reduce((s, c) => s + c[4], 0) : 0;
   const pasaDato = pasa ? datoDe.get(pasa.id) : undefined;
@@ -433,6 +476,12 @@ export function Bodega3D({ foto }: Props) {
               <button type="button" onClick={() => esc.current?.acercar(0.7)} aria-label="Acercar" title="Acercar"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" /></svg></button>
               <button type="button" onClick={() => esc.current?.acercar(1.4)} aria-label="Alejar" title="Alejar"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12h14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" /></svg></button>
             </div>
+            {vista !== "recorrido" && (
+              <div className="b3-grupo">
+                <button type="button" className={encuadre ? "activo" : ""} onClick={() => setEncuadre((x) => !x)} aria-expanded={encuadre} aria-label="Encuadrar lo escogido" title="Encuadrar lo escogido: desde arriba, en 3/4, de frente o de lado">{IC_ENCUADRE}</button>
+                <button type="button" className={girando ? "activo" : ""} onClick={() => girar()} aria-pressed={girando} aria-label={girando ? "Parar la vuelta automática" : "Vuelta automática"} title={girando ? "Parar la vuelta" : `Vuelta automática (${VELOCIDADES.find((x) => x.v === vel)?.t.toLowerCase()})`}>{girando ? IC_PAUSA : IC_GIRO}</button>
+              </div>
+            )}
             <div className="b3-grupo">
               <button type="button" onClick={pantallaCompleta} aria-label={completa || completaNativa ? "Salir de pantalla completa" : "Pantalla completa"} title={completa || completaNativa ? "Salir de pantalla completa (Esc)" : "Pantalla completa (o doble clic en la bodega)"}>
                 {completa || completaNativa
@@ -442,6 +491,24 @@ export function Bodega3D({ foto }: Props) {
               <button type="button" onClick={compartir} aria-label="Descargar una imagen de lo que se ve" title="Descargar imagen"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" /></svg></button>
             </div>
           </div>
+          {encuadre && vista !== "recorrido" && (
+            <div className="b3-encuadre" role="dialog" aria-label="Encuadrar lo escogido">
+              <header><small>Encuadrar</small><b>{queEncuadra}</b><button type="button" onClick={() => setEncuadre(false)} aria-label="Cerrar">×</button></header>
+              <div className="b3-enc-vistas">
+                {ENCUADRES.map((x) => (
+                  <button key={x.k} type="button" onClick={() => encuadrar(x.k)}>{x.ic}<span>{x.t}</span></button>
+                ))}
+              </div>
+              <div className="b3-enc-giro">
+                <small>Vuelta automática</small>
+                <div className="b3-enc-vel" role="group" aria-label="Velocidad de la vuelta">
+                  {VELOCIDADES.map((x) => <button key={x.v} type="button" className={vel === x.v ? "activo" : ""} aria-pressed={vel === x.v} onClick={() => escogerVel(x.v)}>{x.t}</button>)}
+                </div>
+                <button type="button" className={"b3-enc-play" + (girando ? " activo" : "")} onClick={() => girar()}>{girando ? IC_PAUSA : IC_GIRO}{girando ? "Parar la vuelta" : "Dar la vuelta"}</button>
+                <p>Gira alrededor de lo que se ve. Para sola al tomar la bodega con el mouse o el dedo.</p>
+              </div>
+            </div>
+          )}
           <div className={"b3-leyenda" + (lista ? "" : " cerrada")}>
             <button type="button" onClick={() => setLista((x) => !x)} aria-expanded={lista}>{MODOS.find((m) => m.k === modo)?.t} {lista ? "▾" : "▸"}</button>
             {lista && <ul>{leyenda.map(([c, t]) => <li key={t}><i style={{ background: c }} />{t}</li>)}</ul>}

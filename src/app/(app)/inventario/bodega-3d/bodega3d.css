@@ -63,6 +63,26 @@
 .b3-grupo button:hover { background: #fff8e6 }
 .b3-grupo button:focus-visible { outline: 2px solid var(--b3-ambar); outline-offset: -2px }
 .b3-grupo svg { display: block }
+.b3-grupo button.activo { background: #fff3cf; color: #8a5a00; box-shadow: inset 2px 0 0 var(--b3-ambar) }
+/* ENCUADRAR LO ESCOGIDO: panel blanco con raya ámbar, al lado de los botones. */
+.b3-encuadre { position: absolute; z-index: 6; right: 62px; top: 12px; width: min(276px, calc(100% - 84px)); background: #fff; border: 1px solid var(--b3-linea); border-top: 2px solid var(--b3-ambar); box-shadow: 0 10px 28px rgba(20,22,26,.14) }
+.b3-encuadre header { display: grid; grid-template-columns: 1fr auto; align-items: start; padding: 10px 12px 8px; border-bottom: 1px solid var(--b3-linea) }
+.b3-encuadre header small, .b3-enc-giro small { display: block; font: 700 .62rem "Archivo", Arial, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--b3-gris) }
+.b3-encuadre header b { grid-column: 1; font: 800 .9rem "Archivo", Arial, sans-serif; color: var(--b3-tinta); overflow-wrap: anywhere }
+.b3-encuadre header button { grid-row: 1 / span 2; grid-column: 2; width: 28px; height: 28px; border: 0; background: none; font-size: 1.2rem; line-height: 1; cursor: pointer; color: var(--b3-gris) }
+.b3-encuadre header button:hover { color: var(--b3-tinta) }
+.b3-enc-vistas { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--b3-linea); border-bottom: 1px solid var(--b3-linea) }
+.b3-enc-vistas button { display: grid; justify-items: center; gap: 4px; padding: 10px 6px 9px; border: 0; background: #fff; cursor: pointer; color: var(--b3-tinta); font: 700 .74rem "Archivo", Arial, sans-serif }
+.b3-enc-vistas button:hover { background: #fff8e6 }
+.b3-enc-vistas button:focus-visible, .b3-enc-vel button:focus-visible, .b3-enc-play:focus-visible { outline: 2px solid var(--b3-ambar); outline-offset: -2px }
+.b3-enc-giro { padding: 10px 12px 12px }
+.b3-enc-vel { display: grid; grid-template-columns: repeat(4, 1fr); margin: 6px 0 8px; border: 1px solid var(--b3-linea) }
+.b3-enc-vel button { padding: 7px 2px; border: 0; border-right: 1px solid var(--b3-linea); background: #fff; cursor: pointer; font: 700 .68rem "Archivo", Arial, sans-serif; color: var(--b3-tinta) }
+.b3-enc-vel button:last-child { border-right: 0 }
+.b3-enc-vel button.activo { background: #fff3cf; box-shadow: inset 0 -2px 0 var(--b3-ambar) }
+.b3-enc-play { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 9px; border: 1px solid var(--b3-tinta); background: #fff; cursor: pointer; font: 800 .78rem "Archivo", Arial, sans-serif; color: var(--b3-tinta) }
+.b3-enc-play.activo { border-color: var(--b3-ambar); background: #fff3cf }
+.b3-enc-giro p { margin: 7px 0 0; font-size: .68rem; line-height: 1.35; color: var(--b3-gris) }
 .b3-leyenda { position: absolute; z-index: 5; left: 12px; bottom: 12px; max-width: min(360px, calc(100% - 24px)); background: #fff; border: 1px solid var(--b3-linea); border-top: 2px solid var(--b3-ambar); font-size: .74rem }
 .b3-leyenda > button { display: block; width: 100%; padding: 7px 12px; border: 0; background: #fff; text-align: left; font: 800 .68rem "Archivo", Arial, sans-serif; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; color: var(--b3-tinta) }
 .b3-leyenda ul { margin: 0; padding: 0 12px 10px; list-style: none; display: grid; gap: 4px }
