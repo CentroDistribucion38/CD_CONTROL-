@@ -5,7 +5,7 @@ import type { FotoBodega, Plano, DatoModulo, MaterialEnModulo } from "@/modulos/
 import { llaveDe } from "@/modulos/inventario/bodega3d/tipos";
 import type { PlanoCrudo } from "@/modulos/inventario/bodega3d/plano";
 import type { Encuadre, Escena, Modo, Vista } from "./escena";
-import { COLOR_FRANJA, colorConteo, colorMixeo, colorOcupacion, colorSku } from "./colores";
+import { COLOR_FRANJA, COLOR_SOBRE, colorConteo, colorMixeo, colorOcupacion, colorSku } from "./colores";
 import { Minimapa } from "./Minimapa";
 import { useRouter } from "next/navigation";
 import { Selector } from "@/components/Selector";
@@ -139,13 +139,24 @@ export function Bodega3D({ foto }: Props) {
 
   /* LAS CIFRAS DE ARRIBA: solo de los módulos que están en el plano (lo de afuera va abajo, aparte). */
   const k = useMemo(() => {
-    let est = 0, cap = 0, estConCap = 0, libres = 0, pasados = 0, riesgo = 0, viejos = 0, nunca = 0, novedades = 0;
+    let est = 0, cap = 0, estConCap = 0, libres = 0, pasados = 0, riesgo = 0, viejos = 0, nunca = 0, novedades = 0, sobre = 0;
     const idsPasados = new Set<string>(), idsViejos = new Set<string>(), idsRiesgo = new Set<string>(), idsNov = new Set<string>();
     const calleDe = new Map((plano?.modulos ?? []).map((m) => [m.id, m.calle]));
+    const deSobre = new Set((plano?.modulos ?? []).filter((m) => m.sobre).map((m) => m.id));
     for (const [id, d] of datoDe) {
       if (!d) continue;
       if (calle && calleDe.get(id) !== calle) continue;
       est += d.estibas;
+      /* SOBREOCUPACIÓN: lo que hay ahí cuenta como estibas de más contra la capacidad normal, pero la zona no suma
+         capacidad ni posiciones libres, y no se espera que se cuente si está vacía. */
+      if (deSobre.has(id)) {
+        sobre += d.estibas; estConCap += d.estibas;
+        for (const x of d.materiales) {
+          if (["vencido", "pasado", "semana", "quince"].includes(x.franja)) { riesgo += x.estibas; idsRiesgo.add(id) }
+          if (x.averia || x.pnc) { novedades += x.estibas; idsNov.add(id) }
+        }
+        continue;
+      }
       if (d.capacidad) {
         cap += d.capacidad; estConCap += d.estibas;
         libres += Math.max(0, d.capacidad - d.estibas);
@@ -159,7 +170,7 @@ export function Bodega3D({ foto }: Props) {
       if (!d.contado) { viejos++; idsViejos.add(id) }
     }
     const fuera = foto.fuera.reduce((s, f) => s + f.estibas, 0);
-    return { est, cap, ocup: cap ? estConCap / cap : 0, libres, pasados, riesgo, viejos, nunca, novedades, fuera, idsPasados, idsViejos, idsRiesgo, idsNov };
+    return { est, cap, ocup: cap ? estConCap / cap : 0, libres, pasados, riesgo, viejos, nunca, novedades, fuera, sobre, idsPasados, idsViejos, idsRiesgo, idsNov };
   }, [datoDe, foto.fuera, calle, plano]);
 
   /* LA ESCENA: se arma una vez, con el plano. */
@@ -334,7 +345,7 @@ export function Bodega3D({ foto }: Props) {
 
   /* LA LEYENDA del modo (y en Producto, los SKU que más ocupan). */
   const leyenda = useMemo(() => {
-    if (modo === "ocupacion") return [["#8ce99a", "Menos de 50 %"], ["#2f9e44", "50–84 %"], ["#f2a900", "85–100 %"], ["#e03131", "Pasado de capacidad"], ["#adb5bd", "Sin capacidad en el maestro"]];
+    if (modo === "ocupacion") return [["#8ce99a", "Menos de 50 %"], ["#2f9e44", "50–84 %"], ["#f2a900", "85–100 %"], ["#e03131", "Pasado de capacidad"], [COLOR_SOBRE, "En zona de sobreocupación"], ["#adb5bd", "Sin capacidad en el maestro"]];
     if (modo === "fefo") return Object.entries(FRANJA_TXT).map(([f, t]) => [COLOR_FRANJA[f], t]);
     if (modo === "conteo") return [[colorConteo(0), "Hoy o ayer"], [colorConteo(5), "2–7 días"], [colorConteo(10), "8–14 días"], [colorConteo(20), "Más de 14 días"], [colorConteo(null), "Nunca"]];
     if (modo === "novedades") return [["#e03131", "Avería"], ["#7048e8", "PNC"], ["#d0d5db", "Sin novedad"]];
@@ -400,6 +411,7 @@ export function Bodega3D({ foto }: Props) {
       <section className="b3-kpis" aria-label="Resumen de la bodega">
         <button type="button" className={modo === "ocupacion" && !resaltar ? "on" : ""} onClick={() => irA("ocupacion", null, "")}>
           <span>Ocupación</span><b>{pct(k.ocup)}</b><small>{nf.format(k.est)} de {nf.format(k.cap)} estibas</small>
+          {k.sobre > 0 && <small className="b3-k-sobre">{nf1.format(k.sobre)} en sobreocupación</small>}
           <i className="b3-barra"><s style={{ width: `${Math.min(100, k.ocup * 100)}%` }} /></i>
         </button>
         <button type="button" onClick={() => irA("ocupacion", null, "")}>
@@ -455,7 +467,7 @@ export function Bodega3D({ foto }: Props) {
         {calles.map((c) => {
           const ms = plano?.modulos.filter((m) => m.calle === c) ?? [];
           let e = 0, cap = 0;
-          for (const m of ms) { const d = datoDe.get(m.id); if (d) { e += d.estibas; if (d.capacidad) cap += d.capacidad } }
+          for (const m of ms) { const d = datoDe.get(m.id); if (d) { e += d.estibas; if (d.capacidad && !m.sobre) cap += d.capacidad } }
           return (
             <button key={c} type="button" aria-pressed={calle === c} onClick={() => escogerCalle(calle === c ? null : c)} title={`Calle ${calleTxt(c)}: ${ms.length} módulos`}>
               <b>{calleTxt(c)}</b>{cap ? <small>{pct(e / cap)}</small> : null}
@@ -549,7 +561,7 @@ export function Bodega3D({ foto }: Props) {
         {ficha && (
           <aside className="b3-ficha" aria-label={`Módulo ${ficha.id}`}>
             <div className="b3-ficha-cab">
-              <div><p className="b3-ojo">Módulo</p><h2>{ficha.id}</h2>{dato?.familiaMaestro && <small>{dato.familiaMaestro}</small>}</div>
+              <div><p className="b3-ojo">Módulo</p><h2>{ficha.id}</h2>{dato?.familiaMaestro && <small>{dato.familiaMaestro}</small>}{ficha.sobre && <small className="b3-sobre">Zona de sobreocupación: se usa solo cuando la bodega está llena</small>}</div>
               <button type="button" onClick={() => setSel(null)} aria-label="Cerrar la ficha">×</button>
             </div>
             {!dato ? (
