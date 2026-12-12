@@ -23,6 +23,8 @@ export type ModuloPlano = {
   mod?: string;
   /** Zona de sobreocupación (rosado en el layout): solo se usa cuando la bodega está llena. No suma capacidad. */
   sobre?: boolean;
+  /** No está en el layout: se puso por lógica (p. ej. B TUNEL en el hueco donde el layout pone A TUNEL). */
+  aprox?: boolean;
   /** El color del plano (sin «#»). */
   color: string;
   celdas: Celda[];
