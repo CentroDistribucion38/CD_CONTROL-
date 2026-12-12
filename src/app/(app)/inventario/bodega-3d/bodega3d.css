@@ -197,3 +197,33 @@
 .b3-cuerpo.completa.con-ficha { grid-template-columns: minmax(0, 1fr) 380px }
 @media (max-width: 1180px) { .b3-cuerpo.completa.con-ficha { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto } .b3-cuerpo.completa .b3-ficha { max-height: 45vh } }
 .b3-cuerpo:fullscreen { width: 100vw; height: 100vh }
+
+/* UNIFICAR: la propuesta del sistema, debajo de la bodega (en blanco con línea ámbar, como todo CONTROL). */
+.b3-kpis small.b3-k-unif { padding-left: 6px; border-left: 3px solid #2f9e44; color: #2b6b3a; font-weight: 700 }
+.b3-unif { background: #fff; border: 1px solid var(--b3-linea); border-top: 3px solid var(--b3-ambar) }
+.b3-unif > header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; padding: 14px 16px 10px }
+.b3-unif h3 { margin: 0 0 4px; font: 800 1rem "Archivo", Arial, sans-serif }
+.b3-unif header p { margin: 0; font-size: .84rem; color: #3d4148; max-width: 70ch }
+.b3-unif-t tbody tr { cursor: pointer }
+.b3-unif-t tbody tr:hover { background: #fffaf0 }
+.b3-unif-t tbody tr.on { background: #fff8e6; box-shadow: inset 3px 0 0 var(--b3-ambar) }
+.b3-unif-t td { vertical-align: top }
+.b3-unif-t td:first-child button { border: 0; background: none; padding: 0; font: 800 .86rem "Archivo", Arial, sans-serif; color: inherit; cursor: pointer; white-space: nowrap }
+.b3-u-libre, .b3-u-puro, .b3-u-sobre { display: inline-block; padding: 1px 6px; border-left: 3px solid; font-size: .76rem; font-weight: 700; white-space: nowrap }
+.b3-u-libre { border-color: #2f9e44; color: #2b6b3a }
+.b3-u-puro { border-color: var(--b3-ambar); color: #7a5600 }
+.b3-u-sobre { border-color: #e64980; color: #8c2350 }
+.b3-u-movs { list-style: none; margin: 0; padding: 0 }
+.b3-u-movs li + li { margin-top: 4px }
+.b3-u-movs span { font-weight: 700; white-space: nowrap }
+.b3-u-movs small { display: block; color: var(--b3-gris); font-size: .72rem }
+.b3-u-regla { margin: 0; padding: 10px 16px 14px; font-size: .76rem; color: var(--b3-gris) }
+@media (max-width: 760px) {
+  .b3-unif-t thead { display: none }
+  .b3-unif-t tr { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; padding: 10px 14px; border-bottom: 1px solid #f1f2f4 }
+  .b3-unif-t td { padding: 0; border: 0 }
+  .b3-unif-t td:nth-child(3) { grid-column: 1 / -1 }
+  .b3-unif-t td:nth-child(4)::before { content: "Libera "; color: var(--b3-gris) }
+}
+.b3-u-mas { display: block; margin: 10px 16px 0; padding: 8px 14px; border: 1px solid var(--b3-ambar); background: #fff; font: 700 .8rem "Archivo", Arial, sans-serif; cursor: pointer }
+.b3-u-mas:hover { background: #fffaf0 }
