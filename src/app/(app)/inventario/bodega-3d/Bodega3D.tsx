@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, useTransition, type PointerEvent 
 import type { FotoBodega, Plano, DatoModulo, MaterialEnModulo } from "@/modulos/inventario/bodega3d/tipos";
 import { llaveDe } from "@/modulos/inventario/bodega3d/tipos";
 import type { PlanoCrudo } from "@/modulos/inventario/bodega3d/plano";
+import { planUnificar, type PlanUnificar } from "@/modulos/inventario/bodega3d/unificar";
 import type { Encuadre, Escena, Modo, Vista } from "./escena";
 import { COLOR_FRANJA, COLOR_SOBRE, colorConteo, colorMixeo, colorOcupacion, colorSku } from "./colores";
 import { Minimapa } from "./Minimapa";
@@ -31,10 +32,13 @@ const fechaCorta = (s: string | null) => {
 const diaLargo = (s: string) => new Date(`${s}T12:00:00`).toLocaleDateString("es-CO", { weekday: "long", day: "numeric", month: "short" }).replace(".", "");
 const hoyCo = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
 
-const MODOS: { k: Modo; t: string; que: string }[] = [
+/** Los modos de la pantalla: los de la escena más «Unificar» (la escena lo pinta como Mixeo, resaltando lo que se mueve). */
+type ModoUI = Modo | "unificar";
+const MODOS: { k: ModoUI; t: string; que: string }[] = [
   { k: "ocupacion", t: "Ocupación", que: "Cada módulo según lo que tiene contra su capacidad del maestro." },
   { k: "producto", t: "Producto", que: "Un color por SKU: se ve dónde está cada producto." },
   { k: "mixeo", t: "Mixeo", que: "Cada lado del módulo (derecha e izquierda) por cuántos SKU tiene: verde un solo SKU, ámbar dos, rojo tres o más." },
+  { k: "unificar", t: "Unificar", que: "Lo que el sistema propone mover para juntar cada SKU, dejar lados puros y liberar espacio." },
   { k: "fefo", t: "Riesgo FEFO", que: "Por fecha de salida: lo rojo y naranja debe salir primero." },
   { k: "conteo", t: "Último conteo", que: "Días desde que se contó cada módulo." },
   { k: "novedades", t: "Novedades", que: "Avería y PNC encontradas al contar." },
@@ -70,7 +74,10 @@ export function Bodega3D({ foto }: Props) {
   const esc = useRef<Escena | null>(null);
   const [plano, setPlano] = useState<Plano | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [modo, setModo] = useState<Modo>("ocupacion");
+  const [modo, setModo] = useState<ModoUI>("ocupacion");
+  const [entreCalles, setEntreCalles] = useState(false);
+  const [planSel, setPlanSel] = useState<string | null>(null);
+  const [todosPlanes, setTodosPlanes] = useState(false);
   const [sel, setSel] = useState<string | null>(null);
   const [vista, setVista] = useState<Vista>("aerea");
   const [busca, setBusca] = useState("");
@@ -202,7 +209,7 @@ export function Bodega3D({ foto }: Props) {
   const primera = useRef(true);
   useEffect(() => {
     if (primera.current) { primera.current = false; return }
-    esc.current?.pintar({ modo, datos: foto.modulos, sku, resaltar: resaltar?.ids ?? null, calle });
+    esc.current?.pintar({ modo: modo === "unificar" ? "mixeo" : modo, datos: foto.modulos, sku, resaltar: resaltar?.ids ?? null, calle });
   }, [modo, sku, resaltar, calle, foto.modulos]);
   const escogerCalle = (c: string | null) => {
     setCalle(c);
@@ -349,7 +356,7 @@ export function Bodega3D({ foto }: Props) {
     if (modo === "fefo") return Object.entries(FRANJA_TXT).map(([f, t]) => [COLOR_FRANJA[f], t]);
     if (modo === "conteo") return [[colorConteo(0), "Hoy o ayer"], [colorConteo(5), "2–7 días"], [colorConteo(10), "8–14 días"], [colorConteo(20), "Más de 14 días"], [colorConteo(null), "Nunca"]];
     if (modo === "novedades") return [["#e03131", "Avería"], ["#7048e8", "PNC"], ["#d0d5db", "Sin novedad"]];
-    if (modo === "mixeo") {
+    if (modo === "mixeo" || modo === "unificar") {
       /* Se cuentan LADOS (E10_DER, E10_IZQ); un módulo sin lados en el maestro cuenta como uno. */
       const n = [0, 0, 0];
       for (const [id, d] of datoDe) {
@@ -368,7 +375,27 @@ export function Bodega3D({ foto }: Props) {
     return [...por].sort((a, b) => b[1].e - a[1].e).slice(0, 8).map(([s, v]) => [colorSku(s), `${s} · ${v.n}`]);
   }, [modo, datoDe, enCalle, sku]);
 
-  const irA = (m: Modo, ids: Set<string> | null, que: string) => {
+  /* UNIFICAR: la propuesta del sistema para juntar cada SKU y liberar lados (ver unificar.ts). */
+  const unif = useMemo(() => (plano ? planUnificar(plano.modulos, foto.modulos, { entreCalles }) : null), [plano, foto.modulos, entreCalles]);
+  const planesVis = useMemo(() => (unif?.planes ?? []).filter((p) => !calle || p.calle === calle), [unif, calle]);
+  const idsPlan = (p: PlanUnificar) => [p.origenMod, ...p.movs.map((m) => m.destinoMod)];
+  const planEscogido = planSel ? planesVis.find((p) => p.origen === planSel) ?? null : null;
+  useEffect(() => {
+    if (modo !== "unificar") return;
+    const ids = new Set(planEscogido ? idsPlan(planEscogido) : planesVis.flatMap(idsPlan));
+    setResaltar(ids.size ? { que: "unificar", ids } : null);
+  }, [modo, planesVis, planEscogido]);
+  const verUnificar = () => { setModo("unificar"); setSku(null); setBusca(""); setPlanSel(null); setSel(null); setVista("aerea"); esc.current?.vista("aerea") };
+  const escogerPlan = (p: PlanUnificar) => {
+    const ya = planSel === p.origen;
+    setPlanSel(ya ? null : p.origen);
+    setSel(ya ? null : p.origenMod);
+    /* Después de abrir la ficha (que acerca la cámara al módulo): se encuadra el origen con sus destinos, desde arriba. */
+    if (!ya) { if (esc.current?.caminando) setVista("aerea"); window.setTimeout(() => esc.current?.encuadrar(idsPlan(p), "arriba"), 60) }
+  };
+  const ubiTxt = (u: string) => u.replace(/_IZQ$/, " izq").replace(/_DER$/, " der");
+
+  const irA = (m: ModoUI, ids: Set<string> | null, que: string) => {
     setModo(m); setSku(null); setBusca("");
     setResaltar(ids && ids.size ? { que, ids } : null);
     setSel(null);
@@ -414,8 +441,9 @@ export function Bodega3D({ foto }: Props) {
           {k.sobre > 0 && <small className="b3-k-sobre">{nf1.format(k.sobre)} en sobreocupación</small>}
           <i className="b3-barra"><s style={{ width: `${Math.min(100, k.ocup * 100)}%` }} /></i>
         </button>
-        <button type="button" onClick={() => irA("ocupacion", null, "")}>
+        <button type="button" className={modo === "unificar" ? "on" : ""} onClick={verUnificar} title="Ver qué mover para ganar espacio">
           <span>Posiciones libres</span><b>{nf.format(k.libres)}</b><small>estibas que aún caben</small>
+          {unif && unif.liberadas > 0 && <small className="b3-k-unif">+{nf.format(unif.liberadas)} unificando</small>}
         </button>
         <button type="button" className={resaltar?.que === "pasados" ? "on" : ""} onClick={() => irA("ocupacion", k.idsPasados, "pasados")}>
           <span>Módulos pasados</span><b className={k.pasados ? "mal" : ""}>{nf.format(k.pasados)}</b><small>con más de lo que caben</small>
@@ -434,7 +462,7 @@ export function Bodega3D({ foto }: Props) {
       <div className="b3-barra-h">
         <div className="b3-seg" role="group" aria-label="Cómo pintar la bodega">
           {MODOS.map((m) => (
-            <button key={m.k} type="button" aria-pressed={modo === m.k} title={m.que} onClick={() => { setModo(m.k); if (m.k !== "producto" && m.k !== "fefo") setSku(null) }}>{m.t}</button>
+            <button key={m.k} type="button" aria-pressed={modo === m.k} title={m.que} onClick={() => { if (m.k === "unificar") { verUnificar(); return } if (resaltar?.que === "unificar") setResaltar(null); setPlanSel(null); setModo(m.k); if (m.k !== "producto" && m.k !== "fefo") setSku(null) }}>{m.t}</button>
           ))}
         </div>
         <div className="b3-busca">
@@ -490,7 +518,7 @@ export function Bodega3D({ foto }: Props) {
               <button type="button" aria-label="Atrás" {...boton({ av: -1 })}>▼</button>
               <button type="button" aria-label="Un paso a la derecha" {...boton({ la: 1 })}>▶</button>
             </div>
-            {plano && <Minimapa plano={plano} esc={esc} datos={datoDe} modo={modo} />}
+            {plano && <Minimapa plano={plano} esc={esc} datos={datoDe} modo={modo === "unificar" ? "mixeo" : modo} />}
           </>)}
           {!plano && !error && <p className="b3-msg">Armando la bodega…</p>}
           {error && <p className="b3-msg mal">{error}</p>}
@@ -502,8 +530,9 @@ export function Bodega3D({ foto }: Props) {
               {sku ? <>{calle ? <>Calle <b>{calleTxt(calle)}</b> · </> : null}<b>{busca || sku}</b>{skuEn ? <> · {skuEn.n ? `${nf1.format(skuEn.e)} estibas en ${skuEn.n} ${skuEn.n === 1 ? "módulo" : "módulos"}` : "no hay en esta calle"}</> : null}</> : resaltar?.que === "pasados" ? <>Resaltados los <b>{resaltar.ids.size}</b> módulos pasados de capacidad</>
                 : resaltar?.que === "riesgo" ? <>Resaltados los <b>{resaltar.ids.size}</b> módulos con salida en ≤ 15 días</>
                 : resaltar?.que === "viejos" ? <>Resaltados los <b>{resaltar.ids.size}</b> módulos sin conteo ese día</>
+                : resaltar?.que === "unificar" ? (planEscogido ? <>{planEscogido.accion === "vaciar" ? "Vaciar" : "Dejar puro"} <b>{ubiTxt(planEscogido.origen)}</b> · {planEscogido.movs.length} {planEscogido.movs.length === 1 ? "movimiento" : "movimientos"}</> : <>Unificar · <b>{planesVis.length}</b> lados para vaciar o dejar puros</>)
                 : <>Resaltados los <b>{resaltar?.ids.size}</b> módulos con avería o PNC</>}
-              <button type="button" onClick={limpiar}>Ver todo</button>
+              <button type="button" onClick={() => { if (resaltar?.que === "unificar") { setModo("mixeo"); setPlanSel(null) } limpiar() }}>Ver todo</button>
             </p>
           )}
           {/* Dos grupos iguales: acercar/alejar, y pantalla completa/descargar. Todos con icono del mismo trazo y centrados. */}
@@ -617,6 +646,45 @@ export function Bodega3D({ foto }: Props) {
           </aside>
         )}
       </div>
+
+      {modo === "unificar" && unif && (
+        <section className="b3-unif" aria-label="Propuesta para unificar">
+          <header>
+            <div>
+              <h3>Unificar para ganar espacio{calle ? ` · calle ${calleTxt(calle)}` : ""}</h3>
+              {planesVis.length ? (
+                <p>Moviendo <b>{nf1.format(planesVis.reduce((s, p) => s + p.estibas, 0))} estibas</b> en {nf.format(planesVis.reduce((s, p) => s + p.movs.length, 0))} movimientos quedan
+                  {" "}<b>{nf.format(planesVis.filter((p) => p.accion === "vaciar").length)} lados libres</b> ({nf.format(planesVis.reduce((s, p) => s + (p.libera ?? 0), 0))} estibas de capacidad)
+                  {" "}y <b>{nf.format(planesVis.filter((p) => p.accion === "puro").length)} lados puros</b>.</p>
+              ) : <p>Con el conteo de este día no hay nada para unificar sin pasar la capacidad del maestro ni tapar un lote más viejo.</p>}
+            </div>
+            <div className="b3-seg" role="group" aria-label="Hasta dónde mover">
+              <button type="button" aria-pressed={!entreCalles} onClick={() => { setEntreCalles(false); setPlanSel(null) }}>Dentro de la calle</button>
+              <button type="button" aria-pressed={entreCalles} onClick={() => { setEntreCalles(true); setPlanSel(null) }}>Entre calles</button>
+            </div>
+          </header>
+          {planesVis.length > 0 && (
+            <table className="b3-tabla b3-unif-t">
+              <thead><tr><th>Lado</th><th>Qué se logra</th><th>Qué mover</th><th>Libera</th></tr></thead>
+              <tbody>
+                {(todosPlanes ? planesVis : planesVis.slice(0, 20)).map((p) => (
+                  <tr key={p.origen} className={planSel === p.origen ? "on" : ""} onClick={() => escogerPlan(p)}>
+                    <td><button type="button" onClick={(e) => { e.stopPropagation(); escogerPlan(p) }} aria-pressed={planSel === p.origen}>{ubiTxt(p.origen)}</button></td>
+                    <td>{p.sobre ? <span className="b3-u-sobre">Sale de sobreocupación</span> : p.accion === "vaciar" ? <span className="b3-u-libre">Lado libre</span> : <span className="b3-u-puro">Lado puro</span>}</td>
+                    <td><ul className="b3-u-movs">{p.movs.map((m) => (
+                      <li key={m.sku + m.destino}><b>{nf1.format(m.estibas)} est.</b> {m.sku} · {m.nombre} <span>→ {ubiTxt(m.destino)}</span>
+                        <small>{m.fefo === "antes" ? "va adelante: vence antes" : m.fefo === "igual" ? "mismo vencimiento" : "sin fecha"}</small></li>
+                    ))}</ul></td>
+                    <td>{p.libera ? `${nf.format(p.libera)} est.` : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {planesVis.length > 20 && <button type="button" className="b3-u-mas" onClick={() => setTodosPlanes((v) => !v)}>{todosPlanes ? "Ver solo los 20 que más rinden" : `Ver los ${nf.format(planesVis.length)}`}</button>}
+          <p className="b3-u-regla">Solo junta un SKU con el mismo SKU, sin pasar la capacidad del maestro y sin dejar un lote más nuevo delante de uno más viejo. Es una propuesta con el conteo del día: confírmela en piso antes de mover.</p>
+        </section>
+      )}
 
       {sinPlano.length > 0 && (
         <details className="b3-mas">
