@@ -31,7 +31,9 @@ const ESTADO_UBIC: Record<string, string> = { AG18: "LAVADO y BAJA (regla de fá
  * EL HL QUE SE VE AQUÍ ES UNA AYUDA: el que se guarda lo calcula la base con el maestro.
  */
 
-type Fila = { sku: string; inv: string; baja: string; puesto: string; calidad: string };
+/** `ant`: lo que la BASE tenía de ese material ESE día cuando se trajo la tabla (null = no lo tenía).
+ *  Va al guardar: la base revisa renglón por renglón que no haya cambiado mientras tanto (blindaje). */
+type Fila = { sku: string; inv: string; baja: string; puesto: string; calidad: string; ant?: { inv: number; baja: number } | null };
 type Bloque = {
   filas: Fila[]; sucio: boolean; cargando: boolean;
   recuperado?: string | null;       // hora en que se dejó el borrador que se recuperó
@@ -140,8 +142,9 @@ export function Casco({ sitios, materiales, hoy, inicio, puestos, puedeEditar, d
       const r = suma(expr);
       return r != null && Math.abs(r - Number(valor ?? 0)) < 0.005 ? expr : null;
     };
-    const aFilas = (rs: Reg[]): Fila[] => rs.map((r) => ({
+    const aFilas = (rs: Reg[], delDia = true): Fila[] => rs.map((r) => ({
       sku: r.sku,
+      ant: delDia ? { inv: Number(r.inventario ?? 0), baja: Number(r.baja ?? 0) } : null,
       inv: conCuenta(r.inv_expr, r.inventario) ?? aTexto(r.inventario),
       baja: conCuenta(r.baja_expr, r.baja) ?? (Number(r.baja) ? aTexto(r.baja) : ""),
       puesto: r.puesto ?? "", calidad: r.calidad ?? "",
@@ -196,7 +199,7 @@ export function Casco({ sitios, materiales, hoy, inicio, puestos, puedeEditar, d
       const dia = (ult?.[0]?.fecha as string | undefined) ?? null;
       if (dia) {
         const { data: prev } = await supabase.from("v_casco").select(COLS).eq("ubicacion", s.clave).eq("fecha", dia).order("sku");
-        poner(s.clave, conBorrador(s.clave, { filas: aFilas((prev ?? []) as Reg[]), arranque: dia, guardado: false, cargando: false, sucio: false, marca: null, choque: false }));
+        poner(s.clave, conBorrador(s.clave, { filas: aFilas((prev ?? []) as Reg[], false), arranque: dia, guardado: false, cargando: false, sucio: false, marca: null, choque: false }));
       } else poner(s.clave, conBorrador(s.clave, { filas: [], arranque: null, guardado: false, cargando: false, sucio: false, marca: null, choque: false }));
     }));
   }, [supabase, sitios, poner, delInventario]);
@@ -287,6 +290,8 @@ export function Casco({ sitios, materiales, hoy, inicio, puestos, puedeEditar, d
       sku: f.sku, inventario: c[i].inv ?? 0, inv_expr: esCuenta(f.inv) ? f.inv.replace(/^\s*=/, "").trim() : "",
       baja: s.baja_rotulo ? c[i].baja ?? 0 : 0, baja_expr: s.baja_rotulo && esCuenta(f.baja) ? f.baja.replace(/^\s*=/, "").trim() : "",
       puesto: f.puesto.trim(), calidad: f.calidad.trim(),
+      /* BLINDAJE: lo que había en la base al traer la tabla. Si la base ya tiene otra cosa, no se guarda. */
+      antes: f.ant ?? null,
     }));
     /* p_marca: la base vuelve a revisar, en el mismo momento de guardar, que la tabla no haya cambiado desde que se
        trajo (un traspaso o una baja que entra entre la revisión de arriba y el guardado no se pisa). */
@@ -305,12 +310,15 @@ export function Casco({ sitios, materiales, hoy, inicio, puestos, puedeEditar, d
       .eq("fecha", fecha).eq("ubicacion", s.clave).order("actualizado_en", { ascending: false }).limit(1);
     const marca = (tras?.[0]?.actualizado_en as string | undefined) ?? null;
     /* Si mientras guardaba se tecleó algo más, la tabla sigue «sucia» y se guarda en la siguiente vuelta. */
+    /* Lo guardado pasa a ser lo que «tiene la base» de cada renglón (para el blindaje del siguiente guardado). */
+    const guardadoDe = new Map(payload.map((p) => [p.sku, { inv: Number(p.inventario ?? 0), baja: Number(p.baja ?? 0) }]));
     poner(s.clave, (cur) => {
       const igual = cur.filas === b.filas;
       if (igual) { borrarBorrador(fecha, s.clave); tecleo.current.delete(s.clave) }
+      const filas = cur.filas.map((x) => (guardadoDe.has(x.sku) ? { ...x, ant: guardadoDe.get(x.sku)! } : x));
       return igual
-        ? { guardando: false, sucio: false, guardado: true, arranque: null, recuperado: null, aviso, marca, choque: false }
-        : { guardando: false, guardado: true, arranque: null, recuperado: null, marca, choque: false };
+        ? { filas, guardando: false, sucio: false, guardado: true, arranque: null, recuperado: null, aviso, marca, choque: false }
+        : { filas, guardando: false, guardado: true, arranque: null, recuperado: null, marca, choque: false };
     });
     return true;
   };
