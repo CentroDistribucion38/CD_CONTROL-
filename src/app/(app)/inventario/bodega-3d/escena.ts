@@ -17,7 +17,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Plano, ModuloPlano, DatoModulo, Celda, MaterialEnModulo } from "@/modulos/inventario/bodega3d/tipos";
-import { llave } from "@/modulos/inventario/bodega3d/tipos";
+import { llave, llaveDe } from "@/modulos/inventario/bodega3d/tipos";
 import { COLOR_FRANJA, colorConteo, colorMixeo, colorOcupacion, colorSku } from "./colores";
 
 export type Modo = "ocupacion" | "producto" | "mixeo" | "fefo" | "conteo" | "novedades";
@@ -418,7 +418,7 @@ export class Escena {
   private pasillos = new Map<string, number | null>();
   private pasilloX(calle: string) {
     if (this.pasillos.has(calle)) return this.pasillos.get(calle)!;
-    const iv = this.plano.modulos.map((m, i) => (m.calle === calle ? [this.cajasMod[i].min.x, this.cajasMod[i].max.x] : null)).filter((x): x is number[] => !!x).sort((a, b) => a[0] - b[0]);
+    const iv = this.plano.modulos.map((m, i) => (m.calle === calle && !m.mod ? [this.cajasMod[i].min.x, this.cajasMod[i].max.x] : null)).filter((x): x is number[] => !!x).sort((a, b) => a[0] - b[0]);
     let r: number | null = null;
     if (iv.length >= 2) {
       let fin = iv[0][1], best: [number, number] | null = null;
@@ -451,7 +451,7 @@ export class Escena {
   }
 
   private arrumesDe(m: ModuloPlano, i: number, p: Pintura): Arrume[] {
-    const k = llave(m.calle, `${m.num}${m.suf}`);
+    const k = llaveDe(m);
     const d = k ? p.datos[k] : undefined;
     /* FILTRO POR CALLE: lo de las otras calles no se pinta (queda el piso); dentro de la calle, lo que no es el SKU se apaga. */
     if (p.calle && m.calle !== p.calle) return [];
@@ -526,7 +526,7 @@ export class Escena {
   private rotular(p: Pintura) {
     for (const s of [...this.rotulos.children]) { this.rotulos.remove(s); const sp = s as THREE.Sprite; sp.material.map?.dispose(); sp.material.dispose() }
     this.plano.modulos.forEach((m, i) => {
-      const k = llave(m.calle, `${m.num}${m.suf}`);
+      const k = llaveDe(m);
       const d = k ? p.datos[k] : undefined;
       if (p.calle && m.calle !== p.calle) return;
       const apagado = (p.sku != null && !(d?.materiales.some((x) => x.sku === p.sku))) || (p.resaltar != null && !p.resaltar.has(m.id));
@@ -590,7 +590,7 @@ export class Escena {
 
   /** Llevar la cámara a una calle: desde arriba la encuadra; caminando, va al primer módulo de la calle. */
   enfocarCalle(calle: string) {
-    const idx = this.plano.modulos.map((m, i) => ({ m, i })).filter((x) => x.m.calle === calle).sort((a, b) => a.m.num - b.m.num);
+    const idx = this.plano.modulos.map((m, i) => ({ m, i })).filter((x) => x.m.calle === calle).sort((a, b) => (a.m.mod ? 1 : 0) - (b.m.mod ? 1 : 0) || a.m.num - b.m.num);
     if (!idx.length) return;
     if (this.paseo) {
       const e = this.ultima?.sku || this.ultima?.resaltar ? null : this.entradaDeCalle(calle);
@@ -699,7 +699,7 @@ export class Escena {
       Se busca el hueco entre las dos columnas y se para uno en la punta de abajo del pasillo
       (la del lado de las bahías), mirando hacia adentro. Si la calle no tiene esa forma, null. */
   private entradaDeCalle(calle: string) {
-    const bs = this.plano.modulos.map((m, i) => (m.calle === calle ? this.cajasMod[i] : null)).filter((b): b is THREE.Box3 => !!b);
+    const bs = this.plano.modulos.map((m, i) => (m.calle === calle && !m.mod ? this.cajasMod[i] : null)).filter((b): b is THREE.Box3 => !!b);
     if (bs.length < 2) return null;
     const hueco = (iv: [number, number][]) => {
       iv.sort((a, b) => a[0] - b[0]);
@@ -731,11 +731,11 @@ export class Escena {
       resaltado, o el de número más bajo. */
   private puertaDeCalle(calle: string) {
     const p = this.ultima;
-    const idx = this.plano.modulos.map((m, i) => ({ m, i })).filter((x) => x.m.calle === calle).sort((a, b) => a.m.num - b.m.num);
+    const idx = this.plano.modulos.map((m, i) => ({ m, i })).filter((x) => x.m.calle === calle).sort((a, b) => (a.m.mod ? 1 : 0) - (b.m.mod ? 1 : 0) || a.m.num - b.m.num);
     if (p?.sku) {
       let best = -1, be = 0;
       for (const { m, i } of idx) {
-        const d = p.datos[llave(m.calle, `${m.num}${m.suf}`) ?? ""];
+        const d = p.datos[llaveDe(m) ?? ""];
         const e = (d?.materiales ?? []).filter((x) => x.sku === p.sku).reduce((t, x) => t + x.estibas, 0);
         if (e > be) { be = e; best = i }
       }
