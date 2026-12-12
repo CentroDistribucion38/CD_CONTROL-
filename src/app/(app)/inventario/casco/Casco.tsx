@@ -177,7 +177,10 @@ export function Casco({ sitios, materiales, hoy, inicio, puestos, puedeEditar, d
          solo: pisaría lo nuevo. Se muestra y se avisa; «Descartar cambios» trae lo actual. */
       const viejo = !!br && (br.marca === undefined || (br.marca ?? null) !== (base.marca ?? null));
       if (br) tecleo.current.add(clave);
-      return alimentar(s, br ? { ...base, filas: br.filas, sucio: true, recuperado: br.en, choque: viejo,
+      /* Con un borrador viejo la marca es LA DEL BORRADOR (no la de la base): así, aunque se toque «Guardar»,
+         la base lo rechaza (CHOQUE) y no pisa lo que entró después. Antes quedaba la marca nueva y un borrador
+         de antes de un movimiento borrado o registrado se guardaba encima (12 dic: Flint 250 en Fábrica). */
+      return alimentar(s, br ? { ...base, filas: br.filas, sucio: true, recuperado: br.en, choque: viejo, marca: viejo ? br.marca ?? null : base.marca,
         aviso: viejo ? { tipo: "mal", texto: "Este borrador es de antes de que se registraran bajas, movimientos o cambios en esta tabla. No se guarda solo para no borrarlos: toca «Descartar cambios» para traer lo actual y vuelve a teclear lo tuyo." } : base.aviso ?? null }
         : { ...base, recuperado: null });
     };
@@ -261,6 +264,11 @@ export function Casco({ sitios, materiales, hoy, inicio, puestos, puedeEditar, d
 
   const guardarSitio = async (s: SitioCasco): Promise<boolean> => {
     const b = bloques[s.clave]; if (!b || b.guardando || conError(s, b)) return false;
+    /* La base cambió mientras la tabla estaba abierta (o el borrador es de antes): no se guarda, ni con el botón. */
+    if (b.choque) {
+      poner(s.clave, { aviso: { tipo: "mal", texto: "No se guardó: mientras tenías esta tabla abierta entraron bajas, movimientos o un traspaso. Toca «Descartar cambios» para traer lo actual y vuelve a teclear lo tuyo." } });
+      return false;
+    }
     poner(s.clave, { guardando: true, aviso: null });
     /* ¿LA BASE CAMBIÓ ESTA TABLA DESDE QUE SE TRAJO? (una baja importada, un movimiento, otro equipo que
        guardó). Guardar ahora borraría eso, porque se guarda la tabla completa. Entonces no se guarda. */
@@ -718,7 +726,7 @@ export function Casco({ sitios, materiales, hoy, inicio, puestos, puedeEditar, d
                 <button type="button" className="btn cas-descartar" disabled={b.guardando} onClick={() => void descartar(s)}>Descartar cambios</button>
               )}
               {puedeEditar && (
-                <button type="button" className="btn" disabled={!b.sucio || err || b.guardando || b.cargando} onClick={() => void guardarSitio(s).then(() => totalesDelDia(fecha))}>
+                <button type="button" className="btn" disabled={!b.sucio || err || b.guardando || b.cargando || !!b.choque} onClick={() => void guardarSitio(s).then(() => totalesDelDia(fecha))}>
                   {b.guardando ? "Guardando…" : `Guardar ${s.nombre}`}
                 </button>
               )}
