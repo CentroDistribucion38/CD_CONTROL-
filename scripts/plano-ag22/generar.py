@@ -27,7 +27,7 @@ for r in range(1, R+1):
     rpx.append(0 if (d and d.hidden) else h*4/3)
 xs = [0]+list(itertools.accumulate(cpx)); zs = [0]+list(itertools.accumulate(rpx))
 SX, SZ = 1.2/29, 1.0/20     # una celda de estiba ≈ 1,2 m × 1,0 m
-val, fill, labs, textos = {}, {}, {}, []
+val, fill, labs, textos, conTexto = {}, {}, {}, [], set()
 # RÓTULOS DE MÓDULO. El layout los escribe al lado de cada fila del bloque (A1, D22, E JAULA, ALARP…) o encima/debajo
 # de la columna (P1, H4, ATANDEM, ALARTRASPASOS). Cada rótulo se traduce a la llave del maestro: calle + módulo.
 ESPECIAL = {"H": "H", "TUN": "TUNEL", "TUNEL": "TUNEL", "TANDEM": "TANDEM", "PASILLO": "PASILLO", "JAULA": "JAULA", "PALE": "PALE", "DEPA": "DEPA"}
@@ -60,6 +60,7 @@ for row in ws.iter_rows():
             t = str(v).strip(); ro = rotulo(t)
             if ro: labs[(c.row, c.column)] = ro
             elif len(t) >= 2 and t != "|": textos.append([round(xs[c.column-1]*SX, 2), round(zs[c.row-1]*SZ, 2), t])
+            if not ro: conTexto.add((c.row, c.column))
 # fuera los encabezados 1,2,3… de las columnas
 excl = set(); byrow = collections.defaultdict(list)
 for (r, c), v in val.items(): byrow[r].append((c, v))
@@ -186,7 +187,23 @@ def corridas(cells):
         else: out.append([r, c, c, h])
     return [x for o in out for x in o]
 def color(cells): return collections.Counter(fill.get(p, "D9D9D9") for p in cells).most_common(1)[0][0]
-om = [dict(info[i], color=color(cells), c=corridas(cells), **({"sobre": 1} if i in deSobre else {})) for i, cells in porId.items()]
+# PUESTOS POR LÓGICA (no están en el layout pero sí en el maestro con conteo): el TÚNEL de B y D en el mismo hueco
+# del pasillo atravesado donde el layout pone A TUNEL, y el H de C y E en la misma fila donde pone A H, del lado del
+# módulo 1 de su calle y sin tapar rótulos. Son de sobreocupación como sus modelos y quedan marcados ("aprox").
+POR_LOGICA = [("B", "TUNEL", "A TUNEL"), ("D", "TUNEL", "A TUNEL"), ("C", "H", "A H"), ("E", "H", "A H")]
+porLogica = set()
+for calle, mod, modelo in POR_LOGICA:
+    i, uno = f"{calle} {mod}", f"{'ES' if calle == 'EST' else calle}1"
+    if i in porId or modelo not in porId or uno not in porId: continue
+    filas_ = sorted({r for r, _ in porId[modelo]} | ({r for r, _ in celda if celda[(r, _)] == modelo}))
+    c0, c1 = min(c for _, c in porId[uno]), max(c for _, c in porId[uno])
+    libres_ = [r for r in filas_ if not any((r, c) in pos or (r, c) in labs or (r, c) in conTexto for c in range(c0, c1+1))]
+    if not libres_: continue
+    cells = [(r, c) for r in libres_ for c in range(c0, c1+1)]
+    for p in cells: val[p] = 2
+    info[i] = {"id": i, "calle": calle, "num": 0, "suf": "", "mod": mod}; porId[i] = cells; deSobre.add(i); porLogica.add(i)
+if porLogica: print("puestos por lógica:", ", ".join(sorted(porLogica)))
+om = [dict(info[i], color=color(cells), c=corridas(cells), **({"sobre": 1} if i in deSobre else {}), **({"aprox": 1} if i in porLogica else {})) for i, cells in porId.items()]
 og = [{"color": color(g), "c": corridas(g)} for g in grupos]
 sinBloque = sorted(set(info) - set(porId))
 if sinBloque: print("rótulos sin posiciones:", ", ".join(sinBloque))

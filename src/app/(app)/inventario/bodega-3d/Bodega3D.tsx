@@ -561,7 +561,7 @@ export function Bodega3D({ foto }: Props) {
         {ficha && (
           <aside className="b3-ficha" aria-label={`Módulo ${ficha.id}`}>
             <div className="b3-ficha-cab">
-              <div><p className="b3-ojo">Módulo</p><h2>{ficha.id}</h2>{dato?.familiaMaestro && <small>{dato.familiaMaestro}</small>}{ficha.sobre && <small className="b3-sobre">Zona de sobreocupación: se usa solo cuando la bodega está llena</small>}</div>
+              <div><p className="b3-ojo">Módulo</p><h2>{ficha.id}</h2>{dato?.familiaMaestro && <small>{dato.familiaMaestro}</small>}{ficha.sobre && <small className="b3-sobre">Zona de sobreocupación: se usa solo cuando la bodega está llena</small>}{ficha.aprox && <small className="b3-aprox">No está en el layout: ubicado por lógica al lado de su calle</small>}</div>
               <button type="button" onClick={() => setSel(null)} aria-label="Cerrar la ficha">×</button>
             </div>
             {!dato ? (
