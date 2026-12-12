@@ -7,7 +7,7 @@ import type { Celda, Plano } from "./tipos";
 export type PlanoCrudo = {
   version: number; fuente: string; ancho: number; fondo: number;
   xs: number[]; zs: number[]; colores: string[];
-  modulos: { id: string; calle: string; num: number; suf: string; color: string; c: number[]; mod?: string }[];
+  modulos: { id: string; calle: string; num: number; suf: string; color: string; c: number[]; mod?: string; sobre?: number }[];
   grupos: { color: string; c: number[] }[];
   piso: number[];
   textos: [number, number, string][];
@@ -30,7 +30,7 @@ export function abrirPlano(p: PlanoCrudo): Plano {
   }
   return {
     version: p.version, fuente: p.fuente, ancho: p.ancho, fondo: p.fondo,
-    modulos: p.modulos.map((m) => ({ id: m.id, calle: m.calle, num: m.num, suf: m.suf, color: m.color, celdas: celdas(m.c), ...(m.mod ? { mod: m.mod } : {}) })),
+    modulos: p.modulos.map((m) => ({ id: m.id, calle: m.calle, num: m.num, suf: m.suf, color: m.color, celdas: celdas(m.c), ...(m.mod ? { mod: m.mod } : {}), ...(m.sobre ? { sobre: true } : {}) })),
     grupos: p.grupos.map((g) => ({ color: g.color, celdas: celdas(g.c) })),
     piso, textos: p.textos,
   };

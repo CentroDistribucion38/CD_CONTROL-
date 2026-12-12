@@ -4,6 +4,8 @@ export const COLOR_FRANJA: Record<string, string> = {
 };
 export const colorOcupacion = (r: number | null) =>
   r == null ? "#adb5bd" : r > 1.0001 ? "#e03131" : r >= 0.85 ? "#f2a900" : r >= 0.5 ? "#2f9e44" : "#8ce99a";
+/** Lo que hay en una zona de sobreocupación (rosado en el layout). */
+export const COLOR_SOBRE = "#e64980";
 export const colorConteo = (d: number | null) =>
   d == null ? "#868e96" : d <= 1 ? "#2f9e44" : d <= 7 ? "#94c11f" : d <= 14 ? "#f2a900" : "#e03131";
 /* Por SKU: una paleta de colores de producto (no arcoíris chillón), siempre el mismo color para el mismo SKU. */

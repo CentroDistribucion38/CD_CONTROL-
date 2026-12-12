@@ -32,6 +32,7 @@
 .b3-kpis b { font: 800 1.65rem/1.05 "Archivo", Arial, sans-serif; font-variant-numeric: tabular-nums }
 .b3-kpis b.mal { color: var(--b3-rojo) }
 .b3-kpis small { font-size: .72rem; color: var(--b3-gris); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100% }
+.b3-kpis small.b3-k-sobre { padding-left: 6px; border-left: 3px solid #e64980; color: #5c5f66 }
 .b3-barra { display: block; width: 100%; height: 5px; background: #eef0f2; margin-top: 4px; position: relative }
 .b3-barra s { position: absolute; inset: 0 auto 0 0; background: var(--b3-ambar) }
 
@@ -106,6 +107,7 @@
 .b3-ficha-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 14px 16px 10px; border-bottom: 1px solid var(--b3-linea) }
 .b3-ficha-cab h2 { margin: 2px 0 0; font: 800 1.9rem/1 "Archivo", Arial, sans-serif }
 .b3-ficha-cab small { display: block; margin-top: 4px; font-size: .74rem; color: var(--b3-gris); text-transform: uppercase; letter-spacing: .06em }
+.b3-ficha-cab small.b3-sobre { margin-top: 6px; padding: 2px 6px; border-left: 3px solid #e64980; background: #fff; color: #5c5f66; text-transform: none; letter-spacing: 0 }
 .b3-ficha-cab button { width: 36px; height: 36px; border: 1px solid var(--b3-linea); background: #fff; font-size: 1.2rem; cursor: pointer }
 .b3-cap { padding: 12px 16px; border-bottom: 1px solid var(--b3-linea); display: grid; gap: 6px }
 .b3-cap b { font: 800 1.6rem/1 "Archivo", Arial, sans-serif; font-variant-numeric: tabular-nums }

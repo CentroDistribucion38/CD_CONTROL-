@@ -21,6 +21,8 @@ export type ModuloPlano = {
   suf: string;
   /** Módulo con nombre en vez de número (TUNEL, H, TANDEM, PASILLO, JAULA, P, TRASPASO, 31-1…). */
   mod?: string;
+  /** Zona de sobreocupación (rosado en el layout): solo se usa cuando la bodega está llena. No suma capacidad. */
+  sobre?: boolean;
   /** El color del plano (sin «#»). */
   color: string;
   celdas: Celda[];
