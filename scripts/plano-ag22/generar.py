@@ -122,6 +122,18 @@ for (r, c), ro in labs.items():
         while (rr, c) in pos and abs(rr-r) <= 4: celda[(rr, c)] = ro["id"]; rr += paso
 porId = collections.defaultdict(list)
 for p, i in celda.items(): porId[i].append(p)
+# SOBREOCUPACIÓN: en el layout van en rosado (FF8181) las posiciones que solo se usan cuando la bodega está llena
+# (túneles, TANDEM, H, pasillos, ALAR…). Un módulo todo en rosado es de sobreocupación (no suma capacidad); si solo
+# una parte es rosada (P43, P44, A H), esa parte es el desborde del módulo y no se dibuja como posición suya (el piso
+# la sigue mostrando en rosado).
+ROSADO = "FF8181"
+deSobre, recortados = set(), []
+for i, cells in list(porId.items()):
+    rosa = [p for p in cells if fill.get(p) == ROSADO]
+    if rosa and len(rosa) == len(cells): deSobre.add(i)
+    elif rosa: porId[i] = [p for p in cells if fill.get(p) != ROSADO]; recortados.append(i)
+print("sobreocupación:", ", ".join(sorted(deSobre)))
+if recortados: print("con parte en rosado (esa parte no se dibuja como posición):", ", ".join(sorted(recortados)))
 # 5) RÓTULO REPETIDO: si el mismo número está en dos bloques sueltos de su calle y al lado falta justo un número
 #    (A34 dos veces y no hay A33; P35 dos veces y no hay P34), el bloque que queda hacia ese número faltante es el que falta.
 def partes(cells):
@@ -139,7 +151,7 @@ centro = lambda cells: (sum(p[0] for p in cells)/len(cells), sum(p[1] for p in c
 corregidos = []
 for i in list(porId):
     ro = info[i]
-    if ro.get("mod") or ro["suf"]: continue
+    if ro.get("mod") or ro["suf"] or i in deSobre: continue
     ps = partes(porId[i])
     if len(ps) != 2: continue
     pref = re.match(r"^\D+", i).group(0); hay = lambda n: f"{pref}{n}" in porId
@@ -174,7 +186,7 @@ def corridas(cells):
         else: out.append([r, c, c, h])
     return [x for o in out for x in o]
 def color(cells): return collections.Counter(fill.get(p, "D9D9D9") for p in cells).most_common(1)[0][0]
-om = [dict(info[i], color=color(cells), c=corridas(cells)) for i, cells in porId.items()]
+om = [dict(info[i], color=color(cells), c=corridas(cells), **({"sobre": 1} if i in deSobre else {})) for i, cells in porId.items()]
 og = [{"color": color(g), "c": corridas(g)} for g in grupos]
 sinBloque = sorted(set(info) - set(porId))
 if sinBloque: print("rótulos sin posiciones:", ", ".join(sinBloque))
