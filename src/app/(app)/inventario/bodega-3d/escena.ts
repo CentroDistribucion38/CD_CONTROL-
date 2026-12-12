@@ -18,7 +18,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Plano, ModuloPlano, DatoModulo, Celda, MaterialEnModulo } from "@/modulos/inventario/bodega3d/tipos";
 import { llave, llaveDe } from "@/modulos/inventario/bodega3d/tipos";
-import { COLOR_FRANJA, colorConteo, colorMixeo, colorOcupacion, colorSku } from "./colores";
+import { COLOR_FRANJA, COLOR_SOBRE, colorConteo, colorMixeo, colorOcupacion, colorSku } from "./colores";
 
 export type Modo = "ocupacion" | "producto" | "mixeo" | "fefo" | "conteo" | "novedades";
 /** CÓMO ENCUADRAR LO ESCOGIDO (una calle, un SKU, un módulo): desde arriba, en tres cuartos, de frente o de lado. */
@@ -463,8 +463,9 @@ export class Escena {
        con lo suyo. Así se ve si un lado está puro (un solo SKU) y el otro mixeado. Sin lados en el maestro, el módulo entero. */
     const mi = this.mitades(i);
     const izq = d?.lados?.find((x) => x.lado === "IZQ"), der = d?.lados?.find((x) => x.lado === "DER");
-    const capMod = d?.capacidad && d.capacidad > 0 ? d.capacidad : null;
     const capPlano = m.celdas.reduce((s, c) => s + c[4], 0);
+    /* En una zona de sobreocupación cabe lo que dicen sus posiciones del plano, no una capacidad del maestro. */
+    const capMod = m.sobre ? capPlano : d?.capacidad && d.capacidad > 0 ? d.capacidad : null;
     type Grupo = { celdas: Celda[]; est: number; cap: number; mats: MaterialEnModulo[]; ratio: number | null };
     const grupo = (celdas: Celda[], e: number, capLado: number | null, mats: MaterialEnModulo[]): Grupo => {
       const capP = celdas.reduce((s, c) => s + c[4], 0);
@@ -472,7 +473,7 @@ export class Escena {
       const cap = capLado && capLado > 0 ? capLado : capMod ? (capMod * capP) / (capPlano || 1) : capP;
       return { celdas, est: e, cap, mats, ratio: capLado || capMod ? e / cap : null };
     };
-    const grupos: Grupo[] = izq && der && mi.IZQ.length && mi.DER.length && izq.estibas + der.estibas > 0
+    const grupos: Grupo[] = !m.sobre && izq && der && mi.IZQ.length && mi.DER.length && izq.estibas + der.estibas > 0
       ? [grupo(mi.IZQ, izq.estibas, izq.capacidad, izq.materiales), grupo(mi.DER, der.estibas, der.capacidad, der.materiales)]
       : [grupo(m.celdas, est, capMod, d?.materiales ?? [])];
 
@@ -486,6 +487,7 @@ export class Escena {
       if (n === 0) n = 1;
       const sobra = g.est > g.cap ? Math.max(1, Math.round(((g.est - g.cap) / g.cap) * capP)) : 0;
       const colores = this.coloresDe(g.mats, n + sobra, p, g.ratio, d);
+      if (m.sobre && p.modo === "ocupacion") colores.fill(COLOR_SOBRE, 0, n);
       if (apagado) colores.fill("#e2e5e9");
       /* LAS POSICIONES, de la del fondo hacia el pasillo. */
       const celdas = [...g.celdas].sort(mi.orden);
