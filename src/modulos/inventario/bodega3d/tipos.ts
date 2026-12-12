@@ -13,17 +13,17 @@ import type { Franja } from "../riesgo";
 export type Celda = [number, number, number, number, number];
 
 export type ModuloPlano = {
-  /** Como lo rotula el plano: «A1», «B30», «ES4», «P23», «C28A». */
+  /** Como lo rotula el plano: «A1», «B30», «ES4», «P23», «A TUNEL», «ALAR P». */
   id: string;
-  /** La calle del maestro: A, B, C, D, E, EST (el «ES» del plano) o P. */
+  /** La calle del maestro: A, B, C, D, E, EST (el «ES» del plano), P, H, BAHIA o ALAR. */
   calle: string;
   num: number;
   suf: string;
+  /** Módulo con nombre en vez de número (TUNEL, H, TANDEM, PASILLO, JAULA, P, TRASPASO, 31-1…). */
+  mod?: string;
   /** El color del plano (sin «#»). */
   color: string;
   celdas: Celda[];
-  /** Posición puesta para cuadrar con el maestro (el dibujo traía menos módulos): falta confirmarla en piso. */
-  conf?: boolean;
 };
 
 export type Plano = {
@@ -111,10 +111,14 @@ export type FotoBodega = {
   error?: string;
 };
 
-/** La llave común entre el plano y el maestro: «B|30», «EST|4», «C|28A». */
+/** La llave común entre el plano y el maestro: «B|30», «EST|4», «C|28A», «A|TUNEL», «ALAR|BAHIA 6», «P|31-1». */
 export const llave = (calle: string | null | undefined, modulo: string | number | null | undefined): string | null => {
   if (!calle || modulo == null) return null;
-  const m = /^0*(\d+)([A-Z]?)$/i.exec(String(modulo).trim());
-  if (!m) return null;
-  return `${calle.trim().toUpperCase()}|${Number(m[1])}${m[2].toUpperCase()}`;
+  const t = String(modulo).trim();
+  const m = /^0*(\d+)([A-Z]?)$/i.exec(t);
+  if (m) return `${calle.trim().toUpperCase()}|${Number(m[1])}${m[2].toUpperCase()}`;
+  const nombre = t.toUpperCase().replace(/[\s_]+/g, " ").trim();   // «BAHIA_6» y «BAHIA 6» son la misma
+  return nombre ? `${calle.trim().toUpperCase()}|${nombre}` : null;
 };
+/** La llave de un módulo del plano. */
+export const llaveDe = (m: Pick<ModuloPlano, "calle" | "num" | "suf" | "mod">) => llave(m.calle, m.mod ?? `${m.num}${m.suf}`);

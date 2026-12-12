@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition, type PointerEvent as EvPuntero, type MouseEvent as EvRaton } from "react";
 import type { FotoBodega, Plano, DatoModulo, MaterialEnModulo } from "@/modulos/inventario/bodega3d/tipos";
-import { llave } from "@/modulos/inventario/bodega3d/tipos";
+import { llaveDe } from "@/modulos/inventario/bodega3d/tipos";
 import type { PlanoCrudo } from "@/modulos/inventario/bodega3d/plano";
 import type { Encuadre, Escena, Modo, Vista } from "./escena";
 import { COLOR_FRANJA, colorConteo, colorMixeo, colorOcupacion, colorSku } from "./colores";
@@ -133,7 +133,7 @@ export function Bodega3D({ foto }: Props) {
   /* Lo del maestro, por módulo del plano. */
   const datoDe = useMemo(() => {
     const m = new Map<string, DatoModulo | undefined>();
-    for (const x of plano?.modulos ?? []) m.set(x.id, foto.modulos[llave(x.calle, `${x.num}${x.suf}`) ?? ""]);
+    for (const x of plano?.modulos ?? []) m.set(x.id, foto.modulos[llaveDe(x) ?? ""]);
     return m;
   }, [plano, foto.modulos]);
 
@@ -287,7 +287,7 @@ export function Bodega3D({ foto }: Props) {
   /* LO QUE EL MAESTRO TIENE Y EL PLANO NO DIBUJA: la numeración del layout no siempre es la del maestro. Se dice, no se esconde. */
   const sinPlano = useMemo(() => {
     if (!plano) return [] as { clave: string; estibas: number; capacidad: number | null }[];
-    const en = new Set(plano.modulos.map((m) => llave(m.calle, `${m.num}${m.suf}`)));
+    const en = new Set(plano.modulos.map((m) => llaveDe(m)));
     return Object.values(foto.modulos).filter((d) => !en.has(d.clave) && d.estibas > 0)
       .map((d) => ({ clave: d.clave, estibas: d.estibas, capacidad: d.capacidad }))
       .sort((a, b) => a.clave.localeCompare(b.clave, "es", { numeric: true }));
@@ -549,11 +549,11 @@ export function Bodega3D({ foto }: Props) {
         {ficha && (
           <aside className="b3-ficha" aria-label={`Módulo ${ficha.id}`}>
             <div className="b3-ficha-cab">
-              <div><p className="b3-ojo">Módulo</p><h2>{ficha.id}</h2>{dato?.familiaMaestro && <small>{dato.familiaMaestro}</small>}{ficha.conf && <small className="b3-conf">Posición por confirmar en piso</small>}</div>
+              <div><p className="b3-ojo">Módulo</p><h2>{ficha.id}</h2>{dato?.familiaMaestro && <small>{dato.familiaMaestro}</small>}</div>
               <button type="button" onClick={() => setSel(null)} aria-label="Cerrar la ficha">×</button>
             </div>
             {!dato ? (
-              <p className="b3-vacio">Este módulo está en el plano pero no en el maestro de ubicaciones: no se ha contado como «{ficha.calle}{String(ficha.num).padStart(2, "0")}».</p>
+              <p className="b3-vacio">Este módulo está en el plano pero no en el maestro de ubicaciones: no se ha contado como «{ficha.calle} {ficha.mod ?? String(ficha.num).padStart(2, "0")}».</p>
             ) : (<>
               <div className="b3-cap">
                 <div><b>{nf1.format(dato.estibas)}</b><span>{dato.capacidad ? ` de ${nf.format(dato.capacidad)} estibas` : " estibas"}</span></div>
@@ -610,7 +610,7 @@ export function Bodega3D({ foto }: Props) {
         <details className="b3-mas">
           <summary>En el maestro pero no en el plano · {nf.format(sinPlano.length)} módulos con {nf1.format(sinPlanoEst)} estibas</summary>
           <p>Módulos que se cuentan con un número que el layout no tiene (o que el layout dibuja con otro número). No se pintan en 3D ni suman en las cifras de arriba.</p>
-          <p className="b3-chips">{sinPlano.map((x) => <span key={x.clave}>{x.clave.replace("|", "")}<small>{nf1.format(x.estibas)}</small></span>)}</p>
+          <p className="b3-chips">{sinPlano.map((x) => <span key={x.clave}>{x.clave.replace(/\|(?=[A-Z])/, " ").replace("|", "")}<small>{nf1.format(x.estibas)}</small></span>)}</p>
         </details>
       )}
       {foto.fuera.length > 0 && (
