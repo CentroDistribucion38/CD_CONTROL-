@@ -297,12 +297,17 @@ export function compensarCruce(filas: FilaCruce[]): { filas: FilaCruce[]; pares:
     const l = porSku.get(f.sku) ?? [];
     l.push(f); porSku.set(f.sku, l);
   }
+  /* PRIMERO EN EL MISMO MÓDULO (13/12, hoja 4): +3.960 de caja café en C35 se emparejaba con −3.960 de E11 (otro estado del
+     mismo sitio) solo por venir antes en la lista; el renglón de E11 quedaba «solo el operador» y el de C35, que era el que de
+     verdad faltaba, salía en verde como compensado. Si en el mismo módulo hay pareja (mismo código, otro estado), va esa. */
   for (const l of porSku.values()) {
     const usadas = new Set<FilaCruce>();
-    for (const p of l.filter((f) => difUnid(f) > 0)) {
-      const q = l.find((n) => difUnid(n) < 0 && !usadas.has(n) && -difUnid(n) === difUnid(p));
-      if (!q) continue;
-      usadas.add(q); marcadas.add(p); marcadas.add(q); pares++;
+    for (const mismoModulo of [true, false]) {
+      for (const p of l.filter((f) => difUnid(f) > 0 && !marcadas.has(f))) {
+        const q = l.find((n) => difUnid(n) < 0 && !usadas.has(n) && -difUnid(n) === difUnid(p) && (!mismoModulo || n.ubicacion === p.ubicacion));
+        if (!q) continue;
+        usadas.add(q); marcadas.add(p); marcadas.add(q); pares++;
+      }
     }
   }
   /* Entre materiales distintos (+45 de uno, −45 de otro) se empareja por CAJAS equivalentes, porque cada material trae sus unidades por caja. */
