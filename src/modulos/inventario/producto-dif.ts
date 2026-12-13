@@ -98,8 +98,22 @@ export async function armarAnalisisProducto(c: Ciclico | null, rDesde?: string, 
   for (const p of productos.values()) maestroSistema[p.sku] = { upc: Number(p.unidades_por_caja) || 1, cpe: Number(p.cajas_por_estiba) || 0, caja: null };
   if (!c) return { ...vacio, maestroSistema };
 
+  /* LO CONTADO SE LEE POR PÁGINAS DE 1.000. Supabase entrega como mucho 1.000 renglones por llamada: el fiscal del 13/12 tenía
+     1.436 y todo lo que venía después (ordenado por código, p. ej. el 5252) salía como «Bavaria no lo contó». */
+  const fiscalId = c.id;
+  const leerContado = async (): Promise<{ data: unknown[] | null; error: { message: string } | null }> => {
+    const todo: unknown[] = [];
+    for (let desde = 0; desde < 100000; desde += 1000) {
+      const r = await supabase.rpc("inv_ciclico_conteo", { p_fiscal: fiscalId }).range(desde, desde + 999);
+      if (r.error) return { data: null, error: r.error };
+      const d = (r.data ?? []) as unknown[];
+      todo.push(...d);
+      if (d.length < 1000) break;
+    }
+    return { data: todo, error: null };
+  };
   const [cnt, nov, mie] = await Promise.all([
-    supabase.rpc("inv_ciclico_conteo", { p_fiscal: c.id }),
+    leerContado(),
     supabase.from("prod_dif_novedades").select("tipo, lado, documento, codigo, unidades, archivo, subido_en").eq("fiscal_id", c.id).order("id").limit(20000),
     supabase.from("inv_fiscal_miembros").select("hoja_id, equipo, inv_fiscal_hojas!inner(numero)").eq("fiscal_id", c.id).limit(5000),
   ]);
