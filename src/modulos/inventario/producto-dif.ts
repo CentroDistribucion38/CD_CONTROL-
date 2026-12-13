@@ -62,11 +62,12 @@ export type AnalisisProducto = {
 const SQL = "Falta correr supabase/migraciones/2026-11-producto-ciclico.sql en Supabase.";
 const faltaSql = (m: string) => /prod_dif|inv_ciclico|tipo|does not exist|PGRST20[25]|42703|42883/i.test(m);
 
-/** Los inventarios cíclicos (el más reciente primero), con sus familias y cuántas hojas. */
+/** Los inventarios que se analizan (el más reciente primero), con sus familias y cuántas hojas: los CÍCLICOS y también
+    los FISCALES («ayúdame a que se vea el del fiscal también»): el conteo de Bavaria del fiscal contra la ZEXI, igual. */
 export async function ciclicos(): Promise<{ lista: Ciclico[]; falta: string | null }> {
   const supabase = await createClient();
   const f = await supabase.from("inv_fiscales").select("id, nombre, fecha, estado, publicado_en")
-    .eq("tipo", "CICLICO").order("fecha", { ascending: false }).order("creado_en", { ascending: false }).limit(200);
+    .in("tipo", ["CICLICO", "FISCAL"]).order("fecha", { ascending: false }).order("creado_en", { ascending: false }).limit(200);
   if (f.error) return { lista: [], falta: faltaSql(f.error.message) ? SQL : f.error.message };
   const ids = (f.data ?? []).map((x) => x.id as string);
   const h = ids.length ? await supabase.from("inv_fiscal_hojas").select("fiscal_id, familias").in("fiscal_id", ids).limit(5000) : { data: [], error: null };
