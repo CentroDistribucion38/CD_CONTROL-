@@ -37,7 +37,9 @@ const signo = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "") + nf.format(Math
 const cantDe = (l: Lado | null): Cant | null => (l ? { e: txt(l.estibas), s: txt(l.saldo), c: txt(l.cajas), u: txt(l.unidades) } : null);
 const hay = (c: Cant | null | undefined) => !!c && (c.e !== "" || c.s !== "" || c.c !== "" || (c.u ?? "") !== "");
 
-export function Planillas({ fiscalId, nombre, fecha, fechaTexto, hoy, hojas, todas, soloHoja, aviso }: {
+export function Planillas({ fiscalId, nombre, fecha, fechaTexto, hoy, hojas, todas, soloHoja, aviso, nombres = {} }: {
+  /** El nombre de cada hoja guardado en el plan (MULTIEMPAQUE, EER, PT…): sale solo en el recuadro rojo; lo escrito a mano en esta planilla manda. */
+  nombres?: Record<number, string>;
   fiscalId: string; nombre: string; fecha: string; fechaTexto: string; hoy: string;
   hojas: HojaP[]; todas: number[]; soloHoja: number; aviso: string | null;
 }) {
@@ -67,9 +69,9 @@ export function Planillas({ fiscalId, nombre, fecha, fechaTexto, hoy, hojas, tod
   const [guardadoEn, setGuardadoEn] = useState("");
   /* El nombre de la familia de cada hoja (lo escribe el fiscal en el recuadro rojo); solo vive en esta planilla. */
   const claveNom = `planilla-familias-${fiscalId}`;
-  const [fam, setFam] = useState<Record<number, string>>({});
+  const [fam, setFam] = useState<Record<number, string>>(nombres);
   useEffect(() => {
-    try { const t = localStorage.getItem(claveNom); if (t) setFam(JSON.parse(t) as Record<number, string>) } catch { /* igual */ }
+    try { const t = localStorage.getItem(claveNom); if (t) setFam({ ...nombres, ...(JSON.parse(t) as Record<number, string>) }) } catch { /* igual */ }
   }, [claveNom]);
   function nombrar(n: number, v: string) {
     setFam((x) => {
