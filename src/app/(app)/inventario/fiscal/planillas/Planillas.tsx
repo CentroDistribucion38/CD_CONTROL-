@@ -544,7 +544,7 @@ export function Planillas({ fiscalId, nombre, fecha, fechaTexto, hoy, hojas, tod
                 <label className={"pl-hoja" + (fam[h.numero] ? " con-nombre" : "")} title="Escribe aquí el nombre de la familia">
                   <small>{fam[h.numero] ? "FAMILIA" : "HOJA"}</small>
                   <input className="pl-fam" value={fam[h.numero] ?? ""} placeholder={String(h.numero)} maxLength={28}
-                    size={Math.max(2, Math.min(18, (fam[h.numero] ?? "").length))} aria-label={`Nombre de la familia de la hoja ${h.numero}`}
+                    size={Math.max(2, Math.min(30, Math.ceil((fam[h.numero] ?? "").length * 1.4) + 1))} aria-label={`Nombre de la familia de la hoja ${h.numero}`}
                     onChange={(e) => nombrar(h.numero, e.target.value)} />
                 </label>
               </div>
