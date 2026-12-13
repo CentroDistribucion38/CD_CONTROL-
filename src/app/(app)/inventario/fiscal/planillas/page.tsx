@@ -188,6 +188,10 @@ export default async function PlanillasPage({ searchParams }: { searchParams: Pr
     };
   }));
   const hoy = new Date().toLocaleDateString("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "2-digit", year: "numeric" });
+  /* EL NOMBRE DE CADA HOJA (MULTIEMPAQUE, EER, PT…) guardado en el plan: sale solo en el recuadro rojo de la planilla. */
+  const nh = await supabase.from("inv_fiscal_hojas").select("numero, nombre").eq("fiscal_id", f.id);
+  const nombres: Record<number, string> = {};
+  for (const x of ((nh.error ? [] : nh.data) ?? []) as { numero: number; nombre: string | null }[]) if (x.nombre?.trim()) nombres[x.numero] = x.nombre.trim();
   const aviso = sinConteo ? "No pude traer el conteo de alguna hoja (falta correr 2026-10-fiscal-cruce.sql / 2026-10-fiscal-TODO.sql en Supabase, o no hay permiso de «Inventario fiscal»). Esas hojas salen en blanco." : null;
-  return <Planillas fiscalId={f.id} nombre={f.nombre} fecha={f.fecha} fechaTexto={fechaConDia(f.fecha)} hoy={hoy} hojas={datos} todas={f.hojas.map((h) => h.numero)} soloHoja={soloHoja} aviso={aviso} />;
+  return <Planillas fiscalId={f.id} nombre={f.nombre} fecha={f.fecha} fechaTexto={fechaConDia(f.fecha)} hoy={hoy} hojas={datos} todas={f.hojas.map((h) => h.numero)} soloHoja={soloHoja} aviso={aviso} nombres={nombres} />;
 }
