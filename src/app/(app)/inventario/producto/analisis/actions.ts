@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { misPermisos } from "@/lib/permisos";
 import { sincronizarProducto } from "@/modulos/inventario/producto-dif";
 
 /* LO QUE ESCRIBE EL ANÁLISIS DE DIFERENCIA DE PRODUCTO. Todo va por inventario cíclico (fiscal_id). */
@@ -153,6 +154,24 @@ export async function guardarRoturaProducto(fiscalId: string, codigo: string, un
     }, { onConflict: "fiscal_id,codigo" });
     if (error) return { error: sinSql(`${error.code} ${error.message}`) };
   }
+  revalidatePath(RUTA);
+  return { ok: true };
+}
+
+/* EL PRECIO POR UNIDAD DE UN CÓDIGO (una botella, una lata; en barriles, un barril): se guarda en el maestro de productos
+   (precio_botella, el mismo que usan Roturas y el Valor $ del análisis de Balance). Vacío (null) = quitarle el precio. */
+export async function guardarPrecioProducto(codigo: string, precio: number | null) {
+  const cod = String(codigo ?? "").trim().slice(0, 30);
+  if (!cod) return { error: "Falta el código." };
+  const permisos = await misPermisos();
+  if (!permisos.puedeEditar(RUTA)) return { error: "No tienes permiso para cambiar precios." };
+  if (precio != null && (!Number.isFinite(precio) || precio < 0 || precio > 100_000_000)) return { error: "El precio tiene que ser un número de cero en adelante." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("productos")
+    .update({ precio_botella: precio == null ? null : Math.round(precio * 100) / 100, actualizado_en: new Date().toISOString() })
+    .eq("sku", cod).select("sku");
+  if (error) return { error: `${error.code} ${error.message}` };
+  if (!data?.length) return { error: "Ese código no está en el maestro de productos (o no tienes permiso de editarlo)." };
   revalidatePath(RUTA);
   return { ok: true };
 }
