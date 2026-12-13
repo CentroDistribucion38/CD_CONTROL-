@@ -1,0 +1,26 @@
+/* PRODUCTO · ANÁLISIS DE DIFERENCIA · LOS PRECIOS: la ventana con lo que vale una unidad de cada código. Recta, blanca, línea ámbar. */
+.ad .ad-precios { width: min(900px, 100%); max-height: 88vh; display: flex; flex-direction: column }
+.ad .ad-precios h3 { text-transform: none }
+.ad .ad-precios-filtro { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 10px }
+.ad .ad-precios-filtro input[type="search"] { flex: 1; min-width: 200px; height: 42px; padding: 0 12px; border: 1.5px solid var(--fe-acento, #FFC400); border-radius: 0; background: #fff; font: 600 14px var(--fe-texto); color: var(--fe-tinta) }
+.ad .ad-precios-filtro input[type="search"]:focus { outline: 3px solid var(--fe-acento, #FFC400); outline-offset: 0 }
+.ad .ad-precios-lista { flex: 1; min-height: 0; overflow-y: auto; border: 1px solid #E4E4E4 }
+.ad .ad-precios-lista table { width: 100%; border-collapse: collapse; font-size: 13px }
+.ad .ad-precios-lista th { position: sticky; top: 0; z-index: 1; background: #fff; border-bottom: 2px solid var(--fe-acento, #FFC400); padding: 8px 10px; text-align: left; font: 700 10.5px var(--fe-texto); letter-spacing: .1em; text-transform: uppercase; color: var(--fe-gris) }
+.ad .ad-precios-lista th.n, .ad .ad-precios-lista td.n { text-align: right }
+.ad .ad-precios-lista td { padding: 6px 10px; border-bottom: 1px solid #EFEFEF; vertical-align: middle; color: var(--fe-tinta) }
+.ad .ad-precios-lista td.mono { font-variant-numeric: tabular-nums; font-weight: 700 }
+.ad .ad-precios-fam { color: var(--fe-gris); font-size: 11.5px }
+.ad .ad-precio-celda { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px }
+.ad .ad-precio-in { width: 130px; height: 36px; padding: 0 10px; border: 1.5px solid var(--fe-acento, #FFC400); border-radius: 0; background: #fff; text-align: right; font: 700 14px var(--fe-texto); font-variant-numeric: tabular-nums; color: var(--fe-tinta) }
+.ad .ad-precio-in::placeholder { color: var(--fe-gris); font-weight: 500 }
+.ad .ad-precio-in:focus { outline: 3px solid var(--fe-acento, #FFC400); outline-offset: 0 }
+.ad .ad-precio-ok { font-size: 11px; font-weight: 700; color: #1E7B34 }
+.ad .ad-precio-err { font-size: 11px; font-weight: 700; color: var(--fe-rojo, #C8102E); max-width: 220px; text-align: right }
+.ad .ad-sinprecio { border: 0; background: none; padding: 0; font: inherit; color: var(--fe-gris); text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer }
+.ad .ad-sinprecio:hover { color: var(--fe-tinta) }
+.ad .ad-sinprecio:focus-visible { outline: 3px solid var(--fe-acento, #FFC400); outline-offset: 2px }
+@media (max-width: 640px) {
+  .ad .ad-precios .col-fuente { display: none }
+  .ad .ad-precio-in { width: 104px; font-size: 16px }
+}

@@ -9,7 +9,8 @@ import { SelectorRango } from "../../balance/analisis/SelectorDia";
 import { UbicacionesDif } from "../../balance/analisis/UbicacionesDif";
 import type { EnProduccion } from "@/modulos/inventario/envase/semana";
 import "../../balance/analisis/ubicaciones.css";
-import { guardarAnalisisProducto, guardarNovedadesProducto, guardarRoturaProducto, guardarZexiProducto, quitarNovedadesProducto } from "./actions";
+import { guardarAnalisisProducto, guardarNovedadesProducto, guardarPrecioProducto, guardarRoturaProducto, guardarZexiProducto, quitarNovedadesProducto } from "./actions";
+import "./precios.css";
 import { leerZexiProducto, type FilaZexi } from "./leer-zexi";
 
 /**
@@ -21,8 +22,8 @@ import { leerZexiProducto, type FilaZexi } from "./leer-zexi";
 const nf = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 });
 const n = (v: number) => nf.format(v);
 const signo = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "") + nf.format(Math.abs(v));
-/* EL VALOR DE LA DIFERENCIA, en pesos: diferencia × precio por unidad (precio de la botella del maestro, el del MM60 que ya usa
-   Roturas; si no lo tiene, el costo del maestro de Pasivos). En los barriles la fila va en litros y el precio es por barril.
+/* EL VALOR DE LA DIFERENCIA, en pesos: diferencia × precio por unidad (precio de la botella del maestro de productos, el que ya
+   usa Roturas; si no lo tiene, el costo del maestro de Pasivos). En los barriles la fila va en litros y el precio es por barril.
    Sin precio = null: no se inventa un valor. */
 const pesos = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "") + "$" + nf.format(Math.abs(Math.round(v)));
 type Precios = Record<string, { precio: number; fuente: "MM60" | "Pasivos" }>;
@@ -74,6 +75,93 @@ function RoturaLinea({ fiscalId, cod, valor, puedeEditar, r, alGuardar }: {
   );
 }
 
+/* EL PRECIO DE UN CÓDIGO, en su renglón de la ventana de precios: se escribe, Enter (o salir de la casilla) y queda guardado en el
+   maestro de productos. Vacío = quitarle el precio. Acepta 1.234,50 o 1234.5. */
+const nfP = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 2 });
+function leerPrecio(t: string): number | null | undefined {
+  const x = t.trim().replace(/\$/g, "").replace(/\s/g, "");
+  if (!x) return null;
+  const limpio = /,\d{1,2}$/.test(x) ? x.replace(/\./g, "").replace(",", ".") : /\.\d{3}(\.|$)/.test(x) ? x.replace(/\./g, "") : x.replace(",", ".");
+  const v = Number(limpio);
+  return Number.isFinite(v) && v >= 0 ? v : undefined;
+}
+function PrecioCasilla({ f, actual, puedeEditar, enfocar, alGuardar }: {
+  f: FilaProducto; actual?: { precio: number; fuente: "MM60" | "Pasivos" }; puedeEditar: boolean; enfocar: boolean; alGuardar: (cod: string, precio: number | null) => void;
+}) {
+  const [txt, setTxt] = useState(actual ? nfP.format(actual.precio) : "");
+  const [estado, setEstado] = useState<{ t: string; mal?: boolean } | null>(null);
+  const [pend, ir] = useTransition();
+  function guardar() {
+    const v = leerPrecio(txt);
+    if (v === undefined) { setEstado({ t: "Número no válido", mal: true }); return }
+    if ((v == null && !actual) || (v != null && actual && Math.abs(v - actual.precio) < 0.005)) { setEstado(null); return }
+    ir(async () => {
+      const g = await guardarPrecioProducto(f.codigo, v);
+      if ("error" in g && g.error) { setEstado({ t: g.error, mal: true }); return }
+      setEstado({ t: v == null ? "Precio quitado" : "Guardado" });
+      alGuardar(f.codigo, v);
+    });
+  }
+  if (!puedeEditar) return <>{actual ? `$${nfP.format(actual.precio)}` : <span className="ad-na">sin precio</span>}</>;
+  return (
+    <span className="ad-precio-celda">
+      <input className="ad-precio-in" inputMode="decimal" value={txt} placeholder="sin precio" autoFocus={enfocar} disabled={pend}
+             aria-label={`Precio por ${f.litros ? "barril" : "unidad"} de ${f.codigo}`}
+             onFocus={(e) => e.currentTarget.select()} onChange={(e) => { setTxt(e.target.value); setEstado(null) }}
+             onBlur={guardar} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setTxt(actual ? nfP.format(actual.precio) : ""); setEstado(null) } }} />
+      {estado && <small className={estado.mal ? "ad-precio-err" : "ad-precio-ok"} role="status">{estado.t}</small>}
+    </span>
+  );
+}
+
+/** LOS PRECIOS: la data de lo que vale una unidad de cada código del análisis, de dónde sale y, si puedes editar, para ponerlo o
+ *  cambiarlo ahí mismo. Ventana propia de la app (no la del navegador), recta. */
+function VentanaPrecios({ filas, precios, puedeEditar, buscarInicial, cerrar, alGuardar }: {
+  filas: FilaProducto[]; precios: Precios; puedeEditar: boolean; buscarInicial: string; cerrar: () => void; alGuardar: (cod: string, precio: number | null) => void;
+}) {
+  const [buscar, setBuscar] = useState(buscarInicial);
+  const [soloSin, setSoloSin] = useState(false);
+  const b = buscar.trim().toLowerCase();
+  const lista = filas.filter((f) => (!soloSin || !precios[f.codigo]) && (!b || f.codigo.toLowerCase().includes(b) || f.descripcion.toLowerCase().includes(b)));
+  const con = filas.filter((f) => precios[f.codigo]).length;
+  return (
+    <div className="ad-modal" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) cerrar() }} onKeyDown={(e) => { if (e.key === "Escape" && (e.target as HTMLElement).tagName !== "INPUT") cerrar() }}>
+      <div className="ad-modal-caja ad-precios" role="dialog" aria-modal="true" aria-labelledby="ad-precios-t">
+        <p className="ad-modal-ojo">VALOR DE LA DIFERENCIA</p>
+        <h3 id="ad-precios-t">Precios por unidad</h3>
+        <p className="ad-modal-sub">
+          Lo que vale una unidad de cada código (una botella, una lata; en barriles, un barril). {con} de {filas.length} códigos tienen precio.
+          {puedeEditar ? " Escribe el precio y dale Enter: queda guardado en el maestro de productos, el valor se actualiza solo y también lo usan Roturas y el análisis de Balance." : ""}
+        </p>
+        <div className="ad-precios-filtro">
+          <input type="search" value={buscar} autoFocus={!buscarInicial} placeholder="Buscar código o descripción" aria-label="Buscar código o descripción" onChange={(e) => setBuscar(e.target.value)} />
+          <label className="ad-chk"><input type="checkbox" checked={soloSin} onChange={(e) => setSoloSin(e.target.checked)} /> Solo sin precio</label>
+        </div>
+        <div className="ad-precios-lista">
+          <table>
+            <thead><tr><th>Código</th><th>Descripción</th><th className="col-fuente">De dónde sale</th><th className="n">Precio</th></tr></thead>
+            <tbody>
+              {lista.map((f) => {
+                const p = precios[f.codigo];
+                return (
+                  <tr key={f.codigo}>
+                    <td className="mono">{f.codigo}</td>
+                    <td>{f.descripcion}<small className="ad-precios-fam"> · {f.familia}{f.litros ? " · por barril" : ""}</small></td>
+                    <td className="col-fuente">{p ? (p.fuente === "MM60" ? "Maestro de productos" : "Costo de Pasivos") : <span className="ad-na">—</span>}</td>
+                    <td className="n"><PrecioCasilla f={f} actual={p} puedeEditar={puedeEditar} enfocar={!!buscarInicial && lista.length === 1} alGuardar={alGuardar} /></td>
+                  </tr>
+                );
+              })}
+              {!lista.length && <tr><td colSpan={4} className="ad-vacio">Ningún código coincide.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <div className="ad-modal-acc"><button type="button" className="ad-bt" onClick={cerrar}>Listo</button></div>
+      </div>
+    </div>
+  );
+}
+
 /** «Si tomo la familia de la Pet, debe salir el SKU que está en producción»: la marca EN PRODUCCIÓN al lado del código, con su tren y sus horas. */
 function MarcaProduccion({ p }: { p?: EnProduccion[string] }) {
   if (!p) return null;
@@ -82,8 +170,17 @@ function MarcaProduccion({ p }: { p?: EnProduccion[string] }) {
   return <span className="ad-prod" title={`En el plan de envase de ese día: ${p.trenes.join(", ")}, de ${h(p.desde)} a ${h(p.hasta + 1)} · ${Math.round(p.hl).toLocaleString("es-CO")} HL`}>EN PRODUCCIÓN · {trenes}</span>;
 }
 
-export function AnalisisProducto({ datos, puedeEditar, guardadoEn, enProduccion = {}, precios = {} }: { datos: Datos; puedeEditar: boolean; guardadoEn: string | null; enProduccion?: EnProduccion; precios?: Precios }) {
+export function AnalisisProducto({ datos, puedeEditar, guardadoEn, enProduccion = {}, precios: preciosBD = {} }: { datos: Datos; puedeEditar: boolean; guardadoEn: string | null; enProduccion?: EnProduccion; precios?: Precios }) {
   const router = useRouter();
+  /* LOS PRECIOS que se acaban de guardar se ven de una (sin esperar a que recargue la página). */
+  const [cambiosPrecio, setCambiosPrecio] = useState<Record<string, number | null>>({});
+  const precios = useMemo(() => {
+    const m: Precios = { ...preciosBD };
+    for (const [k, v] of Object.entries(cambiosPrecio)) { if (v == null) delete m[k]; else m[k] = { precio: v, fuente: "MM60" } }
+    return m;
+  }, [preciosBD, cambiosPrecio]);
+  const [verPrecios, setVerPrecios] = useState<string | null>(null);
+  const precioGuardado = (cod: string, v: number | null) => { setCambiosPrecio((c) => ({ ...c, [cod]: v })); router.refresh() };
   const archivo = useRef<HTMLInputElement>(null);
   const archivoZexi = useRef<HTMLInputElement>(null);
   /* LA ZEXI LEÍDA, esperando que se escojan los almacenes que cuentan como existencia. */
@@ -279,6 +376,10 @@ export function AnalisisProducto({ datos, puedeEditar, guardadoEn, enProduccion 
           </div>
         </div>
       )}
+      {verPrecios != null && (
+        <VentanaPrecios filas={filas} precios={precios} puedeEditar={puedeEditar} buscarInicial={verPrecios}
+                        cerrar={() => setVerPrecios(null)} alGuardar={precioGuardado} />
+      )}
       {datos.falta && <p className="ad-msg mal">{datos.falta}</p>}
       {msg && <p className={"ad-msg" + (msg.mal ? " mal" : " bien")} role="status">{msg.t}</p>}
       {errores.length > 0 && <ul className="ad-errores">{errores.slice(0, 30).map((e) => <li key={e}>{e}</li>)}{errores.length > 30 && <li>… y {errores.length - 30} más.</li>}</ul>}
@@ -296,6 +397,7 @@ export function AnalisisProducto({ datos, puedeEditar, guardadoEn, enProduccion 
         <div className="ad-hoja-cab">
           <h2>Análisis · {ciclico.nombre}</h2>
           <label className="ad-chk"><input type="checkbox" checked={soloDif} onChange={(e) => setSoloDif(e.target.checked)} /> Solo con diferencia</label>
+          {filas.length > 0 && <button type="button" className="ad-bt alt" onClick={() => setVerPrecios("")} title="Lo que vale una unidad de cada código: de dónde sale y, si puedes editar, para ponerlo o cambiarlo">$ Precios</button>}
           {filas.length > 0 && <button type="button" className="ad-bt alt" disabled={armando} onClick={() => void bajarExcel()}>{armando ? "Armando el Excel…" : "Descargar Excel"}</button>}
           {filas.length > 0 && puedeEditar && (
             <button type="button" className="ad-bt" disabled={pend || !!datos.falta} onClick={guardarYSeguir}
@@ -320,7 +422,7 @@ export function AnalisisProducto({ datos, puedeEditar, guardadoEn, enProduccion 
         {filas.length === 0 ? <p className="ad-vacio">Todavía no hay nada: falta que Bavaria cuente su hoja o subir la ZEXI.</p> : (
           <div className="ad-tabla-caja">
             <table className="ad-t ad-piv">
-              <thead><tr><th>Familia</th><th>Código</th><th>Descripción</th><th className="n">SAP</th><th className="n">Conteo</th><th className="n">Diferencia</th><th className="n" title="Diferencia × precio por unidad (MM60; si no lo tiene, costo de Pasivos)">Valor dif.</th></tr></thead>
+              <thead><tr><th>Familia</th><th>Código</th><th>Descripción</th><th className="n">SAP</th><th className="n">Conteo</th><th className="n">Diferencia</th><th className="n" title="Diferencia × precio por unidad (maestro de productos; si no lo tiene, costo de Pasivos)">Valor dif.</th></tr></thead>
               <tbody>
                 {familias.map(([fam, xs]) => {
                   const s = filas.filter((f) => f.familia === fam).reduce((t, f) => ({ sap: t.sap + f.sap, conteo: t.conteo + f.conteo }), { sap: 0, conteo: 0 });
@@ -339,8 +441,8 @@ export function AnalisisProducto({ datos, puedeEditar, guardadoEn, enProduccion 
                               <td className="n">{n(f.conteo)}</td>
                               <td className={"n b" + (f.diferencia < 0 ? " neg" : f.diferencia > 0 ? " pos" : "")}>{signo(f.diferencia)}</td>
                               {(() => { const p = precios[f.codigo], v = valorDe(f, precios); return v == null
-                                ? <td className="n"><span className="ad-na" title="Este código no tiene precio en el maestro (MM60) ni en Pasivos">sin precio</span></td>
-                                : <td className={"n" + (v < 0 ? " neg" : v > 0 ? " pos" : "")} title={p ? `${p.fuente === "MM60" ? "Precio MM60" : "Costo Pasivos"}: $${nf.format(p.precio)} por ${f.litros ? "barril" : "unidad"}` : undefined}>{pesos(v)}</td> })()}
+                                ? <td className="n"><button type="button" className="ad-sinprecio" onClick={() => setVerPrecios(f.codigo)} title={puedeEditar ? "Ponerle el precio a este código" : "Este código no tiene precio en el maestro de productos ni en Pasivos"}>sin precio</button></td>
+                                : <td className={"n" + (v < 0 ? " neg" : v > 0 ? " pos" : "")} title={p ? `${p.fuente === "MM60" ? "Precio del maestro" : "Costo de Pasivos"}: $${nfP.format(p.precio)} por ${f.litros ? "barril" : "unidad"}` : undefined}>{pesos(v)}</td> })()}
                             </tr>
                             {ab && (
                               <tr className="ad-det"><td colSpan={7}>
