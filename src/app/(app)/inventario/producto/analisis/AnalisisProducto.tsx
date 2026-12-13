@@ -189,7 +189,7 @@ export function AnalisisProducto({ datos, puedeEditar, guardadoEn, enProduccion 
   const [msg, setMsg] = useState<{ t: string; mal?: boolean } | null>(null);
   const [errores, setErrores] = useState<string[]>([]);
   const [abierta, setAbierta] = useState<string | null>(null);
-  const [soloDif, setSoloDif] = useState(true);
+  const [soloDif, setSoloDif] = useState(false);   /* «Lo debe mostrar igual aunque quede en 0»: por defecto salen todos los códigos, también los que ya cuadraron. */
   const { filas: todasFilas, ciclico } = datos;
   /* QUÉ FAMILIA SE ANALIZA: arriba de la tabla, una pastilla por familia (con cuántos códigos trae). Ninguna escogida =
      todas. Lo escogido manda en la tabla, las cifras de arriba, el Excel y lo que se guarda para los ajustes. */
