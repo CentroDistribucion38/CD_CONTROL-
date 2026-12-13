@@ -189,9 +189,23 @@ export default async function PlanillasPage({ searchParams }: { searchParams: Pr
   }));
   const hoy = new Date().toLocaleDateString("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "2-digit", year: "numeric" });
   /* EL NOMBRE DE CADA HOJA (MULTIEMPAQUE, EER, PT…) guardado en el plan: sale solo en el recuadro rojo de la planilla. */
-  const nh = await supabase.from("inv_fiscal_hojas").select("numero, nombre").eq("fiscal_id", f.id);
+  /* EL CONTADOR QUE SALE EN LA PLANILLA: si alguien contó con la cuenta de otro (p. ej. no tiene usuario), el plan guarda
+     quién contó de verdad (contador_ol / contador_bav) y eso es lo que sale. Si las columnas no existen todavía, sale el usuario. */
+  type FilaHoja = { numero: number; nombre: string | null; contador_ol?: string | null; contador_bav?: string | null };
+  const nh1 = await supabase.from("inv_fiscal_hojas").select("numero, nombre, contador_ol, contador_bav").eq("fiscal_id", f.id);
+  const nh2 = nh1.error ? await supabase.from("inv_fiscal_hojas").select("numero, nombre").eq("fiscal_id", f.id) : null;
+  const filasHoja = ((nh2 ? (nh2.error ? [] : nh2.data) : nh1.data) ?? []) as unknown as FilaHoja[];
   const nombres: Record<number, string> = {};
-  for (const x of ((nh.error ? [] : nh.data) ?? []) as { numero: number; nombre: string | null }[]) if (x.nombre?.trim()) nombres[x.numero] = x.nombre.trim();
+  const contadores = new Map<number, { ol: string; bav: string }>();
+  for (const x of filasHoja) {
+    if (x.nombre?.trim()) nombres[x.numero] = x.nombre.trim();
+    contadores.set(x.numero, { ol: x.contador_ol?.trim() ?? "", bav: x.contador_bav?.trim() ?? "" });
+  }
+  for (const h of datos) {
+    const c = contadores.get(h.numero);
+    if (c?.ol) h.olNombre = c.ol;
+    if (c?.bav) h.bavNombre = c.bav;
+  }
   const aviso = sinConteo ? "No pude traer el conteo de alguna hoja (falta correr 2026-10-fiscal-cruce.sql / 2026-10-fiscal-TODO.sql en Supabase, o no hay permiso de «Inventario fiscal»). Esas hojas salen en blanco." : null;
   return <Planillas fiscalId={f.id} nombre={f.nombre} fecha={f.fecha} fechaTexto={fechaConDia(f.fecha)} hoy={hoy} hojas={datos} todas={f.hojas.map((h) => h.numero)} soloHoja={soloHoja} aviso={aviso} nombres={nombres} />;
 }
