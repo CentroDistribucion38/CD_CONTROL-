@@ -42,6 +42,8 @@ export type FilaProducto = FilaAnalisis & {
   ol: number | null;
   /** Unidades por caja (para leer la diferencia en cajas). */
   upc: number;
+  /** Solo los barriles: litros por barril (la fila va en litros y el precio es por barril). */
+  litros?: number | null;
 };
 export type AnalisisProducto = {
   ciclico: Ciclico | null;
@@ -281,7 +283,7 @@ export async function armarAnalisisProducto(c: Ciclico | null, rDesde?: string, 
         return f && b != null ? { ...x, nombre: `${x.nombre} · ${nfL.format(b)} ${b === 1 ? "barril" : "barriles"} × ${nfL.format(f)} L = ${nfL.format(x.cantidad)} L` } : x;
       }),
       ubicaciones: [...a.ubic].map(([ubicacion, cantidad]) => ({ ubicacion, cantidad })).sort((x, y) => x.ubicacion.localeCompare(y.ubicacion, "es", { numeric: true })),
-      ol: a.ol, upc: Number(p?.unidades_por_caja) || 1,
+      ol: a.ol, upc: Number(p?.unidades_por_caja) || 1, litros: litrosDe(codigo),
     };
   }).sort((x, y) => x.orden - y.orden || x.familia.localeCompare(y.familia, "es") || x.codigo.localeCompare(y.codigo, "es", { numeric: true }));
 

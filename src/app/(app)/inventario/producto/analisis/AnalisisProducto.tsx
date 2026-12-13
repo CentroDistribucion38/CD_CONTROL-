@@ -21,6 +21,17 @@ import { leerZexiProducto, type FilaZexi } from "./leer-zexi";
 const nf = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 });
 const n = (v: number) => nf.format(v);
 const signo = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "") + nf.format(Math.abs(v));
+/* EL VALOR DE LA DIFERENCIA, en pesos: diferencia × precio por unidad (precio de la botella del maestro, el del MM60 que ya usa
+   Roturas; si no lo tiene, el costo del maestro de Pasivos). En los barriles la fila va en litros y el precio es por barril.
+   Sin precio = null: no se inventa un valor. */
+const pesos = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "") + "$" + nf.format(Math.abs(Math.round(v)));
+type Precios = Record<string, { precio: number; fuente: "MM60" | "Pasivos" }>;
+const valorDe = (f: FilaProducto, precios: Precios): number | null => {
+  if (f.diferencia === 0) return 0;
+  const p = precios[f.codigo];
+  if (!p) return null;
+  return (f.litros ? f.diferencia / f.litros : f.diferencia) * p.precio;
+};
 
 /* LA ROTURA DE PRODUCTO TERMINADO dentro del CONTEO de un código: igual que en el análisis de Balance. Solo se ve con el renglón
    abierto y, si puedes editar, al tocar la cantidad se vuelve una casilla. Vacía o igual a lo calculado = vuelve a lo calculado. */
@@ -71,7 +82,7 @@ function MarcaProduccion({ p }: { p?: EnProduccion[string] }) {
   return <span className="ad-prod" title={`En el plan de envase de ese día: ${p.trenes.join(", ")}, de ${h(p.desde)} a ${h(p.hasta + 1)} · ${Math.round(p.hl).toLocaleString("es-CO")} HL`}>EN PRODUCCIÓN · {trenes}</span>;
 }
 
-export function AnalisisProducto({ datos, puedeEditar, guardadoEn, enProduccion = {} }: { datos: Datos; puedeEditar: boolean; guardadoEn: string | null; enProduccion?: EnProduccion }) {
+export function AnalisisProducto({ datos, puedeEditar, guardadoEn, enProduccion = {}, precios = {} }: { datos: Datos; puedeEditar: boolean; guardadoEn: string | null; enProduccion?: EnProduccion; precios?: Precios }) {
   const router = useRouter();
   const archivo = useRef<HTMLInputElement>(null);
   const archivoZexi = useRef<HTMLInputElement>(null);
@@ -101,6 +112,9 @@ export function AnalisisProducto({ datos, puedeEditar, guardadoEn, enProduccion 
     return [...m];
   }, [filas, soloDif]);
   const tot = filas.reduce((t, f) => ({ sap: t.sap + f.sap, conteo: t.conteo + f.conteo }), { sap: 0, conteo: 0 });
+  /* El valor suma solo los códigos con precio; los que tienen diferencia y no tienen precio se cuentan aparte. */
+  const valorDeLista = (xs: FilaProducto[]) => xs.reduce((t, f) => { const v = valorDe(f, precios); return v == null ? { ...t, sin: t.sin + 1 } : { ...t, v: t.v + v } }, { v: 0, sin: 0 });
+  const totValor = valorDeLista(filas);
   const conZexi = datos.novedades.some((x) => x.tipo === "ZEXI PRODUCTO");
   const zexiCargada = datos.novedades.filter((x) => x.tipo === "ZEXI PRODUCTO");
   const zexiAlm = [...new Set(zexiCargada.map((x) => x.documento ?? "—"))];
@@ -275,7 +289,7 @@ export function AnalisisProducto({ datos, puedeEditar, guardadoEn, enProduccion 
         <div className="skus" title="Lo que contó el operador logístico: no suma, sirve para ver si la pareja coincidió">
           <span>CONTÓ EL OPERADOR</span><b>{n(datos.contado.ol.unidades)}</b><small>{n(datos.contado.ol.codigos)} códigos · no suma</small>
         </div>
-        <div className={"dif" + (tot.conteo - tot.sap < 0 ? " neg" : "")}><span>DIFERENCIA (CONTEO − SAP)</span><b>{signo(tot.conteo - tot.sap)}</b><small>{filas.filter((f) => f.diferencia !== 0).length} de {filas.length} códigos con diferencia</small></div>
+        <div className={"dif" + (tot.conteo - tot.sap < 0 ? " neg" : "")}><span>DIFERENCIA (CONTEO − SAP)</span><b>{signo(tot.conteo - tot.sap)}</b><small>{filas.filter((f) => f.diferencia !== 0).length} de {filas.length} códigos con diferencia · valor {pesos(totValor.v)}{totValor.sin ? ` (${totValor.sin} sin precio)` : ""}</small></div>
       </div>
 
       <section className="ad-caja ad-hoja">
@@ -306,10 +320,11 @@ export function AnalisisProducto({ datos, puedeEditar, guardadoEn, enProduccion 
         {filas.length === 0 ? <p className="ad-vacio">Todavía no hay nada: falta que Bavaria cuente su hoja o subir la ZEXI.</p> : (
           <div className="ad-tabla-caja">
             <table className="ad-t ad-piv">
-              <thead><tr><th>Familia</th><th>Código</th><th>Descripción</th><th className="n">SAP</th><th className="n">Conteo</th><th className="n">Diferencia</th></tr></thead>
+              <thead><tr><th>Familia</th><th>Código</th><th>Descripción</th><th className="n">SAP</th><th className="n">Conteo</th><th className="n">Diferencia</th><th className="n" title="Diferencia × precio por unidad (MM60; si no lo tiene, costo de Pasivos)">Valor dif.</th></tr></thead>
               <tbody>
                 {familias.map(([fam, xs]) => {
                   const s = filas.filter((f) => f.familia === fam).reduce((t, f) => ({ sap: t.sap + f.sap, conteo: t.conteo + f.conteo }), { sap: 0, conteo: 0 });
+                  const sv = valorDeLista(filas.filter((f) => f.familia === fam));
                   return (
                     <Fragment key={fam}>
                       {xs.map((f, i) => {
@@ -323,9 +338,12 @@ export function AnalisisProducto({ datos, puedeEditar, guardadoEn, enProduccion 
                               <td className="n">{n(f.sap)}</td>
                               <td className="n">{n(f.conteo)}</td>
                               <td className={"n b" + (f.diferencia < 0 ? " neg" : f.diferencia > 0 ? " pos" : "")}>{signo(f.diferencia)}</td>
+                              {(() => { const p = precios[f.codigo], v = valorDe(f, precios); return v == null
+                                ? <td className="n"><span className="ad-na" title="Este código no tiene precio en el maestro (MM60) ni en Pasivos">sin precio</span></td>
+                                : <td className={"n" + (v < 0 ? " neg" : v > 0 ? " pos" : "")} title={p ? `${p.fuente === "MM60" ? "Precio MM60" : "Costo Pasivos"}: $${nf.format(p.precio)} por ${f.litros ? "barril" : "unidad"}` : undefined}>{pesos(v)}</td> })()}
                             </tr>
                             {ab && (
-                              <tr className="ad-det"><td colSpan={6}>
+                              <tr className="ad-det"><td colSpan={7}>
                                 <div className="ad-det-dos">
                                   <div><b>SAP · {n(f.sap)}</b>
                                     <ul>{f.deSap.map((p) => <li key={p.nombre}><span>{p.nombre}</span><em>{n(p.cantidad)}</em></li>)}{!f.deSap.length && <li><span>— (no está en la ZEXI)</span></li>}</ul>
@@ -351,12 +369,12 @@ export function AnalisisProducto({ datos, puedeEditar, guardadoEn, enProduccion 
                           </Fragment>
                         );
                       })}
-                      <tr className="sub"><td colSpan={3}>Total {fam}</td><td className="n">{n(s.sap)}</td><td className="n">{n(s.conteo)}</td><td className={"n" + (s.conteo - s.sap < 0 ? " neg" : "")}>{signo(s.conteo - s.sap)}</td></tr>
+                      <tr className="sub"><td colSpan={3}>Total {fam}</td><td className="n">{n(s.sap)}</td><td className="n">{n(s.conteo)}</td><td className={"n" + (s.conteo - s.sap < 0 ? " neg" : "")}>{signo(s.conteo - s.sap)}</td><td className={"n" + (sv.v < 0 ? " neg" : "")} title={sv.sin ? `${sv.sin} códigos con diferencia sin precio: no suman al valor` : undefined}>{pesos(sv.v)}{sv.sin ? <small> · {sv.sin} sin precio</small> : null}</td></tr>
                     </Fragment>
                   );
                 })}
               </tbody>
-              <tfoot><tr><td colSpan={3}>Total general</td><td className="n">{n(tot.sap)}</td><td className="n">{n(tot.conteo)}</td><td className={"n" + (tot.conteo - tot.sap < 0 ? " neg" : "")}>{signo(tot.conteo - tot.sap)}</td></tr></tfoot>
+              <tfoot><tr><td colSpan={3}>Total general</td><td className="n">{n(tot.sap)}</td><td className="n">{n(tot.conteo)}</td><td className={"n" + (tot.conteo - tot.sap < 0 ? " neg" : "")}>{signo(tot.conteo - tot.sap)}</td><td className={"n" + (totValor.v < 0 ? " neg" : "")} title={totValor.sin ? `${totValor.sin} códigos con diferencia sin precio: no suman al valor` : undefined}>{pesos(totValor.v)}{totValor.sin ? <small> · {totValor.sin} sin precio</small> : null}</td></tr></tfoot>
             </table>
           </div>
         )}
