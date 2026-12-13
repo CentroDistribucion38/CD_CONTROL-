@@ -107,6 +107,8 @@ const TXT = {
 export type Persona = PersonaF;
 export type FiscalBD = {
   id: string; nombre: string; fecha: string; estado: "abierto" | "cerrado"; hojas: HojaForm[];
+  /** FISCAL o CICLICO. En el Plan cíclico un FISCAL se muestra solo para ver: se arma y se edita en el Plan fiscal. */
+  tipo?: "FISCAL" | "CICLICO";
   /** Cuándo se mostró en Contar (null = todavía es solo del plan). */
   publicado?: string | null;
   /** Por número de hoja: su id y cuánto lleva cada equipo (solo con 2026-10-fiscal-cruce.sql). */
@@ -224,7 +226,16 @@ export function Fiscal({ bodegaId, personas, roles, fiscales, puedeEditar, puede
     /* «Quitar de Contar» solo esconde el conteo a quienes cuentan: el avance y el cruce siguen para quien analiza y valida. */
     const conAvance = conCruce && !!f.avance;
     const puedeVer = !(f.hojas.every((h) => !h.ol && !h.bavaria) || r.total === 0);
-    const acciones = (
+    /* UN FISCAL DENTRO DEL PLAN CÍCLICO: «debe verse el fiscal también». Se ve con sus parejas y su avance, pero se
+       arma, se edita y se muestra en Contar desde el Plan fiscal (otras funciones de la base y otro permiso). */
+    const ajeno = modo === "ciclico" && f.tipo === "FISCAL";
+    const cic = modo === "ciclico" && !ajeno;
+    const acciones = ajeno ? (
+      <>
+        <Link className="btn plano" href="/inventario/fiscal"><Ico n="lapiz" tam={16} /> Abrir en el Plan fiscal</Link>
+        <Link className="btn plano" href="/inventario/control-fiscal"><Ico n="ojo" tam={16} /> Control fiscal</Link>
+      </>
+    ) : (
       <>
         {puedeEditar && puedePublicar && f.estado === "abierto" && (f.publicado ? (
           <button type="button" className="btn plano fi-quitar" disabled={ocupado} onClick={() => publicar(f, false)}>
@@ -279,7 +290,7 @@ export function Fiscal({ bodegaId, personas, roles, fiscales, puedeEditar, puede
     };
     const enviadas = f.hojas.filter((h) => !!cruceDe(h.numero)?.enviada).length;
     const conDif = f.hojas.filter((h) => estadoCiclico(h.numero).clase === "contando").length;
-    const cifras: { v: number; et: string; tono?: string }[] = modo === "ciclico" && cruces
+    const cifras: { v: number; et: string; tono?: string }[] = cic && cruces
       ? [
         { v: r.total, et: r.total === 1 ? "hoja" : "hojas" },
         r.aMedias > 0
@@ -333,13 +344,13 @@ export function Fiscal({ bodegaId, personas, roles, fiscales, puedeEditar, puede
         <ol className="fi-filas">
           {f.hojas.map((h) => {
             const av = conAvance ? f.avance?.[h.numero] : undefined;
-            const ec = modo === "ciclico" && cruces ? estadoCiclico(h.numero) : null;
+            const ec = cic && cruces ? estadoCiclico(h.numero) : null;
             const est = ec ? ec.clase : av ? estadoHoja(av) : "sin-empezar";
             return (
               <li key={h.numero} className={"fi-fila " + est}>
                 <div className="fi-num"><small>Hoja</small><b>{h.numero}</b>{h.calle && <span className="fi-calle">Calle {h.calle}</span>}{conFamilias && (h.familias?.length ?? 0) > 0 && <span className="fi-calle fi-fams-ver" title="Familias que cuenta esta hoja">{h.familias!.join(" + ")}</span>}</div>
-                {equipo(h.ol, "Operador logístico", av?.olRenglones, av?.olTermino, sentidoDe(h.calle, "ol"), modo === "ciclico" && !!cruceDe(h.numero)?.enviada, modo === "ciclico" && !!h.bavaria)}
-                {equipo(h.bavaria, "Bavaria", av?.bavariaRenglones, av?.bavariaTermino, sentidoDe(h.calle, "bavaria"), modo === "ciclico" && !!cruceDe(h.numero)?.enviada, modo === "ciclico" && !!h.ol)}
+                {equipo(h.ol, "Operador logístico", av?.olRenglones, av?.olTermino, sentidoDe(h.calle, "ol"), cic && !!cruceDe(h.numero)?.enviada, cic && !!h.bavaria)}
+                {equipo(h.bavaria, "Bavaria", av?.bavariaRenglones, av?.bavariaTermino, sentidoDe(h.calle, "bavaria"), cic && !!cruceDe(h.numero)?.enviada, cic && !!h.ol)}
                 {ec ? (
                   ec.texto.endsWith("falta enviar") && puedeEditar && f.estado === "abierto" ? (
                     <div className="fi-av-env">
@@ -355,7 +366,7 @@ export function Fiscal({ bodegaId, personas, roles, fiscales, puedeEditar, puede
             );
           })}
         </ol>
-        {puedeEditar && (f.estado === "abierto" || manda) && (
+        {!ajeno && puedeEditar && (f.estado === "abierto" || manda) && (
           <div className="cl-botones">
             <button type="button" className="btn" onClick={() => editar(f)}><Ico n="lapiz" tam={16} /> Editar parejas y hojas</button>
           </div>
@@ -368,14 +379,14 @@ export function Fiscal({ bodegaId, personas, roles, fiscales, puedeEditar, puede
     if (!puedePublicar && puedeEditar) avisos.push(<>Para poder <b>mostrar un plan en Contar</b> falta correr <code>supabase/migraciones/2026-10-fiscal-publicar.sql</code> en Supabase.</>);
     if (!conCalle && puedeEditar) avisos.push(<>Para poder <b>poner una calle a cada hoja</b> falta correr <code>supabase/migraciones/2026-10-fiscal-calle.sql</code> en Supabase.</>);
     if (!conFamilias && puedeEditar) avisos.push(<>Para poder <b>asignar familias a cada hoja</b> falta correr <code>supabase/migraciones/2026-11-fiscal-familias.sql</code> en Supabase.</>);
-    if (f.publicado) avisos.push(modo === "fiscal"
+    if (f.publicado) avisos.push(modo === "fiscal" || ajeno
       ? <>Ya se ve en Contar. Para seguir el avance en vivo y revisar las diferencias: <Link href="/inventario/control-fiscal">abrir el Control fiscal</Link>.</>
       : <>Ya se ve en <Link href="/inventario/producto/contar">Contar de Producto</Link>: la pareja cruza y, cuando todo coincide, envía el conteo. El avance y el Excel de los conteos están en el <Link href="/inventario/producto/control">Control cíclico</Link>.</>);
     return (
       <section key={f.id} className="vf fi-plan" aria-label={`${T.titulo} ${f.nombre}`}>
         <header className="vf-cab">
           <div className="vf-tit">
-            <p className="vf-ojo">{T.tarjeta}</p>
+            <p className="vf-ojo">{ajeno ? TXT.fiscal.tarjeta : T.tarjeta}</p>
             <h2>{f.nombre}</h2>
             <p className="vf-meta">
               <Ico n="calendario" tam={15} /> {fechaConDia(f.fecha)} · {textoCuando(hoy, f.fecha)}

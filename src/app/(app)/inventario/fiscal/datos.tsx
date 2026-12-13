@@ -29,7 +29,8 @@ export type DatosFiscal = {
  * `tipo`: el FISCAL de siempre (Plan, Control e Historial fiscal) o el CÍCLICO de Producto. Son las mismas tablas
  * con la columna `tipo` (2026-11-producto-ciclico.sql). Sin esa columna todo es fiscal, y el cíclico avisa que falta el SQL.
  */
-export async function cargarFiscales(tipo: TipoInventario = "FISCAL"): Promise<{ fallo: ReactNode } | { datos: DatosFiscal }> {
+/** `tambien`: otros tipos que se muestran junto al principal (el Plan cíclico enseña también los FISCALES, solo para ver). */
+export async function cargarFiscales(tipo: TipoInventario = "FISCAL", tambien: TipoInventario[] = []): Promise<{ fallo: ReactNode } | { datos: DatosFiscal }> {
   const supabase = await createClient();
   const m = await maestroInventario();
 
@@ -67,7 +68,7 @@ export async function cargarFiscales(tipo: TipoInventario = "FISCAL"): Promise<{
   const leerFiscales = (cols: string, conTipo = false) => {
     const q = supabase.from("inv_fiscales").select(cols)
       .eq("bodega_id", bodega.id).order("fecha", { ascending: false }).order("creado_en", { ascending: false }).limit(100);
-    return conTipo ? q.eq("tipo", tipo) : q;
+    return conTipo ? (tambien.length ? q.in("tipo", [tipo, ...tambien]) : q.eq("tipo", tipo)) : q;
   };
   /* EL TIPO llega con 2026-11-producto-ciclico.sql. Sin él todo lo que hay es fiscal. */
   let fisP = await leerFiscales("id,nombre,fecha,estado,creado_en,publicado_en,tipo", true);
@@ -126,7 +127,7 @@ export async function cargarFiscales(tipo: TipoInventario = "FISCAL"): Promise<{
       familias: ((h as { familias?: string[] | null }).familias ?? []) }]);
   }
   const fiscales: FiscalBD[] = (fis.data ?? []).map((f) => ({
-    id: f.id as string, nombre: f.nombre as string, fecha: String(f.fecha).slice(0, 10), estado: f.estado as "abierto" | "cerrado",
+    id: f.id as string, nombre: f.nombre as string, fecha: String(f.fecha).slice(0, 10), estado: f.estado as "abierto" | "cerrado", tipo: ((f.tipo as string | undefined) ?? tipo) as TipoInventario,
     publicado: (f.publicado_en as string | null | undefined) ?? null,
     hojas: (hojasDe.get(f.id as string) ?? []).sort((a, b) => a.numero - b.numero),
     ...(conCruce ? { hojaIds: hojaIdsDe.get(f.id as string) ?? {}, avance: avanceDe.get(f.id as string) ?? {} } : {}),

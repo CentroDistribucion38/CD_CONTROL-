@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
  * Solo se ofrecen las familias de PRODUCTO.
  */
 export default async function CiclicoPage() {
-  const [permisos, r] = await Promise.all([misPermisos(), cargarFiscales("CICLICO")]);
+  const [permisos, r] = await Promise.all([misPermisos(), cargarFiscales("CICLICO", ["FISCAL"])]);
   if ("fallo" in r) return r.fallo;
   const { bodegaId, personas, roles, fiscales, conPublicar, conCruce, conCalle, conFamilias, familias } = r.datos;
   const puedeEditar = permisos.puedeEditar("/inventario/producto/ciclico");
@@ -36,7 +36,7 @@ export default async function CiclicoPage() {
   /* SI EL RESUMEN NO RESPONDE, se arma hoja por hoja con el mismo cruce que usa Contar (y si ya se envió): así la pantalla
      nunca vuelve a decir «contando» de una hoja que ya se envió. Lo que dijo la base queda en los avisos de abajo. */
   if (res.error) {
-    const abiertos = fiscales.filter((f) => f.estado === "abierto");
+    const abiertos = fiscales.filter((f) => f.estado === "abierto" && f.tipo !== "FISCAL");
     const ids = abiertos.flatMap((f) => Object.values(f.hojaIds ?? {}));
     if (ids.length) {
       const [hs, ...cr] = await Promise.all([
