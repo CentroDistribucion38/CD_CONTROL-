@@ -133,7 +133,7 @@
 .cu-modo-aviso p { margin: 0 }
 .cu-modo-aviso b { color: #ffc20e }
 .cu-modo-aviso.mal { display: block; border-color: #e3000f; color: #ffd2d2 }
-.cu-modo-botones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+.cu-modo-botones { display: grid; grid-template-columns: 1fr; gap: 10px }
 .cu-modo-botones button { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 54px; padding: 0 8px; border: 2px solid #ffc20e; border-radius: 0;
   background: rgba(12,13,15,.9); color: #fff; font: 800 .9rem "Archivo", Arial, sans-serif; cursor: pointer }
 .cu-modo-botones button i { align-self: center; height: 26px; background: #ffc20e }
