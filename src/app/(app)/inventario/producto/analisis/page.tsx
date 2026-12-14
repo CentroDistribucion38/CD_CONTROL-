@@ -6,6 +6,7 @@ import { enProduccionDe } from "@/modulos/inventario/envase/semana";
 import { AnalisisProducto } from "./AnalisisProducto";
 import { AjustesProducto, FinalProducto } from "./AjustesProducto";
 import { SelectorCiclico } from "./SelectorCiclico";
+import { ComparaProducto, type ColCompara, type FilaCompara } from "./ComparaProducto";
 import "../../../sider/sider.css";
 import "../../fefo.css";
 import "../../balance/balance.css";
@@ -24,12 +25,13 @@ export const dynamic = "force-dynamic";
  *   2 Ajustes   — sobrante / faltante, lo ajustado en SAP y su observación.
  *   3 Análisis final — SAP + ajuste hecho contra el mismo conteo.
  *   4 Histórico — los cíclicos guardados.
+ *   5 Comparar  — varios inventarios lado a lado: la diferencia de cada código en cada uno, en unidades, cajas, $ o %.
  */
 const largo = (iso: string) => new Date(iso + "T12:00:00").toLocaleDateString("es-CO", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
-export default async function AnalisisProductoPage({ searchParams }: { searchParams: Promise<{ c?: string; paso?: string; rd?: string; rh?: string }> }) {
+export default async function AnalisisProductoPage({ searchParams }: { searchParams: Promise<{ c?: string; paso?: string; rd?: string; rh?: string; sel?: string }> }) {
   const q = await searchParams;
-  const PASOS = ["ajustes", "final", "historico"] as const;
+  const PASOS = ["ajustes", "final", "historico", "comparar"] as const;
   const paso = (PASOS as readonly string[]).includes(q.paso ?? "") ? (q.paso as (typeof PASOS)[number]) : "analisis";
   const [permisos, cs] = await Promise.all([misPermisos(), ciclicos()]);
   const puedeEditar = permisos.puedeEditar("/inventario/producto/analisis");
@@ -50,8 +52,9 @@ export default async function AnalisisProductoPage({ searchParams }: { searchPar
         <Link href={`/inventario/producto/analisis?c=${id}&paso=ajustes`} className={paso === "ajustes" ? "on" : ""}><b>2</b> Ajustes</Link>
         <Link href={`/inventario/producto/analisis?c=${id}&paso=final`} className={paso === "final" ? "on" : ""}><b>3</b> Análisis final</Link>
         <Link href={`/inventario/producto/analisis?c=${id}&paso=historico`} className={paso === "historico" ? "on" : ""}><b>4</b> Histórico</Link>
+        <Link href={`/inventario/producto/analisis?paso=comparar`} className={paso === "comparar" ? "on" : ""}><b>5</b> Comparar</Link>
       </nav>
-      {paso !== "historico" && cs.lista.length > 0 && (
+      {paso !== "historico" && paso !== "comparar" && cs.lista.length > 0 && (
         <div className="ad-barra">
           <SelectorCiclico lista={cs.lista} actual={c?.id ?? null} paso={paso} />
           {c && <div className="ad-carga"><b>{largo(c.fecha)}</b><small>{c.hojas} {c.hojas === 1 ? "hoja" : "hojas"} · {c.familias.length ? c.familias.join(", ") : "todas las familias"} · {c.estado === "abierto" ? "abierto" : "cerrado"}{c.publicado ? " · visible en Contar" : ""}</small></div>}
@@ -64,6 +67,35 @@ export default async function AnalisisProductoPage({ searchParams }: { searchPar
       <div className="fe bal ad">
         {cabeza("Análisis de diferencia", "El conteo de Bavaria del cíclico contra la existencia de SAP.")}
         <p className="ad-msg mal">{cs.falta}</p>
+      </div>
+    );
+  }
+
+  if (paso === "comparar") {
+    /* Los escogidos (del más reciente al más viejo); si no hay, los 4 más recientes. Hasta 8 a la vez. Cada uno se arma
+       igual que la pestaña Análisis (en vivo: lo que hoy dice su conteo contra su ZEXI). */
+    const pedidos = new Set((q.sel ?? "").split(",").map((x) => x.trim()).filter(Boolean));
+    let escogidos = cs.lista.filter((x) => pedidos.has(x.id)).slice(0, 8);
+    if (!escogidos.length) escogidos = cs.lista.slice(0, 4);
+    const [armados, precios] = await Promise.all([
+      Promise.all(escogidos.map((x) => armarAnalisisProducto(x).catch((e: unknown) => ({ filas: [], carga: null, falta: e instanceof Error ? e.message : "No se pudo armar." })))),
+      leerPrecios().catch(() => ({})),
+    ]);
+    const cols: ColCompara[] = escogidos.map((x, i) => ({ id: x.id, nombre: x.nombre, fecha: x.fecha, sinZexi: !armados[i].carga, falta: armados[i].falta ?? null }));
+    const porCodigo = new Map<string, FilaCompara>();
+    escogidos.forEach((x, i) => {
+      for (const f of armados[i].filas) {
+        const fila = porCodigo.get(f.codigo) ?? { codigo: f.codigo, descripcion: f.descripcion, familia: f.familia, upc: f.upc || 1, litros: f.litros ?? null, v: {} };
+        fila.v[x.id] = { sap: f.sap, dif: f.diferencia };
+        porCodigo.set(f.codigo, fila);
+      }
+    });
+    return (
+      <div className="fe bal ad">
+        {cabeza("Comparar inventarios", <>Escoge los inventarios y mira la <b>diferencia de cada código en cada uno</b>, en unidades, cajas, valor o % sobre SAP. «Se repite» dice en cuántos salió con diferencia: así se ve qué es de un día y qué es de fondo. La tabla se copia para pegarla en Excel, Teams o WhatsApp.</>)}
+        {pasos}
+        <ComparaProducto lista={cs.lista.map((x) => ({ id: x.id, nombre: x.nombre, fecha: x.fecha }))} sel={escogidos.map((x) => x.id)}
+                         cols={cols} filas={[...porCodigo.values()]} precios={precios} />
       </div>
     );
   }
