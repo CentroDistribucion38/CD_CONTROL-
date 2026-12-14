@@ -78,6 +78,8 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
      Wi-Fi y antenas además del GPS: llega bajo techo). Antes se quedaba en «Buscando señal GPS…» para siempre. */
   const respaldoRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const recibioRef = useRef(false);
+  /* DIAGNÓSTICO a la vista: qué dio cada fuente (para saber, con una foto de la pantalla, dónde está el problema). */
+  const [diag, setDiag] = useState<{ app: string; nav: string }>({ app: "—", nav: "sin usar" });
   const [sinPermiso, setSinPermiso] = useState(false);
   /* SIN SEÑAL: si a los 25 s de empezar el GPS no ha dado ni una lectura (ni error), se dice qué revisar. El GPS del
      celular a veces no avisa nada: ubicación apagada, permiso «aproximada» en vez de «precisa», o bajo techo. */
@@ -147,12 +149,14 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
     const alLugar = (l?: LugarNativo, e?: { code?: string; message?: string }) => {
       if (e) {
         setEsperando(false);
+        setDiag((d) => ({ ...d, app: `error ${e.code ?? ""} ${e.message ?? ""}`.trim() }));
         if (e.code === "NOT_AUTHORIZED") { setSinPermiso(true); setMal("CONTROL Conductor no tiene permiso de ubicación.") }
         else setAviso(e.message ?? "No encuentro la señal GPS…");
         return;
       }
       if (!l) return;
       recibioRef.current = true;
+      setDiag((d) => ({ ...d, app: `lectura ±${Math.round(l.accuracy)} m` }));
       setEsperando(false);
       fixRef.current = { lat: l.latitude, lng: l.longitude, precision: l.accuracy, velocidad: l.speed != null && l.speed >= 0 ? l.speed * 3.6 : null, rumbo: l.bearing, en: l.time ?? Date.now() };
       const ahora = Date.now();
@@ -169,16 +173,19 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
     const id = await empezarNativo(p, alLugar).catch((e: unknown) => { fallo = e instanceof Error ? e.message : String(e ?? ""); return null });
     if (!id) { setActivo(false); setEsperando(false); marcarActivo(false); setMal(`No se pudo arrancar el GPS de la app.${fallo ? ` (${fallo})` : ""} Cierra CONTROL Conductor y vuelve a abrirla.`); return }
     nativoRef.current.id = id;
+    setDiag({ app: "arrancó, sin lecturas", nav: "empieza a los 20 s" });
     /* Respaldo: el GPS de la app a veces no da nada (bajo techo, o solo con GPS satelital): a los 20 s sin lectura se
        suma la ubicación del navegador de la app, que llega con Wi-Fi y antenas. Las dos entran por el mismo camino. */
     if (respaldoRef.current) clearTimeout(respaldoRef.current);
     respaldoRef.current = setTimeout(() => {
-      if (recibioRef.current || !("geolocation" in navigator)) return;
+      if (recibioRef.current) return;
+      if (!("geolocation" in navigator)) { setDiag((d) => ({ ...d, nav: "este celular no lo permite" })); return }
+      setDiag((d) => ({ ...d, nav: "buscando…" }));
       if (watchRef.current != null) navigator.geolocation.clearWatch(watchRef.current);
       watchRef.current = navigator.geolocation.watchPosition(
-        (pos) => alLugar({ latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracy: pos.coords.accuracy,
-          speed: pos.coords.speed, bearing: pos.coords.heading != null && !Number.isNaN(pos.coords.heading) ? pos.coords.heading : null, time: pos.timestamp }),
-        (err) => { if (!recibioRef.current) setAviso(motivoGps(err)) },
+        (pos) => { setDiag((d) => ({ ...d, nav: `lectura ±${Math.round(pos.coords.accuracy)} m` })); alLugar({ latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracy: pos.coords.accuracy,
+          speed: pos.coords.speed, bearing: pos.coords.heading != null && !Number.isNaN(pos.coords.heading) ? pos.coords.heading : null, time: pos.timestamp }) },
+        (err) => { setDiag((d) => ({ ...d, nav: `error ${err.code}: ${err.message || "sin detalle"}` })); if (!recibioRef.current) setAviso(motivoGps(err)) },
         { enableHighAccuracy: true, maximumAge: 10_000, timeout: 30_000 },
       );
     }, 20_000);
@@ -191,12 +198,14 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
     if (watchRef.current != null) navigator.geolocation.clearWatch(watchRef.current);
     watchRef.current = navigator.geolocation.watchPosition(
       (pos) => {
+        setDiag((d) => ({ ...d, nav: `lectura ±${Math.round(pos.coords.accuracy)} m` }));
         fixRef.current = { lat: pos.coords.latitude, lng: pos.coords.longitude, precision: pos.coords.accuracy, velocidad: pos.coords.speed != null ? pos.coords.speed * 3.6 : null, rumbo: pos.coords.heading != null && !Number.isNaN(pos.coords.heading) ? pos.coords.heading : null, en: pos.timestamp };
         setEsperando(false);
         if (enviadoRef.current === 0) void mandar();
       },
       (err) => {
         setEsperando(false);
+        setDiag((d) => ({ ...d, nav: `error ${err.code}: ${err.message || "sin detalle"}` }));
         /* sin permiso: se para pero NO se olvida, para que al volver a abrir (ya con el permiso) retome solo */
         if (err.code === err.PERMISSION_DENIED) { setMal(sinPermisoWeb()); parar(false) }
         else setAviso(motivoGps(err));
@@ -246,7 +255,8 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
   }, [activo, esperando]);
   const ayudaSenal = sinSenal ? (
     <>Todavía no llega la señal GPS. Revisa tres cosas: que la <b>ubicación del celular</b> esté encendida; que el permiso de {app ? "CONTROL Conductor" : "este navegador"} diga <b>«Permitir todo el tiempo»</b> (o «Mientras se usa») con <b>«Usar ubicación precisa»</b> activado; y que estés en un <b>sitio abierto</b>: bajo techo el GPS casi nunca llega.
-      {app && <> <button type="button" className="cu-mini fuerte" onClick={() => void ajustesNativo()}>Abrir ajustes</button></>}</>
+      {app && <> <button type="button" className="cu-mini fuerte" onClick={() => void ajustesNativo()}>Abrir ajustes</button></>}
+      <small style={{ display: "block", marginTop: 8, fontSize: 11.5, opacity: 0.8 }}>Diagnóstico · {app ? `GPS de la app: ${diag.app} · ` : ""}ubicación del navegador: {diag.nav}</small></>
   ) : null;
 
   const pararConfirmado = useCallback(async () => {
