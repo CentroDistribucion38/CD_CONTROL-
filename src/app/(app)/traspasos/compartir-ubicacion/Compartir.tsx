@@ -49,7 +49,9 @@ const guardarPlaca = (p: string) => { try { localStorage.setItem("gps_placa", p)
 const marcarActivo = (si: boolean) => { try { if (si) localStorage.setItem("gps_activo", "1"); else localStorage.removeItem("gps_activo") } catch { /* nada */ } };
 const estabaActivo = () => { try { return localStorage.getItem("gps_activo") === "1" } catch { return false } };
 
-export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
+/** `placaFija`: la placa del usuario que entró (fsv898 → FSV898). Con ella no se escribe ni se cambia la placa: manda
+ *  siempre como su vehículo, aunque el celular tenga guardada otra placa de antes. */
+export function Compartir({ conViajes = false, placaFija = null }: { conViajes?: boolean; placaFija?: string | null }) {
   const [placa, setPlaca] = useState("");
   const [viajes, setViajes] = useState<ViajeConductor[] | null>(null);
   const [errViajes, setErrViajes] = useState<string | null>(null);
@@ -86,7 +88,7 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
   const [sinSenal, setSinSenal] = useState(false);
   /* `detectado`: hasta saber si es la app o el navegador no se retoma nada (si no, la app arrancaría el GPS web). */
   const [detectado, setDetectado] = useState(false);
-  useEffect(() => { setPlaca(leerPlaca()); setApp(enApp()); setDetectado(true) }, []);
+  useEffect(() => { if (placaFija) guardarPlaca(placaFija); setPlaca(placaFija ?? leerPlaca()); setApp(enApp()); setDetectado(true) }, [placaFija]);
   /* MODO VIAJE (navegador, sobre todo iPhone): mientras se comparte, una pantalla oscura y simple tapa todo. */
   const [tapa, setTapa] = useState(true);
   /* La hora grande del modo viaje (se actualiza cada 15 s). */
@@ -256,10 +258,10 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
   }, [armarWeb, mandar, pedirPantalla]);
 
   const empezar = useCallback(() => {
-    const p = limpiar(placa);
+    const p = placaFija ?? limpiar(placa);
     if (!/^[A-Z0-9]{5,7}$/.test(p)) { setMal("Escribe la placa del vehículo (por ejemplo ABC123)."); return }
     if (app) void empezarApp(p); else empezarWeb(p);
-  }, [placa, app, empezarApp, empezarWeb]);
+  }, [placa, placaFija, app, empezarApp, empezarWeb]);
 
   /* Sin botón para apagarlo: una vez empieza, el conductor no puede dejar de compartir desde la pantalla (decisión de
      Control). Solo se detiene si se niega el permiso de ubicación. */
@@ -278,7 +280,7 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
      abrirla sigue compartiendo con la placa guardada, sin tocar «Empezar». Vale en la app y en el navegador. */
   useEffect(() => {
     if (!detectado || activo || !estabaActivo()) return;
-    const p = limpiar(leerPlaca());
+    const p = placaFija ?? limpiar(leerPlaca());
     if (!/^[A-Z0-9]{5,7}$/.test(p)) return;
     if (app) void empezarApp(p); else empezarWeb(p);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -374,9 +376,16 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
       <div className="cu-caja">
         {/* 1 · ARRANCAR: la placa y un solo botón. Mientras se comparte no se ve: la placa ya está arriba. */}
         {!activo && (<>
-          <label className="cu-campo">Placa del vehículo
-            <input value={placa} onChange={(e) => setPlaca(limpiar(e.target.value))} placeholder="ABC123" maxLength={7} autoCapitalize="characters" autoComplete="off" inputMode="text" />
-          </label>
+          {placaFija ? (
+            <div className="cu-campo cu-fija">Placa del vehículo
+              <b>{placaFija}</b>
+              <small>Es la placa de tu usuario. Si vas en otro vehículo, entra con el usuario de esa placa.</small>
+            </div>
+          ) : (
+            <label className="cu-campo">Placa del vehículo
+              <input value={placa} onChange={(e) => setPlaca(limpiar(e.target.value))} placeholder="ABC123" maxLength={7} autoCapitalize="characters" autoComplete="off" inputMode="text" />
+            </label>
+          )}
           {enCurso && <p className="cu-aviso mal" role="alert"><b>No estás mandando tu ubicación.</b> El viaje de {enCurso.origen ?? "—"} a {enCurso.destino ?? "—"} está en curso, pero el mapa no ve este vehículo. Toca <b>Empezar a compartir</b> y, cuando el celular pregunte, dale <b>Permitir</b>.</p>}
           <button type="button" className="cu-boton" onClick={empezar}>Empezar a compartir</button>
         </>)}

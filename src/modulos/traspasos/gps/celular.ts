@@ -17,6 +17,13 @@ export const CORTE_SIN_SENAL_MS = 2 * 60 * 60 * 1000;
 
 export const limpiarPlaca = (p: string) => p.toUpperCase().replace(/[^A-Z0-9]/g, "");
 export const placaValida = (p: string) => /^[A-Z0-9]{5,7}$/.test(p);
+/** LA PLACA DEL USUARIO: los conductores entran con su placa como usuario (fsv898@…, nlw428@…). Si el usuario tiene forma
+ *  de placa colombiana (3 letras + 2 números + número o letra), esa es la placa y no se puede cambiar; si no (sleal, un
+ *  supervisor), devuelve null y la placa se escribe a mano. */
+export const placaDeUsuario = (correo: string | null | undefined): string | null => {
+  const u = limpiarPlaca(String(correo ?? "").split("@")[0]);
+  return /^[A-Z]{3}\d{2}[A-Z0-9]$/.test(u) ? u : null;
+};
 
 /** Número fijo y negativo para una placa (hash FNV-1a). */
 export function idDeCelular(placa: string): number {
