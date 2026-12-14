@@ -666,3 +666,14 @@
 .bd-dd-l li svg { width: 13px; height: 10px; fill: none; stroke: #b07d00; stroke-width: 2 }
 .bd-dd.chico { min-width: 0 }
 .bd-dd.chico .bd-dd-b { height: 32px; font-size: .76rem; border-bottom-width: 1px }
+
+/* Dónde está: dirección y punto de referencia de la placa (lista y detalle) */
+.tg-veh-b small.tg-lugar { color: var(--tg-tinta); overflow-wrap: anywhere }
+.tg-veh-b small.tg-lugar.ref { color: var(--tg-gris) }
+.tg-veh-b small .t-ic, .tg-det-lugar .t-ic { margin-right: 4px; vertical-align: -1px }
+.tg-det-lugar { display: flex; flex-direction: column; gap: 3px; margin-top: 12px; padding: 8px 10px 10px; background: #fff; border: 1px solid var(--tg-linea); border-left: 3px solid var(--tg-amarillo) }
+.tg-det-lugar .tg-det-ojo { margin: 0 0 2px }
+.tg-det-lugar b { font-size: .86rem; overflow-wrap: anywhere }
+.tg-det-lugar span { font-size: .78rem; color: var(--tg-gris); overflow-wrap: anywhere }
+.tg-det-lugar a { align-self: flex-start; margin-top: 4px; font-size: .74rem; font-weight: 700; color: var(--tg-tinta); text-decoration: underline; text-decoration-color: var(--tg-amarillo); text-underline-offset: 3px }
+.tg-det-lugar a:hover { text-decoration-thickness: 2px }
