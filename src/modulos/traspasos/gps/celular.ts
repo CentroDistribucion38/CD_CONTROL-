@@ -10,6 +10,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { procesarPosiciones, type EstadoVehiculo, type Zona } from "./motor";
 import type { Punto } from "./geo";
 
+/** SIN SEÑAL TANTO TIEMPO = OTRA VISITA. Si la placa llevaba más de esto sin mandar, la visita que tenía abierta se cierra
+ *  en su última posición y, si ahora está en una zona, empieza una nueva. El 14/12 FSV898 volvió a mandar desde BODEGA 38
+ *  después de 5 días callado y salía «118 h en BODEGA 38 · espera larga» como si nunca se hubiera ido. */
+export const CORTE_SIN_SENAL_MS = 2 * 60 * 60 * 1000;
+
 export const limpiarPlaca = (p: string) => p.toUpperCase().replace(/[^A-Z0-9]/g, "");
 export const placaValida = (p: string) => /^[A-Z0-9]{5,7}$/.test(p);
 
@@ -35,13 +40,20 @@ export async function registrarCelular(db: SupabaseClient, e: EntradaCelular): P
   ]);
   if (zr.error) return { ok: false, estado: /gps_zonas|schema cache|does not exist/i.test(zr.error.message) ? 409 : 500, error: /gps_zonas|schema cache|does not exist/i.test(zr.error.message) ? "Falta correr 2026-10-traspasos-gps.sql en Supabase." : zr.error.message };
   const zonas: Zona[] = (zr.data ?? []).map((z) => ({ id: z.id as string, nombre: z.nombre as string, color: z.color as string, poligono: z.poligono as Punto[] }));
-  const previos: EstadoVehiculo[] = ((er.data ?? []) as { fix_en: string; zona_id: string | null }[]).map((x) => ({ vehiculo: id, zonaId: x.zona_id, fixEn: x.fix_en }));
+  let previos: EstadoVehiculo[] = ((er.data ?? []) as { fix_en: string; zona_id: string | null }[]).map((x) => ({ vehiculo: id, zonaId: x.zona_id, fixEn: x.fix_en }));
+  /* Mucho tiempo sin señal: se cierra la visita vieja en su última posición y se sigue como si viniera de afuera. */
+  const cortes: { traccar_id: number; zona_id: string; tipo: "sale"; en: string }[] = [];
+  const ant = previos[0];
+  if (ant?.zonaId && ant.fixEn && Date.parse(e.en) - Date.parse(ant.fixEn) > CORTE_SIN_SENAL_MS) {
+    cortes.push({ traccar_id: id, zona_id: ant.zonaId, tipo: "sale", en: ant.fixEn });
+    previos = [{ ...ant, zonaId: null }];
+  }
 
   const { eventos, estados } = procesarPosiciones(zonas, previos, [{ vehiculo: id, lat: e.lat, lng: e.lng, en: e.en, velocidad: e.velocidad, rumbo: e.rumbo }]);
   const est = estados.get(id);
   const { data: res, error } = await db.rpc("gps_registrar", {
     p_vehiculos: [{ traccar_id: id, nombre: e.placa, placa: e.placa }],
-    p_eventos: eventos.map((v) => ({ traccar_id: v.vehiculo, zona_id: v.zonaId, tipo: v.tipo, en: v.en })),
+    p_eventos: [...cortes, ...eventos.map((v) => ({ traccar_id: v.vehiculo, zona_id: v.zonaId, tipo: v.tipo, en: v.en }))],
     p_estados: est && Number.isFinite(est.lat) && est.fixEn ? [{ traccar_id: id, lat: est.lat, lng: est.lng, velocidad: est.velocidad, rumbo: est.rumbo, fix_en: est.fixEn, zona_id: est.zonaId }] : [],
   });
   if (error) {
@@ -51,5 +63,5 @@ export async function registrarCelular(db: SupabaseClient, e: EntradaCelular): P
   const zona = est?.zonaId ? zonas.find((z) => z.id === est.zonaId)?.nombre ?? null : null;
   const r = res as { entradas?: number; salidas?: number } | null;
   return { ok: true, zona, zonaId: est?.zonaId ?? null, entradas: r?.entradas ?? 0, salidas: r?.salidas ?? 0, zonas,
-    salioDe: eventos.filter((v) => v.tipo === "sale").map((v) => v.zonaId) };
+    salioDe: eventos.filter((v) => v.tipo === "sale").map((v) => v.zonaId) };   /* el corte por falta de señal no cuenta como salida para los avisos */
 }
