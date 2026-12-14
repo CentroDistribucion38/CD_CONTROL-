@@ -703,3 +703,67 @@ export async function armarLibroValor(d: { fechaLarga: string; guardadoEn: strin
   ponerLogos(wb, logo);
   return wb.xlsx.writeBuffer() as Promise<ArrayBuffer>;
 }
+
+/* =====================================================================
+   EL LIBRO DE COMPARAR: varios inventarios (o días) lado a lado, en la medida escogida (unidades, cajas, $ o %).
+   ===================================================================== */
+export type InsumosLibroComparar = {
+  ojo: string; titulo: string; metrica: "u" | "c" | "v" | "p";
+  columnas: { etiqueta: string; nombre: string }[];
+  filas: { familia: string; codigo: string; descripcion: string; valores: (number | null)[]; total: number | null; rep: number }[];
+  totales: number[]; totalGeneral: number | null; repiten: number; sinValor: number;
+};
+export async function armarLibroComparar(d: InsumosLibroComparar): Promise<ArrayBuffer> {
+  OJO = d.ojo;
+  const wb = libroNuevo();
+  const logo = await cargarLogo(wb);
+  const PES = '+"$" #,##0;[Red]-"$" #,##0;"$" 0';
+  const PCT = '+0.0"%";[Red]-0.0"%";"0"';
+  const CAJ = '+#,##0.0;[Red]-#,##0.0;"0"';
+  const fmt = d.metrica === "v" ? PES : d.metrica === "p" ? PCT : d.metrica === "c" ? CAJ : SIG;
+  const medida = { u: "Unidades", c: "Cajas", v: "Valor en pesos", p: "% sobre SAP" }[d.metrica];
+  const n = d.columnas.length;
+  const h = wb.addWorksheet("Comparar", { properties: { tabColor: { argb: BANDA } } });
+  const cols: Col[] = [
+    { t: "Familia", w: 18, texto: true }, { t: "Código", w: 11 }, { t: "Descripción", w: 38, texto: true },
+    ...d.columnas.map((c) => ({ t: c.etiqueta, w: 15, fmt })), { t: d.metrica === "p" ? "Total %" : "Total", w: 16, fmt }, { t: "Se repite", w: 11 },
+  ];
+  banda(h, cols.length, d.titulo, `${medida} · ${d.columnas.map((c) => c.nombre).join(" · ")} · exportado el ${cuando(new Date().toISOString())}`);
+  /* Las cuatro fichas. */
+  const kp: [string, number | string, string | undefined][] = [
+    ["COMPARADOS", n, "0"], ["CÓDIGOS CON DIFERENCIA", d.filas.filter((f) => f.rep > 0).length, "0"],
+    ["SE REPITEN (2 O MÁS)", d.repiten, "0"], [`TOTAL · ${medida.toUpperCase()}`, d.totalGeneral ?? "—", d.totalGeneral == null ? undefined : fmt],
+  ];
+  h.getRow(7).height = 16; h.getRow(8).height = 30;
+  const paso = Math.max(1, Math.floor(cols.length / 4));
+  kp.forEach(([rot, v, f], i) => {
+    const c = 1 + i * paso, c2 = Math.min(cols.length, c + paso - 1);
+    if (c2 > c) { h.mergeCells(7, c, 7, c2); h.mergeCells(8, c, 8, c2) }
+    const a = h.getCell(7, c); a.value = rot; a.font = letra(8.5, GRIS, true); a.alignment = { indent: 1, vertical: "bottom" };
+    const b = h.getCell(8, c); b.value = v; if (f) b.numFmt = f; b.font = letra(17, typeof v === "number" && v < 0 && i === 3 ? ROJO : TINTA, true); b.alignment = { indent: 1, vertical: "middle" };
+    for (const r of [7, 8]) { const x = h.getCell(r, c); x.fill = relleno(FONDO); if (r === 8) x.border = { bottom: { style: "medium", color: { argb: TINTA } } } }
+  });
+  encabezado(h, 10, cols);
+  d.filas.forEach((f, i) => {
+    const r = fila(h, 11 + i, cols, [f.familia, f.codigo, f.descripcion, ...f.valores, f.total, `${f.rep}/${n}`], i % 2 === 1);
+    r.getCell(2).font = letra(9.5, TINTA, true);
+    for (let c = 4; c <= 4 + n; c++) {
+      const v = r.getCell(c).value;
+      if (typeof v === "number") r.getCell(c).font = letra(10, v < 0 ? ROJO : v > 0 ? AZUL : GRIS, c === 4 + n);
+      else r.getCell(c).font = letra(9, GRIS_CLARO);
+    }
+    const rc = r.getCell(5 + n); rc.font = letra(9, f.rep >= 2 ? TINTA : GRIS, f.rep >= 2); if (f.rep >= 2) rc.fill = relleno("FFFFF3C4");
+  });
+  const ult = 10 + d.filas.length;
+  if (d.metrica !== "p") {
+    const sumas: Record<number, { desde: number; hasta: number; valor: number; fmt: string }> = {};
+    d.totales.forEach((v, i) => { sumas[4 + i] = { desde: 11, hasta: ult, valor: v, fmt } });
+    sumas[4 + n] = { desde: 11, hasta: ult, valor: d.totalGeneral ?? 0, fmt };
+    total(h, Math.max(12, ult + 1), cols.length, "TOTAL (lo filtrado)", sumas);
+  }
+  if (d.filas.length) h.autoFilter = { from: { row: 10, column: 1 }, to: { row: ult, column: cols.length } };
+  h.views = [{ state: "frozen", ySplit: 10, xSplit: 3, showGridLines: false }];
+  h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, printTitlesRow: "10:10" };
+  ponerLogos(wb, logo);
+  return wb.xlsx.writeBuffer() as Promise<ArrayBuffer>;
+}
