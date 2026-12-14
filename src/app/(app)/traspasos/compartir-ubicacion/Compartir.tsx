@@ -173,9 +173,10 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
     const id = await empezarNativo(p, alLugar).catch((e: unknown) => { fallo = e instanceof Error ? e.message : String(e ?? ""); return null });
     if (!id) { setActivo(false); setEsperando(false); marcarActivo(false); setMal(`No se pudo arrancar el GPS de la app.${fallo ? ` (${fallo})` : ""} Cierra CONTROL Conductor y vuelve a abrirla.`); return }
     nativoRef.current.id = id;
-    setDiag({ app: "arrancó, sin lecturas", nav: "empieza a los 20 s" });
-    /* Respaldo: el GPS de la app a veces no da nada (bajo techo, o solo con GPS satelital): a los 20 s sin lectura se
-       suma la ubicación del navegador de la app, que llega con Wi-Fi y antenas. Las dos entran por el mismo camino. */
+    setDiag({ app: "arrancó, sin lecturas", nav: "empezando…" });
+    /* Respaldo: el GPS de la app usa los servicios de Google; en un celular sin ellos (Huawei) o bajo techo no da nada.
+       Se suma enseguida la ubicación del navegador de la app (Wi-Fi, antenas y GPS del sistema). Las dos entran por el
+       mismo camino y se manda una cada ~8 s, venga de donde venga. */
     if (respaldoRef.current) clearTimeout(respaldoRef.current);
     respaldoRef.current = setTimeout(() => {
       if (recibioRef.current) return;
@@ -188,7 +189,7 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
         (err) => { setDiag((d) => ({ ...d, nav: `error ${err.code}: ${err.message || "sin detalle"}` })); if (!recibioRef.current) setAviso(motivoGps(err)) },
         { enableHighAccuracy: true, maximumAge: 10_000, timeout: 30_000 },
       );
-    }, 20_000);
+    }, 3_000);   /* a los 3 s, en paralelo: en celulares sin servicios de Google (p. ej. Huawei) el GPS de la app nunca da nada */
   }, []);
 
   /* EN EL NAVEGADOR (iPhone o sin la app): GPS mientras la pantalla esté abierta y encendida.
