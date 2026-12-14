@@ -16,6 +16,7 @@ import { LineaTiempo, CalorEspera } from "./LineaTiempo";
 import { AvisosCelular } from "./AvisosCelular";
 import { ElegirColor } from "./ElegirColor";
 import { BaseDatos, type MovBD } from "./BaseDatos";
+import { textoDireccion, textoReferencia, useLugares } from "@/modulos/traspasos/gps/lugar";
 
 /* ===================================================================
    TIEMPOS GPS — el mapa de los vehículos y sus tiempos por zona
@@ -93,7 +94,8 @@ const Ico = {
   t: (d: string) => <svg className="t-ic" viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>,
 };
 const D_RELOJ = "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2", D_PERSONA = "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-4 4-6 8-6s8 2 8 6",
-  D_CAMION = "M1 6h13v10H1zM14 9h5l4 4v3h-9M5.5 15.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM18 15.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z", D_PAUSA = "M9 5v14M15 5v14", D_CONO = "M12 3v4M8 21l2-14h4l2 14z";
+  D_CAMION = "M1 6h13v10H1zM14 9h5l4 4v3h-9M5.5 15.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM18 15.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z", D_PAUSA = "M9 5v14M15 5v14", D_CONO = "M12 3v4M8 21l2-14h4l2 14z",
+  D_PIN = "M12 21s6.5-6.3 6.5-11a6.5 6.5 0 1 0-13 0c0 4.7 6.5 11 6.5 11zM12 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z", D_BANDERA = "M5 21V4M5 4h12l-2.5 4L17 12H5";
 
 export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
   const supabase = useMemo(() => createClient(), []);
@@ -275,6 +277,8 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
     const totalSegs = d.visitasN.reduce((t, v) => t + Math.max(0, Math.round(((v.salida ? Date.parse(v.salida) : ahoraMs) - Date.parse(v.entrada)) / 1000)), 0);
     return { tiempos, tramos, flujos, centros, dentro, vehs, enZonas, enTransito, entradas, promedio: entradas ? Math.round(totalSegs / entradas) : 0 };
   }, [foto, d, ahoraIso, ahoraMs]);
+  /* DÓNDE ESTÁ CADA PLACA: dirección y punto de referencia de su última posición (solo con datos reales, no en demo). */
+  const lugares = useLugares((foto?.vehiculos ?? []).map((v) => ({ id: v.id, lat: v.lat, lng: v.lng })), !enDemo);
 
   /* Zona de la placa escogida (donde está o donde la vio por última vez): se resalta y las demás se apagan. La
      barra «Zonas» manda sobre esto. */
@@ -575,7 +579,7 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
           <li key={i} tabIndex={0} onClick={() => { setSel(a.vehiculo); setTab("placas") }} onKeyDown={(e) => { if (e.key === "Enter") { setSel(a.vehiculo); setTab("placas") } }} title={`${a.texto} · ${a.detalle}`}>
             <b className="pl">{d?.nombreV.get(a.vehiculo) ?? a.texto.split(" ")[0]}</b>
             <b className="hm">{hm(a.segundos)}</b>
-            <small><span className="tipo">{a.tipo === "espera" && a.detalle.startsWith("ocio") ? "Ocio" : TIPO_ALERTA[a.tipo]}</span> · {a.donde ?? "—"}{a.normal ? ` · normal ${hm(a.normal)}` : a.tipo === "espera" ? " · normal 0:45" : ""}</small>
+            <small><span className="tipo">{a.tipo === "espera" && a.detalle.startsWith("ocio") ? "Ocio" : TIPO_ALERTA[a.tipo]}</span> · {(a.donde === "fuera de las zonas" || !a.donde) && textoReferencia(lugares.get(a.vehiculo)) ? textoReferencia(lugares.get(a.vehiculo))!.replace(/^A /, "a ").replace(/^En /, "en ") : a.donde ?? "—"}{a.normal ? ` · normal ${hm(a.normal)}` : a.tipo === "espera" ? " · normal 0:45" : ""}</small>
           </li>
         ))}
       </ul>
@@ -710,7 +714,10 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
                   <li key={x.v.id} className={"tg-veh-fila" + (abierto ? " sel" : "")}>
                     <button type="button" className="tg-veh-b" onClick={() => setSel(abierto ? null : x.v.id)} aria-expanded={abierto}>
                       <i style={{ background: x.color }} />
-                      <span><b>{x.nombre}</b><small>{Ico.t(D_RELOJ)}{x.texto}</small>{x.v.quien && <small>{Ico.t(D_PERSONA)}Lo manda: {x.v.quien.split("@")[0]}</small>}</span>
+                      <span><b>{x.nombre}</b><small>{Ico.t(D_RELOJ)}{x.texto}</small>
+                        {textoDireccion(lugares.get(x.v.id)) && <small className="tg-lugar">{Ico.t(D_PIN)}{textoDireccion(lugares.get(x.v.id))}</small>}
+                        {textoReferencia(lugares.get(x.v.id)) && <small className="tg-lugar ref">{Ico.t(D_BANDERA)}{textoReferencia(lugares.get(x.v.id))}</small>}
+                        {x.v.quien && <small>{Ico.t(D_PERSONA)}Lo manda: {x.v.quien.split("@")[0]}</small>}</span>
                       {x.v.velocidad != null && x.v.velocidad > 3 && <em>{Math.round(x.v.velocidad)} km/h</em>}
                     </button>
                     {abierto && (
@@ -961,6 +968,21 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
               <small><i aria-hidden="true" />{placaDet.texto}</small>
               <button type="button" className="tg-det-x" onClick={() => { setSel(null); setRepite(0) }} aria-label="Cerrar el detalle">×</button>
             </div>
+            {(() => {
+              const v = foto?.vehiculos.find((x) => x.id === placaDet.id);
+              const l = lugares.get(placaDet.id);
+              if (!v) return null;
+              return (
+                <div className="tg-det-lugar">
+                  <p className="tg-det-ojo">{placaDet.mudo ? "Dónde estaba (última señal)" : "Dónde está"}</p>
+                  {l ? (<>
+                    <b>{Ico.t(D_PIN)}{textoDireccion(l) ?? "Sin dirección en el mapa"}</b>
+                    {textoReferencia(l) && <span>{Ico.t(D_BANDERA)}{textoReferencia(l)}</span>}
+                  </>) : enDemo ? <span>En la demo no se busca la dirección.</span> : <span>Buscando la dirección…</span>}
+                  <a href={`https://www.google.com/maps/search/?api=1&query=${v.lat},${v.lng}`} target="_blank" rel="noopener noreferrer">Abrir en Google Maps</a>
+                </div>
+              );
+            })()}
             <div className="tg-det-cifras">
               <div><span>{Ico.t(D_RELOJ)}En zonas</span><b>{hm(placaDet.enZona)}</b></div>
               <div><span>{Ico.t(D_CAMION)}En tránsito</span><b>{hm(placaDet.transito)}</b></div>
