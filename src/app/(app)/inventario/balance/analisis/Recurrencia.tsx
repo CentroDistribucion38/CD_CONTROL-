@@ -2,6 +2,7 @@
 
 import { SelectorRango } from "./SelectorDia";
 import { useMemo, useState } from "react";
+import "../../producto/analisis/comparar.css";
 import type { DiaHistorico, FilaHistorico } from "@/modulos/inventario/analisis-ajustes";
 
 /**
@@ -57,11 +58,13 @@ export function Recurrencia({ dias, detalle }: { dias: DiaHistorico[]; detalle: 
         <div className="ad-dia"><span>Período</span>
           <SelectorRango desde={desde} hasta={hasta} hoy={ultimo} alCambiar={(d, h) => { setDesde(d); setHasta(h); }} />
         </div>
-        <label className="ad-dia"><span>Aviso desde</span>
-          <select className="ad-mes" value={minRacha} onChange={(e) => setMinRacha(Number(e.target.value))}>
-            {[2, 3, 4, 5, 7, 10].map((x) => <option key={x} value={x}>{x} días seguidos</option>)}
-          </select>
-        </label>
+        <div className="ad-dia"><span>Aviso desde</span>
+          {/* Botones propios (no la lista azul del sistema): se ve de una cuántos días seguidos y se cambia con un toque. */}
+          <span className="ad-cmp-seg" role="group" aria-label="Días seguidos para avisar">
+            {[2, 3, 4, 5, 7, 10].map((x) => <button key={x} type="button" className={minRacha === x ? "on" : ""} aria-pressed={minRacha === x} onClick={() => setMinRacha(x)}>{x}</button>)}
+          </span>
+          <small className="ad-cmp-et">días seguidos</small>
+        </div>
         <div className="ad-carga">
           <b>{fechas.length} día{fechas.length === 1 ? "" : "s"} guardado{fechas.length === 1 ? "" : "s"} en el rango</b>
           <small>«Seguidos» = días guardados seguidos. Un día sin guardar no corta ni suma la racha.</small>

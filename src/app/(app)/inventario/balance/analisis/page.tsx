@@ -12,6 +12,8 @@ import { Final } from "./Final";
 import { Valor } from "./Valor";
 import { Recurrencia } from "./Recurrencia";
 import { ContraAyer } from "./ContraAyer";
+import { ComparaDiferencias, type ColCompara, type FilaCompara, type OpcionCompara } from "../../producto/analisis/ComparaProducto";
+import { createClient } from "@/lib/supabase/server";
 import "../../../sider/sider.css";
 import "../../fefo.css";
 import "../balance.css";
@@ -59,11 +61,11 @@ const FUENTES: Fuente[] = [
 ];
 const ETQ = { ok: "Ya está en la app", falta: "Falta: plantilla", parcial: "Falta importar" } as const;
 
-export default async function AnalisisPage({ searchParams }: { searchParams: Promise<{ fecha?: string; paso?: string; rd?: string; rh?: string }> }) {
+export default async function AnalisisPage({ searchParams }: { searchParams: Promise<{ fecha?: string; paso?: string; rd?: string; rh?: string; sel?: string }> }) {
   const q = await searchParams;
   const hoy = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Bogota" }).format(new Date());
   const fecha = /^\d{4}-\d{2}-\d{2}$/.test(q.fecha ?? "") ? q.fecha! : hoy;
-  const PASOS = ["todos", "ajustes", "final", "historico", "valor", "recurrencia", "ayer"] as const;
+  const PASOS = ["todos", "ajustes", "final", "historico", "valor", "recurrencia", "ayer", "comparar"] as const;
   const paso = (PASOS as readonly string[]).includes(q.paso ?? "") ? (q.paso as (typeof PASOS)[number]) : "analisis";
   const permisos = await misPermisos();
   const puedeEditar = permisos.puedeEditar("/inventario/balance/analisis");
@@ -77,6 +79,7 @@ export default async function AnalisisPage({ searchParams }: { searchParams: Pro
       <Link href={`/inventario/balance/analisis?fecha=${fecha}&paso=valor`} className={paso === "valor" ? "on" : ""}><b>$</b> Valor</Link>
       <Link href={`/inventario/balance/analisis?fecha=${fecha}&paso=recurrencia`} className={paso === "recurrencia" ? "on" : ""}><b>↻</b> Recurrencia</Link>
       <Link href={`/inventario/balance/analisis?fecha=${fecha}&paso=ayer`} className={paso === "ayer" ? "on" : ""}><b>⇄</b> VS ayer</Link>
+      <Link href={`/inventario/balance/analisis?fecha=${fecha}&paso=comparar`} className={paso === "comparar" ? "on" : ""}><b>▦</b> Comparar</Link>
       <Link href={`/inventario/balance/analisis?fecha=${fecha}&paso=todos`} className={paso === "todos" ? "on" : ""}><b>⧉</b> Todos los almacenes</Link>
     </nav>
   );
@@ -111,6 +114,40 @@ export default async function AnalisisPage({ searchParams }: { searchParams: Pro
         {pasos}
         {aj.faltaSql ? <p className="ad-msg mal">Falta correr supabase/migraciones/2026-10-analisis-diferencia-ajustes.sql en Supabase.</p>
           : <Valor enLinea={enLinea} fecha={fecha} guardado={aj.guardado} ajustes={aj.filas} precios={precios} />}
+      </div>
+    );
+  }
+  /* COMPARAR: los días guardados que se escojan, lado a lado (la misma pantalla del Comparar de Producto). */
+  if (paso === "comparar") {
+    const [h, precios, mae] = await Promise.all([leerHistorico(), leerPrecios().catch(() => ({})),
+      (async () => { const s = await createClient(); return await s.from("productos").select("sku, unidades_por_caja").limit(5000) })()]);
+    const upc = new Map(((mae.data ?? []) as { sku: string; unidades_por_caja: number | null }[]).map((p) => [String(p.sku), Number(p.unidades_por_caja) || 1]));
+    const dias = [...h.dias].sort((a, b) => b.fecha.localeCompare(a.fecha));
+    const largoDia = (iso: string) => new Date(iso + "T12:00:00").toLocaleDateString("es-CO", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    const corto = (iso: string) => { const t = new Date(iso + "T12:00:00").toLocaleDateString("es-CO", { weekday: "short" }).replace(".", ""); return `${t.charAt(0).toUpperCase()}${t.slice(1)} ${iso.slice(8, 10)}/${iso.slice(5, 7)}` };
+    const mes = (iso: string) => new Date(iso + "T12:00:00").toLocaleDateString("es-CO", { month: "long", year: "numeric" });
+    const opciones: OpcionCompara[] = dias.map((d) => ({ id: d.fecha, etiqueta: corto(d.fecha), nombre: largoDia(d.fecha), tipo: "Día", grupo: mes(d.fecha),
+      detalle: `${d.codigos} códigos · diferencia ${new Intl.NumberFormat("es-CO").format(d.diferencia)}` }));
+    const pedidos = new Set((q.sel ?? "").split(",").map((x) => x.trim()).filter(Boolean));
+    let escogidos = dias.filter((d) => pedidos.has(d.fecha)).slice(0, 8);
+    if (!escogidos.length) escogidos = dias.slice(0, 5);
+    const en = new Set(escogidos.map((d) => d.fecha));
+    const porCodigo = new Map<string, FilaCompara>();
+    for (const f of h.detalle) {
+      if (!en.has(f.fecha)) continue;
+      const fila = porCodigo.get(f.codigo) ?? { codigo: f.codigo, descripcion: f.descripcion, familia: f.familia, upc: upc.get(f.codigo) ?? 1, litros: null, v: {} };
+      fila.v[f.fecha] = { sap: f.sap, dif: f.diferencia };
+      porCodigo.set(f.codigo, fila);
+    }
+    const cols: ColCompara[] = escogidos.map((d) => ({ id: d.fecha, etiqueta: corto(d.fecha), nombre: largoDia(d.fecha), aviso: null }));
+    return (
+      <div className="fe bal ad">
+        {cabeza("Comparar días", "Escoge los días guardados y mira la diferencia de cada código en cada uno, en unidades, cajas, valor o % sobre SAP. «Se repite» dice en cuántos salió con diferencia. Se copia como tabla o como foto, o se baja en Excel.")}
+        {pasos}
+        {h.faltaSql ? <p className="ad-msg mal">Falta correr supabase/migraciones/2026-10-analisis-diferencia-ajustes.sql en Supabase.</p>
+          : !dias.length ? <p className="ad-msg">Todavía no hay días guardados: guarda el análisis de cada día y aquí se comparan.</p>
+          : <ComparaDiferencias opciones={opciones} sel={escogidos.map((d) => d.fecha)} cols={cols} filas={[...porCodigo.values()]} precios={precios}
+                                ruta={`/inventario/balance/analisis?fecha=${fecha}&paso=comparar`} ojo="INVENTARIO · BALANCE · ANÁLISIS DE DIFERENCIA · BODEGA 38 · COMPARAR" unidadesQue="días" />}
       </div>
     );
   }
