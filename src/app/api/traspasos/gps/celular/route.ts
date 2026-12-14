@@ -9,7 +9,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { clienteDeServicio } from "@/lib/supabase/servicio";
-import { limpiarPlaca, placaValida } from "@/modulos/traspasos/gps/celular";
+import { limpiarPlaca, placaDeUsuario, placaValida } from "@/modulos/traspasos/gps/celular";
 import { procesarPosicion } from "@/modulos/traspasos/gps/entrada";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +28,8 @@ export async function POST(req: Request) {
 
   let c: { placa?: unknown; lat?: unknown; lng?: unknown; precision?: unknown; velocidad?: unknown; rumbo?: unknown } = {};
   try { c = await req.json() } catch { return NextResponse.json({ error: "Datos ilegibles." }, { status: 400 }) }
-  const placa = limpiarPlaca(String(c.placa ?? ""));
+  /* Un conductor (usuario = placa) manda SIEMPRE como su placa, aunque el celular traiga otra guardada. */
+  const placa = placaDeUsuario(user.email) ?? limpiarPlaca(String(c.placa ?? ""));
   const lat = Number(c.lat), lng = Number(c.lng);
   if (!placaValida(placa)) return NextResponse.json({ error: "Escribe la placa del vehículo (ej. ABC123)." }, { status: 400 });
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return NextResponse.json({ error: "Ubicación inválida." }, { status: 400 });
