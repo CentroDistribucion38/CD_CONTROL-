@@ -68,6 +68,9 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
   const [app, setApp] = useState(false);
   const nativoRef = useRef<{ id: string | null; url: string | null; ultimo: number }>({ id: null, url: null, ultimo: 0 });
   const [sinPermiso, setSinPermiso] = useState(false);
+  /* SIN SEÑAL: si a los 25 s de empezar el GPS no ha dado ni una lectura (ni error), se dice qué revisar. El GPS del
+     celular a veces no avisa nada: ubicación apagada, permiso «aproximada» en vez de «precisa», o bajo techo. */
+  const [sinSenal, setSinSenal] = useState(false);
   /* `detectado`: hasta saber si es la app o el navegador no se retoma nada (si no, la app arrancaría el GPS web). */
   const [detectado, setDetectado] = useState(false);
   useEffect(() => { setPlaca(leerPlaca()); setApp(enApp()); setDetectado(true) }, []);
@@ -192,6 +195,16 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
   }, [placa, app, empezarApp, empezarWeb]);
 
   /* «Dejar de compartir» pregunta antes: apagarlo sin querer deja el viaje sin seguir. */
+  useEffect(() => {
+    if (!activo || !esperando) { setSinSenal(false); return }
+    const t = setTimeout(() => setSinSenal(true), 25_000);
+    return () => clearTimeout(t);
+  }, [activo, esperando]);
+  const ayudaSenal = sinSenal ? (
+    <>Todavía no llega la señal GPS. Revisa tres cosas: que la <b>ubicación del celular</b> esté encendida; que el permiso de {app ? "CONTROL Conductor" : "este navegador"} diga <b>«Permitir todo el tiempo»</b> (o «Mientras se usa») con <b>«Usar ubicación precisa»</b> activado; y que estés en un <b>sitio abierto</b>: bajo techo el GPS casi nunca llega.
+      {app && <> <button type="button" className="cu-mini fuerte" onClick={() => void ajustesNativo()}>Abrir ajustes</button></>}</>
+  ) : null;
+
   const pararConfirmado = useCallback(async () => {
     const ok = await pedir({
       titulo: "¿Dejar de compartir?",
@@ -310,6 +323,7 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
 
         {mal && <p className="cu-aviso mal" role="alert">{mal}</p>}
         {aviso && !mal && <p className="cu-aviso" role="status">{aviso}</p>}
+        {ayudaSenal && !mal && <p className="cu-aviso" role="status">{ayudaSenal}</p>}
         {sinPermiso && <p className="cu-aviso mal" role="alert">Para seguir el viaje con el celular bloqueado, dale a CONTROL Conductor el permiso de ubicación <b>«Permitir todo el tiempo»</b> o «Mientras se usa la app». <button type="button" className="cu-mini fuerte" onClick={() => void ajustesNativo()}>Abrir ajustes</button></p>}
         {pausa && <p className="cu-aviso mal" role="alert">{pausa} <button type="button" className="cu-mini" onClick={() => setPausa(null)}>Entendido</button></p>}
         {llegada && <p className="cu-aviso bien" role="status">{llegada}</p>}
@@ -464,6 +478,7 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
             )}
 
             {(mal || aviso || pausa) && <p className="cu-modo-aviso mal">{mal ?? pausa ?? aviso}</p>}
+            {ayudaSenal && !mal && !pausa && !aviso && <p className="cu-modo-aviso mal">{ayudaSenal}</p>}
             <div className="cu-modo-aviso">
               <svg viewBox="0 0 48 42" aria-hidden="true"><path d="M24 2 46 40H2L24 2Z" fill="#ffc20e" /><path d="M22 14h4l-.6 14h-2.8L22 14Zm2 18a2.4 2.4 0 1 1 0 4.8 2.4 2.4 0 0 1 0-4.8Z" fill="#15171a" /></svg>
               <i aria-hidden="true" />
