@@ -261,7 +261,8 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
     if (app) void empezarApp(p); else empezarWeb(p);
   }, [placa, app, empezarApp, empezarWeb]);
 
-  /* «Dejar de compartir» pregunta antes: apagarlo sin querer deja el viaje sin seguir. */
+  /* Sin botón para apagarlo: una vez empieza, el conductor no puede dejar de compartir desde la pantalla (decisión de
+     Control). Solo se detiene si se niega el permiso de ubicación. */
   useEffect(() => {
     if (!activo || !esperando) { setSinSenal(false); return }
     const t = setTimeout(() => setSinSenal(true), 25_000);
@@ -272,15 +273,6 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
       {app && <> <button type="button" className="cu-mini fuerte" onClick={() => void ajustesNativo()}>Abrir ajustes</button></>}
       <small style={{ display: "block", marginTop: 8, fontSize: 11.5, opacity: 0.8 }}>Diagnóstico · {app ? `GPS de la app: ${diag.app} · ` : ""}ubicación del navegador: {diag.nav}</small></>
   ) : null;
-
-  const pararConfirmado = useCallback(async () => {
-    const ok = await pedir({
-      titulo: "¿Dejar de compartir?",
-      dice: <>CONTROL deja de seguir el vehículo <b>{placaRef.current || placa}</b>: no se miden sus tiempos en las zonas ni se traza su ruta hasta que vuelvas a empezar.</>,
-      confirmar: "Dejar de compartir", cancelar: "Seguir compartiendo", peligro: true,
-    });
-    if (ok) parar();
-  }, [pedir, parar, placa]);
 
   /* SE RETOMA SOLO: si se cerró la pantalla (o el ícono de inicio en iPhone) con el seguimiento activo, al volver a
      abrirla sigue compartiendo con la placa guardada, sin tocar «Empezar». Vale en la app y en el navegador. */
@@ -487,12 +479,10 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
             <li>En las zonas con geocerca el sistema marca solo la entrada y la salida y mide el tiempo; entre zonas va trazando tu ruta. No tienes que tocar nada.</li>
           </ul>
         </details>
-
-        {activo && <button type="button" className="cu-parar" onClick={() => void pararConfirmado()}>Dejar de compartir</button>}
       </div>
 
       {/* MODO VIAJE (navegador): pantalla oscura y simple mientras se comparte. Oscura para gastar menos batería con la
-          pantalla encendida; el celular va en el soporte, cargando. «Ver detalle» la quita sin dejar de compartir. */}
+          pantalla encendida; el celular va en el soporte, cargando. «Ver detalle» la quita (sigue compartiendo). */}
       {activo && !app && tapa && (
         <div className="cu-modo claro" role="status" aria-live="polite">
           <div className="cu-modo-marca" aria-hidden="true">
@@ -557,10 +547,6 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
               <button type="button" onClick={() => setTapa(false)}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 3 10.5l7.5 3L13.5 21 21 3Z" fill="#fff" /></svg>
                 <i aria-hidden="true" />Ver detalle
-              </button>
-              <button type="button" className="parar" onClick={() => void pararConfirmado()}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3" fill="#fff" /><circle cx="6" cy="12" r="3" fill="#fff" /><circle cx="18" cy="19" r="3" fill="#fff" /><path d="m8.6 10.7 6.8-4m-6.8 6.6 6.8 4" stroke="#fff" strokeWidth="2" /></svg>
-                <i aria-hidden="true" />Dejar de compartir
               </button>
             </div>
           </div>
