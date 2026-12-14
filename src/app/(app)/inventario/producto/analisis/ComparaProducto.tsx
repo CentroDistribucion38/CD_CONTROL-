@@ -26,7 +26,7 @@ const MAX = 8;
 const FOTO_MAX = 45;
 const ahora = () => new Date().toLocaleString("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
-export function ComparaDiferencias({ opciones, sel, cols, filas, precios, ruta, ojo, unidadesQue = "inventarios" }: {
+export function ComparaDiferencias({ opciones, sel, cols: colsIn, filas, precios, ruta, ojo, unidadesQue = "inventarios" }: {
   opciones: OpcionCompara[]; sel: string[]; cols: ColCompara[]; filas: FilaCompara[]; precios: Precios;
   /** A dónde se va al generar (se le suma `sel=…`). */ ruta: string;
   /** El renglón de arriba del Excel y de la foto, p. ej. «INVENTARIO · PRODUCTO · COMPARAR». */ ojo: string;
@@ -44,6 +44,35 @@ export function ComparaDiferencias({ opciones, sel, cols, filas, precios, ruta, 
   const [haciendo, setHaciendo] = useState<null | "foto" | "excel">(null);
   const [fotoViva, setFotoViva] = useState(false);
   const fotoRef = useRef<HTMLDivElement>(null);
+
+  /* EL ORDEN DE LAS COLUMNAS lo escoge cada quien: el más reciente primero (como llegan) o de último, o moviendo cada
+     columna con ‹ ›. «Reciente de último» se recuerda en este navegador. Tabla, foto, copia y Excel salen en ese orden. */
+  const [ids, setIds] = useState<string[]>(() => colsIn.map((c) => c.id));
+  const llave = colsIn.map((c) => c.id).join("|");
+  useEffect(() => {
+    let alFinal = false;
+    try { alFinal = localStorage.getItem("cmp_reciente_final") === "1" } catch { /* sin almacenamiento */ }
+    const base = colsIn.map((c) => c.id);
+    setIds(alFinal ? [...base].reverse() : base);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [llave]);
+  const cols = useMemo(() => {
+    const m = new Map(colsIn.map((c) => [c.id, c]));
+    const xs = ids.map((id) => m.get(id)).filter((c): c is ColCompara => !!c);
+    return xs.length === colsIn.length ? xs : colsIn;
+  }, [ids, colsIn]);
+  const base = colsIn.map((c) => c.id).join("|");
+  const modoCols = ids.join("|") === base ? "reciente" : [...ids].reverse().join("|") === base ? "antiguo" : "propio";
+  const ponerModo = (m: "reciente" | "antiguo") => {
+    const b = colsIn.map((c) => c.id);
+    setIds(m === "antiguo" ? [...b].reverse() : b);
+    try { if (m === "antiguo") localStorage.setItem("cmp_reciente_final", "1"); else localStorage.removeItem("cmp_reciente_final") } catch { /* nada */ }
+    setOrden((o) => (typeof o.k === "number" ? { k: "rep", dir: -1 } : o));
+  };
+  const mover = (i: number, d: -1 | 1) => {
+    setIds((xs) => { const j = i + d; if (j < 0 || j >= xs.length) return xs; const n = [...xs]; [n[i], n[j]] = [n[j], n[i]]; return n });
+    setOrden((o) => (typeof o.k === "number" ? { k: "rep", dir: -1 } : o));
+  };
 
   function generar(ids: string[]) {
     setAbierta(false); setMsg(null);
@@ -188,6 +217,15 @@ export function ComparaDiferencias({ opciones, sel, cols, filas, precios, ruta, 
             ))}
           </div>
         </div>
+        {cols.length > 1 && (
+          <div className="ad-cmp-ver">
+            <span className="ad-cmp-et">Columnas</span>
+            <div className="ad-cmp-seg" role="group" aria-label="Orden de las columnas">
+              <button type="button" className={modoCols === "reciente" ? "on" : ""} aria-pressed={modoCols === "reciente"} onClick={() => ponerModo("reciente")}>Reciente primero</button>
+              <button type="button" className={modoCols === "antiguo" ? "on" : ""} aria-pressed={modoCols === "antiguo"} onClick={() => ponerModo("antiguo")}>Reciente de último</button>
+            </div>
+          </div>
+        )}
       </section>
 
       {abierta && <Toolbox opciones={opciones} sel={sel} unidadesQue={unidadesQue} cerrar={() => setAbierta(false)} generar={generar} />}
@@ -236,7 +274,15 @@ export function ComparaDiferencias({ opciones, sel, cols, filas, precios, ruta, 
                   <th>Familia</th>
                   <th><button type="button" onClick={() => ordenar("cod")}>Código{flecha("cod")}</button></th>
                   <th>Descripción</th>
-                  {cols.map((c, i) => <th key={c.id} className="n" title={c.nombre}><button type="button" onClick={() => ordenar(i)}>{c.etiqueta}{flecha(i)}</button></th>)}
+                  {cols.map((c, i) => (
+                    <th key={c.id} className="n ad-cmp-col" title={c.nombre}>
+                      <span className="ad-cmp-mover">
+                        <button type="button" className="mv" disabled={i === 0} onClick={() => mover(i, -1)} aria-label={`Mover ${c.etiqueta} a la izquierda`}>‹</button>
+                        <button type="button" onClick={() => ordenar(i)}>{c.etiqueta}{flecha(i)}</button>
+                        <button type="button" className="mv" disabled={i === cols.length - 1} onClick={() => mover(i, 1)} aria-label={`Mover ${c.etiqueta} a la derecha`}>›</button>
+                      </span>
+                    </th>
+                  ))}
                   <th className="n tot"><button type="button" onClick={() => ordenar("tot")}>{met === "p" ? "Total %" : "Total"}{flecha("tot")}</button></th>
                   <th className="n"><button type="button" onClick={() => ordenar("rep")}>Se repite{flecha("rep")}</button></th>
                 </tr>

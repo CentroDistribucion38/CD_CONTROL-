@@ -26,6 +26,10 @@
 
 .ad .ad-cmp th button { all: unset; cursor: pointer; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit }
 .ad .ad-cmp th button:focus-visible { outline: 2px solid var(--fe-acento, #FFC400); outline-offset: 2px }
+.ad .ad-cmp-mover { display: inline-flex; align-items: center; gap: 6px }
+.ad .ad-cmp th button.mv { width: 18px; text-align: center; font-size: 15px; line-height: 1; color: var(--fe-acento, #FFC400); opacity: .55 }
+.ad .ad-cmp th:hover button.mv, .ad .ad-cmp th button.mv:focus-visible { opacity: 1 }
+.ad .ad-cmp th button.mv:disabled { visibility: hidden }
 .ad .ad-cmp thead th { position: sticky; top: 0; z-index: 1 }
 .ad .ad-cmp td.cero { color: var(--fe-gris) }
 .ad .ad-cmp th.tot, .ad .ad-cmp td.tot { border-left: 3px solid var(--fe-acento, #FFC400) }
