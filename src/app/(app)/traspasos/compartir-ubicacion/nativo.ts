@@ -31,28 +31,30 @@ function cargar() {
     .catch(() => { plugins = null; return null });
   return plugins;
 }
-const gps = async () => (await cargar())?.gps;
-const http = async () => (await cargar())?.http;
+/* OJO: el plugin de Capacitor es un Proxy que responde a CUALQUIER nombre, también a «then». Si se devuelve desde una
+   función async (o se le hace await), JavaScript lo toma por una promesa, llama a su «then» y se queda esperando PARA
+   SIEMPRE: así estuvo el GPS de la app hasta el 14/12 (arrancaba y nunca contestaba, sin error). Por eso el plugin se
+   saca del objeto de `cargar()` sin pasar nunca por un await ni por el return de una función async. */
 
 /** Arranca el GPS en segundo plano. Devuelve el id del vigilante (para pararlo). */
 export async function empezarNativo(placa: string, cb: (l?: LugarNativo, e?: ErrorNativo) => void): Promise<string | null> {
-  const g = await gps();
-  if (!g) return null;
-  return g.addWatcher({
+  const p = await cargar();
+  if (!p) return null;
+  return p.gps.addWatcher({
     backgroundTitle: "CONTROL está siguiendo el viaje",
     backgroundMessage: `Vehículo ${placa} · toca para abrir CONTROL`,
     requestPermissions: true, stale: false, distanceFilter: 0,
   }, cb);
 }
-export async function pararNativo(id: string | null) { if (id) await (await gps())?.removeWatcher({ id }).catch(() => {}) }
-export async function ajustesNativo() { await (await gps())?.openSettings().catch(() => {}) }
+export async function pararNativo(id: string | null) { if (!id) return; const p = await cargar(); await p?.gps.removeWatcher({ id }).catch(() => {}) }
+export async function ajustesNativo() { const p = await cargar(); await p?.gps.openSettings().catch(() => {}) }
 
 /** Manda una posición por HTTP nativo al punto de entrada del GPS (formato de la app de GPS: device_id + location). */
 export async function mandarNativo(url: string, placa: string, l: LugarNativo): Promise<boolean> {
-  const h = await http();
-  if (!h) return false;
+  const p = await cargar();
+  if (!p) return false;
   try {
-    const r = await h.post({
+    const r = await p.http.post({
       url, headers: { "Content-Type": "application/json" }, connectTimeout: 15000, readTimeout: 15000,
       data: { device_id: placa, location: { timestamp: new Date(l.time ?? Date.now()).toISOString(), coords: { latitude: l.latitude, longitude: l.longitude, accuracy: l.accuracy, speed: l.speed ?? -1, heading: l.bearing ?? -1 } } },
     });
