@@ -46,6 +46,8 @@ async function recibir(req: Request) {
     if (!r.ok && r.estado >= 500) return NextResponse.json({ error: r.error }, { status: r.estado });
     if (r.ok) guardadas++;
   }
+  /* la última vez que mandó (la app no tiene sesión: quién la manda lo anota Compartir ubicación al arrancar) */
+  if (guardadas) await db.from("gps_vehiculos").update({ ultimo_envio: leidas[leidas.length - 1].fix.en }).eq("placa", leidas[0].placa);
   return NextResponse.json({ ok: true, guardadas });
 }
 

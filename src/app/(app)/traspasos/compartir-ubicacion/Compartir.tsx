@@ -140,7 +140,7 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
   const empezarApp = useCallback(async (p: string) => {
     setMal(null); setAviso(null); setEnviados(0); setUltimo(null); setSinPermiso(false);
     placaRef.current = p; guardarPlaca(p); setPlaca(p);
-    const c = await fetch("/api/traspasos/gps/app-traccar", { cache: "no-store" }).then((r) => r.json()).catch(() => null) as { ok?: boolean; url?: string; falta?: string } | null;
+    const c = await fetch(`/api/traspasos/gps/app-traccar?placa=${encodeURIComponent(p)}`, { cache: "no-store" }).then((r) => r.json()).catch(() => null) as { ok?: boolean; url?: string; falta?: string } | null;
     if (!c?.ok || !c.url) { setMal(c?.falta ?? "No se pudo preparar el envío. Revisa el internet y vuelve a intentar."); return }
     nativoRef.current = { id: null, url: c.url, ultimo: 0 };
     setActivo(true); setEsperando(true); marcarActivo(true);
