@@ -20,8 +20,10 @@ export async function GET(req: Request) {
   if (!k) return NextResponse.json({ ok: false, falta: "Falta correr 2026-11-config-servidor.sql en Supabase." });
   /* QUIÉN LA MANDA: la app manda sus posiciones sin sesión (con la clave), así que aquí —que sí tiene la sesión de quien
      abre la app— se anota el usuario de la placa. Antes «Lo manda» se quedaba con el último que mandó por el navegador. */
-  const placa = placaDeUsuario(user.email) ?? limpiarPlaca(new URL(req.url).searchParams.get("placa") ?? "");
+  const fija = placaDeUsuario(user.email);
+  const placa = fija ?? limpiarPlaca(new URL(req.url).searchParams.get("placa") ?? "");
   if (placaValida(placa)) await db.from("gps_vehiculos").update({ ultimo_usuario: user.email ?? user.id }).eq("placa", placa);
   const base = new URL(req.url).origin;
-  return NextResponse.json({ ok: true, url: `${base}/api/traspasos/gps/traccar?clave=${encodeURIComponent(k)}` });
+  /* Un conductor (usuario = placa): la URL lleva su placa y el servidor la usa siempre, aunque el celular mande otra. */
+  return NextResponse.json({ ok: true, url: `${base}/api/traspasos/gps/traccar?clave=${encodeURIComponent(k)}${fija ? `&placa=${fija}` : ""}` });
 }

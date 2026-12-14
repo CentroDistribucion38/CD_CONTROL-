@@ -12,7 +12,7 @@
  */
 import { NextResponse } from "next/server";
 import { clienteDeServicio } from "@/lib/supabase/servicio";
-import { placaValida } from "@/modulos/traspasos/gps/celular";
+import { limpiarPlaca, placaValida } from "@/modulos/traspasos/gps/celular";
 import { procesarPosicion } from "@/modulos/traspasos/gps/entrada";
 import { leer, PRECISION_MAX_M } from "@/modulos/traspasos/gps/osmand";
 import { claveTraccar } from "@/modulos/traspasos/gps/clave-app";
@@ -34,7 +34,11 @@ async function recibir(req: Request) {
     if (tipo.includes("json") || texto.trim().startsWith("{")) { try { cuerpo = JSON.parse(texto) } catch { cuerpo = null } }
     else if (texto) cuerpo = Object.fromEntries(new URLSearchParams(texto));
   }
-  const leidas = leer(url.searchParams, cuerpo).sort((a, b) => a.fix.en.localeCompare(b.fix.en));
+  /* PLACA AMARRADA AL USUARIO: la app de CONTROL Conductor recibe esta URL con «&placa=» del usuario que entró (fsv898 →
+     FSV898). Con ella manda SIEMPRE esa placa, diga lo que diga el celular (antes un celular con otra placa guardada
+     mandaba como FSV898 aunque entraron con NLW428). */
+  const fija = limpiarPlaca(url.searchParams.get("placa") ?? "");
+  const leidas = leer(url.searchParams, cuerpo).map((l) => (placaValida(fija) ? { ...l, placa: fija } : l)).sort((a, b) => a.fix.en.localeCompare(b.fix.en));
   if (!leidas.length) return NextResponse.json({ error: "No llegó ninguna posición." }, { status: 400 });
   if (!placaValida(leidas[0].placa)) return NextResponse.json({ error: "El identificador del dispositivo debe ser la placa (ABC123)." }, { status: 400 });
 
