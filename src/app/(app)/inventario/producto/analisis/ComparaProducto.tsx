@@ -1,16 +1,19 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { copiarPng, descargarPng, fotografiar } from "@/modulos/roturas/captura";
 import "./comparar.css";
 
 /**
- * 5 · COMPARAR — «un módulo dentro del análisis de diferencia donde yo elija cuántos inventarios: las diferencias de cada
- * uno en un cuadro, que yo elija si por cantidad o por precio o por lo que yo elija, y que pueda copiar y pegar».
- * Cada columna es un inventario (cíclico o fiscal) armado igual que la pestaña Análisis: CONTEO − SAP por código.
- * «Se repite» = en cuántos de los escogidos el código salió con diferencia: separa el error de un día del problema de fondo.
+ * COMPARAR — «un botón que abra un toolbox, elijo los fiscales o cíclicos que se han hecho, les doy check, genero la
+ * tabla comparativa, y la puedo copiar, pegar como foto o bajar en Excel».
+ * Cada columna es un inventario (o un día guardado, en Balance) con su diferencia CONTEO − SAP por código.
+ * «Se repite» = en cuántos de los escogidos salió con diferencia: separa el error de un día del problema de fondo.
+ * Lo usan Producto (inventarios cíclicos y fiscales) y Balance (días guardados).
  */
-export type ColCompara = { id: string; nombre: string; fecha: string; sinZexi: boolean; falta: string | null };
+export type OpcionCompara = { id: string; etiqueta: string; nombre: string; tipo: string; grupo: string; detalle?: string };
+export type ColCompara = { id: string; etiqueta: string; nombre: string; aviso: string | null };
 export type FilaCompara = { codigo: string; descripcion: string; familia: string; upc: number; litros: number | null; v: Record<string, { sap: number; dif: number }> };
 type Precios = Record<string, { precio: number; fuente: "MM60" | "Pasivos" }>;
 type Metrica = "u" | "c" | "v" | "p";
@@ -20,38 +23,39 @@ const MET: Record<Metrica, string> = { u: "Unidades", c: "Cajas", v: "Valor $", 
 const nf = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 });
 const nf1 = new Intl.NumberFormat("es-CO", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const MAX = 8;
+const FOTO_MAX = 45;
+const ahora = () => new Date().toLocaleString("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
-/** «Cíclico 14/12» / «Fiscal 13/12»: corto, para que quepan varias columnas. */
-export const corto = (c: { nombre: string; fecha: string }) =>
-  `${/^FISCAL/i.test(c.nombre) ? "Fiscal" : "Cíclico"} ${c.fecha.slice(8, 10)}/${c.fecha.slice(5, 7)}`;
-
-export function ComparaProducto({ lista, sel, cols, filas, precios }: {
-  lista: { id: string; nombre: string; fecha: string }[]; sel: string[]; cols: ColCompara[]; filas: FilaCompara[]; precios: Precios;
+export function ComparaDiferencias({ opciones, sel, cols, filas, precios, ruta, ojo, unidadesQue = "inventarios" }: {
+  opciones: OpcionCompara[]; sel: string[]; cols: ColCompara[]; filas: FilaCompara[]; precios: Precios;
+  /** A dónde se va al generar (se le suma `sel=…`). */ ruta: string;
+  /** El renglón de arriba del Excel y de la foto, p. ej. «INVENTARIO · PRODUCTO · COMPARAR». */ ojo: string;
+  /** «inventarios» o «días». */ unidadesQue?: string;
 }) {
   const router = useRouter();
   const [pend, ir] = useTransition();
-  const [verTodos, setVerTodos] = useState(false);
+  const [abierta, setAbierta] = useState(false);
   const [met, setMet] = useState<Metrica>("u");
   const [famSel, setFamSel] = useState<string | null>(null);
   const [soloRep, setSoloRep] = useState(false);
   const [soloDif, setSoloDif] = useState(true);
   const [orden, setOrden] = useState<Orden>({ k: "rep", dir: -1 });
   const [msg, setMsg] = useState<{ t: string; mal?: boolean } | null>(null);
+  const [haciendo, setHaciendo] = useState<null | "foto" | "excel">(null);
+  const [fotoViva, setFotoViva] = useState(false);
+  const fotoRef = useRef<HTMLDivElement>(null);
 
-  function alternar(id: string) {
-    const s = new Set(sel);
-    if (s.has(id)) { if (s.size === 1) return; s.delete(id) }
-    else { if (s.size >= MAX) { setMsg({ t: `Se comparan hasta ${MAX} inventarios a la vez. Quita uno para poner otro.`, mal: true }); return } s.add(id) }
-    setMsg(null);
-    const ids = lista.filter((x) => s.has(x.id)).map((x) => x.id);   /* siempre del más reciente al más viejo */
-    ir(() => router.push(`/inventario/producto/analisis?paso=comparar&sel=${ids.join(",")}`, { scroll: false }));
+  function generar(ids: string[]) {
+    setAbierta(false); setMsg(null);
+    const lista = opciones.filter((x) => ids.includes(x.id)).map((x) => x.id);   /* siempre del más reciente al más viejo */
+    ir(() => router.push(`${ruta}${ruta.includes("?") ? "&" : "?"}sel=${lista.join(",")}`, { scroll: false }));
   }
 
-  /* Valor de una celda en la medida escogida. null = ese código no estaba en ese inventario; undefined = no se puede (sin precio / sin SAP). */
+  /* Valor de una celda en la medida escogida. null = no estaba en ese inventario; undefined = no se puede (sin precio / sin SAP). */
   const celda = (f: FilaCompara, id: string): number | null | undefined => {
     const e = f.v[id];
     if (!e) return null;
-    const d = e.dif, porUnidad = f.litros ? d / f.litros : d;   /* barriles: la fila va en litros */
+    const d = e.dif, porUnidad = f.litros ? d / f.litros : d;   /* barriles: la fila va en litros, el precio es por barril */
     if (met === "u") return d;
     if (met === "c") return f.litros ? porUnidad : d / (f.upc || 1);
     if (met === "v") { if (d === 0) return 0; const p = precios[f.codigo]; return p ? porUnidad * p.precio : undefined }
@@ -59,7 +63,7 @@ export function ComparaProducto({ lista, sel, cols, filas, precios }: {
     return e.sap ? (d / e.sap) * 100 : undefined;
   };
 
-  const familias = useMemo(() => [...new Map(filas.map((f) => [f.familia, true])).keys()].sort((a, b) => a.localeCompare(b, "es")), [filas]);
+  const familias = useMemo(() => [...new Set(filas.map((f) => f.familia))].sort((a, b) => a.localeCompare(b, "es")), [filas]);
 
   const vistas = useMemo(() => {
     const xs = filas.filter((f) => !famSel || f.familia === famSel).map((f) => {
@@ -83,7 +87,6 @@ export function ComparaProducto({ lista, sel, cols, filas, precios }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filas, cols, famSel, soloDif, soloRep, orden, met, precios]);
 
-  /* Totales por columna: lo que tiene valor (en $, los códigos sin precio no suman y se cuentan aparte). */
   const totCol = cols.map((c, i) => {
     if (met === "p") {
       const s = vistas.reduce((t, x) => ({ sap: t.sap + (x.f.v[c.id]?.sap ?? 0), dif: t.dif + (x.f.v[c.id]?.dif ?? 0) }), { sap: 0, dif: 0 });
@@ -94,6 +97,13 @@ export function ComparaProducto({ lista, sel, cols, filas, precios }: {
   const sinValor = met === "v" ? vistas.filter((x) => x.vs.some((v) => v === undefined)).length : 0;
   const totGeneral = met === "p" ? null : totCol.reduce((t, v) => t + v, 0);
   const repiten = vistas.filter((x) => x.rep >= 2).length;
+  /* El tono de cada celda: más fuerte cuanto más grande la diferencia frente a la mayor de su columna. */
+  const maxCol = cols.map((_, i) => Math.max(1e-9, ...vistas.map((x) => (typeof x.vs[i] === "number" ? Math.abs(x.vs[i] as number) : 0))));
+  const tono = (v: number | null | undefined, i: number) => {
+    if (typeof v !== "number" || Math.abs(v) < 0.05) return undefined;
+    const a = Math.min(1, Math.sqrt(Math.abs(v) / maxCol[i]));
+    return { background: v < 0 ? `rgba(228, 0, 43, ${(0.05 + a * 0.16).toFixed(3)})` : `rgba(11, 78, 162, ${(0.04 + a * 0.13).toFixed(3)})` };
+  };
 
   const fmt = (v: number | null | undefined) => {
     if (v === null) return "·";
@@ -105,41 +115,72 @@ export function ComparaProducto({ lista, sel, cols, filas, precios }: {
   const cls = (v: number | null | undefined) => (typeof v !== "number" || Math.abs(v) < 0.05 ? " cero" : v < 0 ? " neg" : " pos");
   const ordenar = (k: Orden["k"]) => setOrden((o) => ({ k, dir: o.k === k ? (o.dir === 1 ? -1 : 1) : k === "cod" ? 1 : -1 }));
   const flecha = (k: Orden["k"]) => (orden.k === k ? (orden.dir === -1 ? " ↓" : " ↑") : "");
+  const titulo = `Comparar ${unidadesQue} · ${MET[met].toLowerCase()}${famSel ? ` · ${famSel}` : ""}`;
 
   /* COPIAR: tabla separada por tabulaciones, con coma decimal (se pega en Excel en español, Teams o WhatsApp). */
   async function copiar() {
-    const num = (v: number | null | undefined) => typeof v !== "number" ? (v === null ? "" : "") : met === "p" || met === "c" ? (Math.round(v * 10) / 10).toString().replace(".", ",") : String(Math.round(v));
-    const cab = ["Familia", "Código", "Descripción", ...cols.map((c) => `${corto(c)} (${MET[met]})`), met === "p" ? "Total %" : "Total", "Se repite"].join("\t");
+    const num = (v: number | null | undefined) => typeof v !== "number" ? "" : met === "p" || met === "c" ? (Math.round(v * 10) / 10).toString().replace(".", ",") : String(Math.round(v));
+    const cab = ["Familia", "Código", "Descripción", ...cols.map((c) => c.etiqueta), met === "p" ? "Total %" : "Total", "Se repite"].join("\t");
     const cuerpo = vistas.map((x) => [x.f.familia, x.f.codigo, x.f.descripcion, ...x.vs.map(num), num(x.tot), `${x.rep}/${cols.length}`].join("\t"));
     const pie = met === "p" ? [] : [["", "", "Total", ...totCol.map(num), num(totGeneral), ""].join("\t")];
-    const texto = [cab, ...cuerpo, ...pie].join("\n");
+    const texto = [`${titulo}`, [cab, ...cuerpo, ...pie].join("\n")].join("\n");
     let ok = false;
     try { await navigator.clipboard.writeText(texto); ok = true } catch {
       const t = document.createElement("textarea"); t.value = texto; t.style.position = "fixed"; t.style.opacity = "0";
       document.body.appendChild(t); t.select(); try { ok = document.execCommand("copy") } catch { ok = false } t.remove();
     }
-    setMsg(ok ? { t: `Copiado: ${vistas.length} códigos × ${cols.length} inventarios, en ${MET[met].toLowerCase()}. Pégalo en Excel, Teams o WhatsApp.` }
+    setMsg(ok ? { t: `Tabla copiada: ${vistas.length} códigos × ${cols.length} ${unidadesQue}, en ${MET[met].toLowerCase()}. Pégala en Excel, Teams o WhatsApp.` }
       : { t: "El navegador no dejó copiar. Vuelve a intentar.", mal: true });
   }
 
-  const chips = verTodos ? lista : lista.slice(0, 12);
-  const selSet = new Set(sel);
+  /* FOTO: la tarjeta de abajo (fuera de la pantalla) se fotografía y se copia como imagen; si el navegador no deja, se baja el PNG. */
+  async function foto() {
+    setHaciendo("foto"); setMsg(null); setFotoViva(true);
+  }
+  useEffect(() => {
+    if (!fotoViva || !fotoRef.current) return;
+    const el = fotoRef.current;
+    const nombre = `comparar-${unidadesQue}-${new Date().toISOString().slice(0, 10)}.png`;
+    (async () => {
+      try {
+        const blob = fotografiar(el);
+        let copio = false;
+        try { copio = await copiarPng(blob) } catch { copio = false }
+        if (!copio) descargarPng(await blob, nombre);
+        setMsg({ t: copio ? "Foto copiada: pégala en WhatsApp, Teams o un correo." : "El navegador no deja copiar imágenes aquí: la foto se bajó como PNG." });
+      } catch { setMsg({ t: "No se pudo armar la foto. Vuelve a intentar.", mal: true }) }
+      finally { setFotoViva(false); setHaciendo(null) }
+    })();
+  }, [fotoViva, unidadesQue]);
+
+  async function excel() {
+    setHaciendo("excel"); setMsg(null);
+    try {
+      const { armarLibroComparar } = await import("@/modulos/inventario/libro-ajustes");
+      const buf = await armarLibroComparar({
+        ojo, titulo, metrica: met, columnas: cols.map((c) => ({ etiqueta: c.etiqueta, nombre: c.nombre })),
+        filas: vistas.map((x) => ({ familia: x.f.familia, codigo: x.f.codigo, descripcion: x.f.descripcion, valores: x.vs.map((v) => (typeof v === "number" ? v : null)), total: typeof x.tot === "number" ? x.tot : null, rep: x.rep })),
+        totales: totCol, totalGeneral: totGeneral, repiten, sinValor,
+      });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      a.download = `comparar-${unidadesQue}-${new Date().toISOString().slice(0, 10)}.xlsx`; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    } catch { setMsg({ t: "No se pudo armar el Excel. Vuelve a intentar.", mal: true }) }
+    finally { setHaciendo(null) }
+  }
 
   return (
     <>
       <section className="ad-caja ad-cmp-elegir">
-        <div className="ad-cmp-fila">
-          <span className="ad-cmp-et">Inventarios a comparar <em>{sel.length} de {MAX}</em></span>
-          <div className="ad-fams ad-cmp-invs" role="group" aria-label="Inventarios a comparar">
-            {chips.map((x) => (
-              <button key={x.id} type="button" className={selSet.has(x.id) ? "on" : ""} aria-pressed={selSet.has(x.id)} disabled={pend} onClick={() => alternar(x.id)} title={x.nombre}>
-                {corto(x)}
-              </button>
-            ))}
-            {lista.length > 12 && <button type="button" className="ad-cmp-mas" onClick={() => setVerTodos((v) => !v)}>{verTodos ? "Ver menos" : `Ver los ${lista.length}`}</button>}
-          </div>
+        <button type="button" className="ad-cmp-abrir" onClick={() => setAbierta(true)} disabled={pend}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h10M4 19h6" /><path d="m15 17 2.5 2.5L22 15" /></svg>
+          <span><b>{pend ? "Armando la comparación…" : `Escoger ${unidadesQue}`}</b><small>{sel.length} de {MAX} · toca para cambiar</small></span>
+        </button>
+        <div className="ad-cmp-escogidos" aria-label={`${unidadesQue} escogidos`}>
+          {cols.map((c) => <span key={c.id} title={c.nombre} className={c.aviso ? "mal" : ""}>{c.etiqueta}</span>)}
         </div>
-        <div className="ad-cmp-fila">
+        <div className="ad-cmp-ver">
           <span className="ad-cmp-et">Ver en</span>
           <div className="ad-cmp-seg" role="group" aria-label="Medida">
             {(Object.keys(MET) as Metrica[]).map((k) => (
@@ -147,38 +188,47 @@ export function ComparaProducto({ lista, sel, cols, filas, precios }: {
             ))}
           </div>
         </div>
-        {pend && <p className="ad-cmp-armando" role="status">Armando la comparación…</p>}
       </section>
 
-      {cols.some((c) => c.sinZexi || c.falta) && (
-        <p className="ad-msg mal">
-          {cols.filter((c) => c.sinZexi || c.falta).map((c) => `${corto(c)}: ${c.falta ?? "no tiene la ZEXI cargada (sale todo el conteo como diferencia)"}`).join(" · ")}
-        </p>
-      )}
+      {abierta && <Toolbox opciones={opciones} sel={sel} unidadesQue={unidadesQue} cerrar={() => setAbierta(false)} generar={generar} />}
+
+      {cols.some((c) => c.aviso) && <p className="ad-msg mal">{cols.filter((c) => c.aviso).map((c) => `${c.etiqueta}: ${c.aviso}`).join(" · ")}</p>}
       {msg && <p className={"ad-msg" + (msg.mal ? " mal" : " bien")} role="status">{msg.t}</p>}
 
       <div className="ad-k ad-k4">
-        <div><span>INVENTARIOS</span><b>{cols.length}</b><small>{cols.map(corto).join(" · ")}</small></div>
+        <div><span>{unidadesQue.toUpperCase()}</span><b>{cols.length}</b><small>{cols.map((c) => c.etiqueta).join(" · ")}</small></div>
         <div><span>CÓDIGOS CON DIFERENCIA</span><b>{vistas.filter((x) => x.rep > 0).length}</b><small>en al menos uno de los escogidos</small></div>
-        <div className="skus"><span>SE REPITEN</span><b>{repiten}</b><small>con diferencia en 2 o más inventarios</small></div>
-        <div className={"dif" + ((totGeneral ?? 0) < 0 ? " neg" : "")}><span>TOTAL · {MET[met].toUpperCase()}</span><b>{totGeneral == null ? "—" : fmt(totGeneral)}</b><small>{met === "p" ? "en % se ve por inventario, abajo" : sinValor ? `${sinValor} códigos sin precio no suman` : "suma de los inventarios escogidos"}</small></div>
+        <div className="skus"><span>SE REPITEN</span><b>{repiten}</b><small>con diferencia en 2 o más</small></div>
+        <div className={"dif" + ((totGeneral ?? 0) < 0 ? " neg" : "")}><span>TOTAL · {MET[met].toUpperCase()}</span><b>{totGeneral == null ? "—" : fmt(totGeneral)}</b><small>{met === "p" ? "en % se ve en cada columna" : sinValor ? `${sinValor} códigos sin precio no suman` : `suma de los ${unidadesQue} escogidos`}</small></div>
       </div>
 
       <section className="ad-caja ad-hoja">
         <div className="ad-hoja-cab">
-          <h2>Comparar · {MET[met].toLowerCase()}</h2>
+          <h2>{titulo}</h2>
           <label className="ad-chk"><input type="checkbox" checked={soloDif} onChange={(e) => setSoloDif(e.target.checked)} /> Solo con diferencia</label>
           <label className="ad-chk"><input type="checkbox" checked={soloRep} onChange={(e) => setSoloRep(e.target.checked)} /> Solo los que se repiten</label>
-          <button type="button" className="ad-bt" onClick={() => void copiar()} disabled={!vistas.length}>Copiar tabla</button>
         </div>
-        {familias.length > 1 && (
-          <div className="ad-fams" role="group" aria-label="Familia">
-            <span>Familia</span>
-            <button type="button" className={!famSel ? "on" : ""} aria-pressed={!famSel} onClick={() => setFamSel(null)}>Todas</button>
-            {familias.map((f) => <button key={f} type="button" className={famSel === f ? "on" : ""} aria-pressed={famSel === f} onClick={() => setFamSel(famSel === f ? null : f)}>{f}</button>)}
+        <div className="ad-cmp-acc">
+          {familias.length > 1 && (
+            <div className="ad-fams" role="group" aria-label="Familia">
+              <span>Familia</span>
+              <button type="button" className={!famSel ? "on" : ""} aria-pressed={!famSel} onClick={() => setFamSel(null)}>Todas</button>
+              {familias.map((f) => <button key={f} type="button" className={famSel === f ? "on" : ""} aria-pressed={famSel === f} onClick={() => setFamSel(famSel === f ? null : f)}>{f}</button>)}
+            </div>
+          )}
+          <div className="ad-cmp-salidas">
+            <button type="button" className="ad-bt alt" onClick={() => void copiar()} disabled={!vistas.length}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" /><path d="M16 8V4H4v12h4" /></svg>Copiar tabla
+            </button>
+            <button type="button" className="ad-bt alt" onClick={() => void foto()} disabled={!vistas.length || !!haciendo}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z" /><circle cx="12" cy="13" r="4" /></svg>{haciendo === "foto" ? "Armando la foto…" : "Copiar como foto"}
+            </button>
+            <button type="button" className="ad-bt" onClick={() => void excel()} disabled={!vistas.length || !!haciendo}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16" /></svg>{haciendo === "excel" ? "Armando el Excel…" : "Descargar Excel"}
+            </button>
           </div>
-        )}
-        {!vistas.length ? <p className="ad-vacio">Ningún código con diferencia en los inventarios escogidos{soloRep ? " que se repita" : ""}.</p> : (
+        </div>
+        {!vistas.length ? <p className="ad-vacio">Ningún código con diferencia en los {unidadesQue} escogidos{soloRep ? " que se repita" : ""}.</p> : (
           <div className="ad-tabla-caja">
             <table className="ad-t ad-piv ad-cmp">
               <thead>
@@ -186,7 +236,7 @@ export function ComparaProducto({ lista, sel, cols, filas, precios }: {
                   <th>Familia</th>
                   <th><button type="button" onClick={() => ordenar("cod")}>Código{flecha("cod")}</button></th>
                   <th>Descripción</th>
-                  {cols.map((c, i) => <th key={c.id} className="n" title={c.nombre}><button type="button" onClick={() => ordenar(i)}>{corto(c)}{flecha(i)}</button></th>)}
+                  {cols.map((c, i) => <th key={c.id} className="n" title={c.nombre}><button type="button" onClick={() => ordenar(i)}>{c.etiqueta}{flecha(i)}</button></th>)}
                   <th className="n tot"><button type="button" onClick={() => ordenar("tot")}>{met === "p" ? "Total %" : "Total"}{flecha("tot")}</button></th>
                   <th className="n"><button type="button" onClick={() => ordenar("rep")}>Se repite{flecha("rep")}</button></th>
                 </tr>
@@ -195,11 +245,11 @@ export function ComparaProducto({ lista, sel, cols, filas, precios }: {
                 {vistas.map((x) => (
                   <tr key={x.f.codigo}>
                     <td className="ad-cmp-fam">{x.f.familia}</td>
-                    <td className="mono">{x.f.codigo}</td>
+                    <td className="mono b">{x.f.codigo}</td>
                     <td>{x.f.descripcion}</td>
-                    {x.vs.map((v, i) => <td key={cols[i].id} className={"n" + cls(v)} title={v === null ? "No estaba en este inventario" : undefined}>{fmt(v)}</td>)}
+                    {x.vs.map((v, i) => <td key={cols[i].id} className={"n" + cls(v)} style={tono(v, i)} title={v === null ? "No estaba en este" : undefined}>{fmt(v)}</td>)}
                     <td className={"n b tot" + cls(x.tot)}>{fmt(x.tot)}</td>
-                    <td className="n"><span className="ad-cmp-rep" aria-label={`${x.rep} de ${cols.length}`}>{cols.map((c, i) => <i key={c.id} className={i < x.rep ? "si" : ""} />)}</span> {x.rep}/{cols.length}</td>
+                    <td className="n"><Barras rep={x.rep} de={cols.length} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -215,6 +265,127 @@ export function ComparaProducto({ lista, sel, cols, filas, precios }: {
           </div>
         )}
       </section>
+
+      {/* LA FOTO: fuera de la pantalla; se arma solo al pedirla. Banda negra con la B, raya ámbar, cifras y la tabla. */}
+      {fotoViva && (
+        <div className="ad-cmp-foto-lienzo" aria-hidden="true">
+          <div ref={fotoRef} className="ad-cmp-foto">
+            <div className="fb">
+              <div>
+                <p>{ojo}</p>
+                <h3>{titulo}</h3>
+                <small>{cols.map((c) => c.etiqueta).join(" · ")} · generado el {ahora()}</small>
+              </div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/marca/logo-b.png" alt="" width={54} height={54} />
+            </div>
+            <div className="fr" />
+            <div className="fk">
+              <div><span>{unidadesQue}</span><b>{cols.length}</b></div>
+              <div><span>Códigos con diferencia</span><b>{vistas.filter((x) => x.rep > 0).length}</b></div>
+              <div><span>Se repiten</span><b>{repiten}</b></div>
+              <div className={(totGeneral ?? 0) < 0 ? "neg" : ""}><span>Total · {MET[met].toLowerCase()}</span><b>{totGeneral == null ? "—" : fmt(totGeneral)}</b></div>
+            </div>
+            <table>
+              <thead><tr><th>Código</th><th>Descripción</th>{cols.map((c) => <th key={c.id} className="n">{c.etiqueta}</th>)}<th className="n tot">{met === "p" ? "Total %" : "Total"}</th><th className="n">Se repite</th></tr></thead>
+              <tbody>
+                {vistas.slice(0, FOTO_MAX).map((x) => (
+                  <tr key={x.f.codigo}>
+                    <td className="b">{x.f.codigo}</td><td>{x.f.descripcion}</td>
+                    {x.vs.map((v, i) => <td key={cols[i].id} className={"n" + cls(v)} style={tono(v, i)}>{fmt(v)}</td>)}
+                    <td className={"n b tot" + cls(x.tot)}>{fmt(x.tot)}</td>
+                    <td className="n">{x.rep}/{cols.length}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot><tr><td colSpan={2}>Total {famSel ?? "general"}</td>{totCol.map((v, i) => <td key={cols[i].id} className="n">{fmt(v)}</td>)}<td className="n tot">{totGeneral == null ? "" : fmt(totGeneral)}</td><td /></tr></tfoot>
+            </table>
+            <p className="fp">{vistas.length > FOTO_MAX ? `Se ven los ${FOTO_MAX} primeros de ${vistas.length} códigos (el resto, en el Excel). ` : ""}Diferencia = CONTEO − SAP · CONTROL · CD38</p>
+          </div>
+        </div>
+      )}
     </>
+  );
+}
+
+function Barras({ rep, de }: { rep: number; de: number }) {
+  return (
+    <span className="ad-cmp-rep-c">
+      <span className="ad-cmp-rep" aria-hidden="true">{Array.from({ length: de }, (_, i) => <i key={i} className={i < rep ? "si" : ""} />)}</span>
+      <em>{rep}/{de}</em>
+    </span>
+  );
+}
+
+/** EL TOOLBOX: la ventana propia (no la del navegador) para escoger con check los inventarios y generar la tabla. */
+function Toolbox({ opciones, sel, unidadesQue, cerrar, generar }: {
+  opciones: OpcionCompara[]; sel: string[]; unidadesQue: string; cerrar: () => void; generar: (ids: string[]) => void;
+}) {
+  const [marcados, setMarcados] = useState<Set<string>>(new Set(sel));
+  const [buscar, setBuscar] = useState("");
+  const tipos = [...new Set(opciones.map((o) => o.tipo))];
+  const [tipo, setTipo] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") cerrar() };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [cerrar]);
+  const b = buscar.trim().toLowerCase();
+  const lista = opciones.filter((o) => (!tipo || o.tipo === tipo) && (!b || `${o.nombre} ${o.etiqueta}`.toLowerCase().includes(b)));
+  const grupos = [...lista.reduce((m, o) => m.set(o.grupo, [...(m.get(o.grupo) ?? []), o]), new Map<string, OpcionCompara[]>())];
+  const alternar = (id: string) => setMarcados((m) => {
+    const s = new Set(m);
+    if (s.has(id)) s.delete(id);
+    else { if (s.size >= MAX) { setAviso(`Hasta ${MAX} a la vez: quita uno para poner otro.`); return m } s.add(id) }
+    setAviso(null);
+    return s;
+  });
+  return (
+    <div className="ad-modal" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) cerrar() }}>
+      <div className="ad-modal-caja ad-cmp-tb" role="dialog" aria-modal="true" aria-labelledby="ad-cmp-tb-t">
+        <p className="ad-modal-ojo">COMPARAR</p>
+        <h3 id="ad-cmp-tb-t">Escoger {unidadesQue}</h3>
+        <p className="ad-modal-sub">Marca los que quieras comparar (hasta {MAX}) y toca <b>Generar comparación</b>.</p>
+        <div className="ad-cmp-tb-filtro">
+          <input type="search" value={buscar} placeholder="Buscar: diciembre, fiscal, 13/12…" aria-label="Buscar" onChange={(e) => setBuscar(e.target.value)} />
+          {tipos.length > 1 && (
+            <div className="ad-cmp-seg" role="group" aria-label="Tipo">
+              <button type="button" className={!tipo ? "on" : ""} onClick={() => setTipo(null)}>Todos</button>
+              {tipos.map((t) => <button key={t} type="button" className={tipo === t ? "on" : ""} onClick={() => setTipo(tipo === t ? null : t)}>{t}s</button>)}
+            </div>
+          )}
+        </div>
+        <div className="ad-cmp-tb-rapido">
+          <button type="button" onClick={() => setMarcados(new Set(opciones.slice(0, 4).map((o) => o.id)))}>Los 4 más recientes</button>
+          <button type="button" onClick={() => setMarcados(new Set(opciones.filter((o) => /fiscal/i.test(o.tipo)).slice(0, MAX).map((o) => o.id)))} hidden={!opciones.some((o) => /fiscal/i.test(o.tipo))}>Solo fiscales</button>
+          <button type="button" onClick={() => setMarcados(new Set())}>Quitar todos</button>
+          <span>{marcados.size} de {MAX} marcados</span>
+        </div>
+        <div className="ad-cmp-tb-lista">
+          {grupos.map(([g, xs]) => (
+            <div key={g}>
+              <p className="ad-cmp-tb-mes">{g}</p>
+              {xs.map((o) => {
+                const on = marcados.has(o.id);
+                return (
+                  <label key={o.id} className={"ad-cmp-tb-op" + (on ? " on" : "")}>
+                    <input type="checkbox" checked={on} onChange={() => alternar(o.id)} />
+                    <i className={/fiscal/i.test(o.tipo) ? "f" : ""}>{o.tipo}</i>
+                    <span><b>{o.etiqueta}</b><small>{o.nombre}{o.detalle ? ` · ${o.detalle}` : ""}</small></span>
+                  </label>
+                );
+              })}
+            </div>
+          ))}
+          {!grupos.length && <p className="ad-vacio">Nada coincide con la búsqueda.</p>}
+        </div>
+        {aviso && <p className="ad-msg mal">{aviso}</p>}
+        <div className="ad-modal-acc">
+          <button type="button" className="ad-bt alt" onClick={cerrar}>Cancelar</button>
+          <button type="button" className="ad-bt" disabled={!marcados.size} onClick={() => generar([...marcados])}>Generar comparación ({marcados.size})</button>
+        </div>
+      </div>
+    </div>
   );
 }

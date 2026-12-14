@@ -6,7 +6,7 @@ import { enProduccionDe } from "@/modulos/inventario/envase/semana";
 import { AnalisisProducto } from "./AnalisisProducto";
 import { AjustesProducto, FinalProducto } from "./AjustesProducto";
 import { SelectorCiclico } from "./SelectorCiclico";
-import { ComparaProducto, type ColCompara, type FilaCompara } from "./ComparaProducto";
+import { ComparaDiferencias, type ColCompara, type FilaCompara, type OpcionCompara } from "./ComparaProducto";
 import "../../../sider/sider.css";
 import "../../fefo.css";
 import "../../balance/balance.css";
@@ -81,7 +81,12 @@ export default async function AnalisisProductoPage({ searchParams }: { searchPar
       Promise.all(escogidos.map((x) => armarAnalisisProducto(x).catch((e: unknown) => ({ filas: [], carga: null, falta: e instanceof Error ? e.message : "No se pudo armar." })))),
       leerPrecios().catch(() => ({})),
     ]);
-    const cols: ColCompara[] = escogidos.map((x, i) => ({ id: x.id, nombre: x.nombre, fecha: x.fecha, sinZexi: !armados[i].carga, falta: armados[i].falta ?? null }));
+    const corto = (x: { nombre: string; fecha: string }) => `${/^FISCAL/i.test(x.nombre) ? "Fiscal" : "Cíclico"} ${x.fecha.slice(8, 10)}/${x.fecha.slice(5, 7)}`;
+    const mes = (iso: string) => new Date(iso + "T12:00:00").toLocaleDateString("es-CO", { month: "long", year: "numeric" });
+    const opciones: OpcionCompara[] = cs.lista.map((x) => ({ id: x.id, etiqueta: corto(x), nombre: x.nombre, tipo: /^FISCAL/i.test(x.nombre) ? "Fiscal" : "Cíclico", grupo: mes(x.fecha),
+      detalle: `${x.hojas} ${x.hojas === 1 ? "hoja" : "hojas"}${x.familias.length ? ` · ${x.familias.join(", ")}` : ""}` }));
+    const cols: ColCompara[] = escogidos.map((x, i) => ({ id: x.id, etiqueta: corto(x), nombre: x.nombre,
+      aviso: armados[i].falta ?? (!armados[i].carga ? "no tiene la ZEXI cargada (todo el conteo sale como diferencia)" : null) }));
     const porCodigo = new Map<string, FilaCompara>();
     escogidos.forEach((x, i) => {
       for (const f of armados[i].filas) {
@@ -92,10 +97,10 @@ export default async function AnalisisProductoPage({ searchParams }: { searchPar
     });
     return (
       <div className="fe bal ad">
-        {cabeza("Comparar inventarios", <>Escoge los inventarios y mira la <b>diferencia de cada código en cada uno</b>, en unidades, cajas, valor o % sobre SAP. «Se repite» dice en cuántos salió con diferencia: así se ve qué es de un día y qué es de fondo. La tabla se copia para pegarla en Excel, Teams o WhatsApp.</>)}
+        {cabeza("Comparar inventarios", <>Escoge los inventarios y mira la <b>diferencia de cada código en cada uno</b>, en unidades, cajas, valor o % sobre SAP. «Se repite» dice en cuántos salió con diferencia: así se ve qué es de un día y qué es de fondo. Toca <b>Escoger inventarios</b>, márcalos y genera la tabla; se copia como tabla o como foto, o se baja en Excel.</>)}
         {pasos}
-        <ComparaProducto lista={cs.lista.map((x) => ({ id: x.id, nombre: x.nombre, fecha: x.fecha }))} sel={escogidos.map((x) => x.id)}
-                         cols={cols} filas={[...porCodigo.values()]} precios={precios} />
+        <ComparaDiferencias opciones={opciones} sel={escogidos.map((x) => x.id)} cols={cols} filas={[...porCodigo.values()]} precios={precios}
+                            ruta="/inventario/producto/analisis?paso=comparar" ojo="INVENTARIO · PRODUCTO · ANÁLISIS DE DIFERENCIA · COMPARAR" unidadesQue="inventarios" />
       </div>
     );
   }
