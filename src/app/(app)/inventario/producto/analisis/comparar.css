@@ -30,6 +30,11 @@
 .ad .ad-cmp th button.mv { width: 18px; text-align: center; font-size: 15px; line-height: 1; color: var(--fe-acento, #FFC400); opacity: .55 }
 .ad .ad-cmp th:hover button.mv, .ad .ad-cmp th button.mv:focus-visible { opacity: 1 }
 .ad .ad-cmp th button.mv:disabled { visibility: hidden }
+.ad .ad-cmp th.ad-cmp-col { cursor: grab; user-select: none }
+.ad .ad-cmp th.ad-cmp-col:active { cursor: grabbing }
+.ad .ad-cmp th.arrastrando { opacity: .45 }
+.ad .ad-cmp th.soltar-izq { box-shadow: inset 4px 0 0 var(--fe-acento, #FFC400) }
+.ad .ad-cmp th.soltar-der { box-shadow: inset -4px 0 0 var(--fe-acento, #FFC400) }
 .ad .ad-cmp thead th { position: sticky; top: 0; z-index: 1 }
 .ad .ad-cmp td.cero { color: var(--fe-gris) }
 .ad .ad-cmp th.tot, .ad .ad-cmp td.tot { border-left: 3px solid var(--fe-acento, #FFC400) }

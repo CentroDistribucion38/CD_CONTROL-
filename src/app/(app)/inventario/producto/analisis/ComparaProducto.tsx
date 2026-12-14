@@ -69,6 +69,16 @@ export function ComparaDiferencias({ opciones, sel, cols: colsIn, filas, precios
     try { if (m === "antiguo") localStorage.setItem("cmp_reciente_final", "1"); else localStorage.removeItem("cmp_reciente_final") } catch { /* nada */ }
     setOrden((o) => (typeof o.k === "number" ? { k: "rep", dir: -1 } : o));
   };
+  /* ARRASTRAR: se agarra el encabezado de una columna con el mouse y se suelta encima de otra; queda en ese puesto. */
+  const [arrastre, setArrastre] = useState<number | null>(null);
+  const [sobre, setSobre] = useState<number | null>(null);
+  const soltar = (destino: number) => {
+    const de = arrastre;
+    setArrastre(null); setSobre(null);
+    if (de == null || de === destino) return;
+    setIds((xs) => { const n = [...xs]; const [c] = n.splice(de, 1); n.splice(destino, 0, c); return n });
+    setOrden((o) => (typeof o.k === "number" ? { k: "rep", dir: -1 } : o));
+  };
   const mover = (i: number, d: -1 | 1) => {
     setIds((xs) => { const j = i + d; if (j < 0 || j >= xs.length) return xs; const n = [...xs]; [n[i], n[j]] = [n[j], n[i]]; return n });
     setOrden((o) => (typeof o.k === "number" ? { k: "rep", dir: -1 } : o));
@@ -275,7 +285,13 @@ export function ComparaDiferencias({ opciones, sel, cols: colsIn, filas, precios
                   <th><button type="button" onClick={() => ordenar("cod")}>Código{flecha("cod")}</button></th>
                   <th>Descripción</th>
                   {cols.map((c, i) => (
-                    <th key={c.id} className="n ad-cmp-col" title={c.nombre}>
+                    <th key={c.id} title={`${c.nombre} · arrástrala para moverla`}
+                      className={"n ad-cmp-col" + (arrastre === i ? " arrastrando" : "") + (sobre === i && arrastre !== null && arrastre !== i ? (arrastre < i ? " soltar-der" : " soltar-izq") : "")}
+                      draggable onDragStart={(e) => { setArrastre(i); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", c.id) } catch { /* nada */ } }}
+                      onDragOver={(e) => { if (arrastre === null) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (sobre !== i) setSobre(i) }}
+                      onDragLeave={() => { if (sobre === i) setSobre(null) }}
+                      onDrop={(e) => { e.preventDefault(); soltar(i) }}
+                      onDragEnd={() => { setArrastre(null); setSobre(null) }}>
                       <span className="ad-cmp-mover">
                         <button type="button" className="mv" disabled={i === 0} onClick={() => mover(i, -1)} aria-label={`Mover ${c.etiqueta} a la izquierda`}>‹</button>
                         <button type="button" onClick={() => ordenar(i)}>{c.etiqueta}{flecha(i)}</button>
