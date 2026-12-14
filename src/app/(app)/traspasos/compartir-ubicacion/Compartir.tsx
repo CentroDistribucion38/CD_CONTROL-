@@ -170,27 +170,40 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
         setEnviados((n) => n + 1);
       });
     };
-    const id = await empezarNativo(p, alLugar).catch((e: unknown) => { fallo = e instanceof Error ? e.message : String(e ?? ""); return null });
-    if (!id) { setActivo(false); setEsperando(false); marcarActivo(false); setMal(`No se pudo arrancar el GPS de la app.${fallo ? ` (${fallo})` : ""} Cierra CONTROL Conductor y vuelve a abrirla.`); return }
-    nativoRef.current.id = id;
-    setDiag({ app: "arrancó, sin lecturas", nav: "empezando…" });
-    /* Respaldo: el GPS de la app usa los servicios de Google; en un celular sin ellos (Huawei) o bajo techo no da nada.
-       Se suma enseguida la ubicación del navegador de la app (Wi-Fi, antenas y GPS del sistema). Las dos entran por el
-       mismo camino y se manda una cada ~8 s, venga de donde venga. */
+    /* RESPALDO, ARRANCA YA (no espera al GPS de la app): el 14/12 en un celular la app nunca contestó (el arranque del GPS
+       se quedó colgado) y no salía ni la ubicación ni un error. La ubicación del navegador de la app (GPS del sistema,
+       Wi-Fi y antenas) arranca a los 3 s en paralelo y se manda por el camino de la página, sin depender del puente nativo. */
+    setDiag({ app: "arrancando…", nav: "empieza en 3 s" });
     if (respaldoRef.current) clearTimeout(respaldoRef.current);
     respaldoRef.current = setTimeout(() => {
       if (recibioRef.current) return;
       if (!("geolocation" in navigator)) { setDiag((d) => ({ ...d, nav: "este celular no lo permite" })); return }
       setDiag((d) => ({ ...d, nav: "buscando…" }));
+      enviadoRef.current = 0; fixRef.current = null;
       if (watchRef.current != null) navigator.geolocation.clearWatch(watchRef.current);
       watchRef.current = navigator.geolocation.watchPosition(
-        (pos) => { setDiag((d) => ({ ...d, nav: `lectura ±${Math.round(pos.coords.accuracy)} m` })); alLugar({ latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracy: pos.coords.accuracy,
-          speed: pos.coords.speed, bearing: pos.coords.heading != null && !Number.isNaN(pos.coords.heading) ? pos.coords.heading : null, time: pos.timestamp }) },
+        (pos) => {
+          setDiag((d) => ({ ...d, nav: `lectura ±${Math.round(pos.coords.accuracy)} m` }));
+          if (recibioRef.current) return;   /* si el GPS de la app ya está dando, manda él */
+          fixRef.current = { lat: pos.coords.latitude, lng: pos.coords.longitude, precision: pos.coords.accuracy, velocidad: pos.coords.speed != null ? pos.coords.speed * 3.6 : null, rumbo: pos.coords.heading != null && !Number.isNaN(pos.coords.heading) ? pos.coords.heading : null, en: pos.timestamp };
+          setEsperando(false);
+          if (enviadoRef.current === 0) void mandar();
+        },
         (err) => { setDiag((d) => ({ ...d, nav: `error ${err.code}: ${err.message || "sin detalle"}` })); if (!recibioRef.current) setAviso(motivoGps(err)) },
         { enableHighAccuracy: true, maximumAge: 10_000, timeout: 30_000 },
       );
-    }, 3_000);   /* a los 3 s, en paralelo: en celulares sin servicios de Google (p. ej. Huawei) el GPS de la app nunca da nada */
-  }, []);
+      if (timerRef.current) clearInterval(timerRef.current);
+      timerRef.current = setInterval(() => { if (!recibioRef.current) void mandar() }, CADA_MS);
+    }, 3_000);
+
+    /* El GPS de la app, con tope de espera: si en 10 s no contesta, se dice y sigue el respaldo. */
+    const tope = new Promise<"tarde">((ok) => setTimeout(() => ok("tarde"), 10_000));
+    const id = await Promise.race([empezarNativo(p, alLugar).catch((e: unknown) => { fallo = e instanceof Error ? e.message : String(e ?? ""); return null }), tope]);
+    if (id === "tarde") { setDiag((d) => ({ ...d, app: "no contesta (sigue el respaldo)" })); return }
+    if (!id) { setDiag((d) => ({ ...d, app: `no arrancó${fallo ? `: ${fallo}` : ""} (sigue el respaldo)` })); return }
+    nativoRef.current.id = id;
+    setDiag((d) => ({ ...d, app: d.app.startsWith("lectura") ? d.app : "arrancó, sin lecturas" }));
+  }, [mandar]);
 
   /* EN EL NAVEGADOR (iPhone o sin la app): GPS mientras la pantalla esté abierta y encendida.
      `armarWeb` (re)engancha el GPS: al empezar y cada vez que la pantalla vuelve (el iPhone suelta el GPS al
