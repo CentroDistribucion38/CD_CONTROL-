@@ -13,6 +13,13 @@ import { ajustesNativo, empezarNativo, enApp, mandarNativo, pararNativo, type Lu
      (ver nativo.ts). Si la app se vuelve a abrir con un seguimiento activo, se retoma sola.
    =================================================================== */
 /** Qué hacer cuando el navegador niega la ubicación: en iPhone no hay candado, se arregla en Ajustes. */
+/** Qué dijo el GPS, en palabras del conductor: «no disponible» casi siempre es la ubicación del celular apagada. */
+function motivoGps(err: GeolocationPositionError): string {
+  if (err.code === err.POSITION_UNAVAILABLE) return "El celular no está dando la ubicación: revisa que la Ubicación esté encendida (bájala desde arriba de la pantalla) y que esté en «precisa».";
+  if (err.code === err.TIMEOUT) return "No llega la señal GPS. Sal a un sitio abierto, lejos de techos, y espera un momento.";
+  return "No encuentro la señal GPS. Sal a un sitio abierto…";
+}
+
 function sinPermisoWeb(): string {
   const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
   if (/iPhone|iPad|iPod/.test(ua)) {
@@ -67,6 +74,10 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
   /* ¿Estamos dentro de la app CONTROL Conductor? */
   const [app, setApp] = useState(false);
   const nativoRef = useRef<{ id: string | null; url: string | null; ultimo: number }>({ id: null, url: null, ultimo: 0 });
+  /* RESPALDO DEL GPS: si a los 20 s no llegó ni una lectura, se pide también la ubicación del navegador (la que usa
+     Wi-Fi y antenas además del GPS: llega bajo techo). Antes se quedaba en «Buscando señal GPS…» para siempre. */
+  const respaldoRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const recibioRef = useRef(false);
   const [sinPermiso, setSinPermiso] = useState(false);
   /* SIN SEÑAL: si a los 25 s de empezar el GPS no ha dado ni una lectura (ni error), se dice qué revisar. El GPS del
      celular a veces no avisa nada: ubicación apagada, permiso «aproximada» en vez de «precisa», o bajo techo. */
@@ -112,6 +123,7 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
 
   /* `olvidar`: el conductor lo paró a propósito → al volver a abrir NO se retoma. Al salir de la pantalla no se olvida. */
   const parar = useCallback((olvidar: boolean = true) => {
+    if (respaldoRef.current) { clearTimeout(respaldoRef.current); respaldoRef.current = null }
     if (nativoRef.current.id) { void pararNativo(nativoRef.current.id); nativoRef.current.id = null }
     if (olvidar) marcarActivo(false);
     if (watchRef.current != null) navigator.geolocation.clearWatch(watchRef.current);
@@ -131,7 +143,8 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
     nativoRef.current = { id: null, url: c.url, ultimo: 0 };
     setActivo(true); setEsperando(true); marcarActivo(true);
     let fallo = "";
-    const id = await empezarNativo(p, (l?: LugarNativo, e?: { code?: string; message?: string }) => {
+    recibioRef.current = false;
+    const alLugar = (l?: LugarNativo, e?: { code?: string; message?: string }) => {
       if (e) {
         setEsperando(false);
         if (e.code === "NOT_AUTHORIZED") { setSinPermiso(true); setMal("CONTROL Conductor no tiene permiso de ubicación.") }
@@ -139,6 +152,7 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
         return;
       }
       if (!l) return;
+      recibioRef.current = true;
       setEsperando(false);
       fixRef.current = { lat: l.latitude, lng: l.longitude, precision: l.accuracy, velocidad: l.speed != null && l.speed >= 0 ? l.speed * 3.6 : null, rumbo: l.bearing, en: l.time ?? Date.now() };
       const ahora = Date.now();
@@ -151,9 +165,23 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
         setUltimo({ hora: hora(Date.now()), zona: null, precision: l.accuracy });
         setEnviados((n) => n + 1);
       });
-    }).catch((e: unknown) => { fallo = e instanceof Error ? e.message : String(e ?? ""); return null });
+    };
+    const id = await empezarNativo(p, alLugar).catch((e: unknown) => { fallo = e instanceof Error ? e.message : String(e ?? ""); return null });
     if (!id) { setActivo(false); setEsperando(false); marcarActivo(false); setMal(`No se pudo arrancar el GPS de la app.${fallo ? ` (${fallo})` : ""} Cierra CONTROL Conductor y vuelve a abrirla.`); return }
     nativoRef.current.id = id;
+    /* Respaldo: el GPS de la app a veces no da nada (bajo techo, o solo con GPS satelital): a los 20 s sin lectura se
+       suma la ubicación del navegador de la app, que llega con Wi-Fi y antenas. Las dos entran por el mismo camino. */
+    if (respaldoRef.current) clearTimeout(respaldoRef.current);
+    respaldoRef.current = setTimeout(() => {
+      if (recibioRef.current || !("geolocation" in navigator)) return;
+      if (watchRef.current != null) navigator.geolocation.clearWatch(watchRef.current);
+      watchRef.current = navigator.geolocation.watchPosition(
+        (pos) => alLugar({ latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracy: pos.coords.accuracy,
+          speed: pos.coords.speed, bearing: pos.coords.heading != null && !Number.isNaN(pos.coords.heading) ? pos.coords.heading : null, time: pos.timestamp }),
+        (err) => { if (!recibioRef.current) setAviso(motivoGps(err)) },
+        { enableHighAccuracy: true, maximumAge: 10_000, timeout: 30_000 },
+      );
+    }, 20_000);
   }, []);
 
   /* EN EL NAVEGADOR (iPhone o sin la app): GPS mientras la pantalla esté abierta y encendida.
@@ -171,10 +199,26 @@ export function Compartir({ conViajes = false }: { conViajes?: boolean }) {
         setEsperando(false);
         /* sin permiso: se para pero NO se olvida, para que al volver a abrir (ya con el permiso) retome solo */
         if (err.code === err.PERMISSION_DENIED) { setMal(sinPermisoWeb()); parar(false) }
-        else setAviso("No encuentro la señal GPS. Sal a un sitio abierto…");
+        else setAviso(motivoGps(err));
       },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 30_000 },
     );
+    /* Respaldo: si a los 20 s el GPS no ha dado nada, se pide una ubicación rápida (Wi-Fi y antenas). Si es precisa,
+       sirve y se manda; si no, por lo menos dice cuánto error tiene en vez de quedarse «buscando». */
+    if (respaldoRef.current) clearTimeout(respaldoRef.current);
+    respaldoRef.current = setTimeout(() => {
+      if (fixRef.current) return;
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          if (fixRef.current) return;
+          fixRef.current = { lat: pos.coords.latitude, lng: pos.coords.longitude, precision: pos.coords.accuracy, velocidad: null, rumbo: null, en: pos.timestamp };
+          setEsperando(false);
+          void mandar();
+        },
+        (err) => { if (!fixRef.current) { if (err.code === err.PERMISSION_DENIED) { setMal(sinPermisoWeb()); parar(false) } else setAviso(motivoGps(err)) } },
+        { enableHighAccuracy: false, maximumAge: 60_000, timeout: 20_000 },
+      );
+    }, 20_000);
   }, [mandar, parar]);
 
   const empezarWeb = useCallback((p: string) => {
