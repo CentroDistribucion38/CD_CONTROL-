@@ -404,14 +404,17 @@ export async function lienzoPlacas(d: DatosPlacas, c: ColoresFoto): Promise<HTML
     { rot: "VIAJES", val: nf.format(m.tot.viajes) },
     ...(m.conVacios ? [{ rot: "VACÍOS APARTE", val: nf.format(m.tot.vacios) }] : []),
     { rot: "CARGA MOVIDA", val: nf.format(m.tot.carga) },
-    { rot: "SALTOS DE RUTA", val: nf.format(m.tot.saltos), tono: m.tot.saltos ? ROJO : VERDE },
+    { rot: "SALTOS DE RUTA", val: nf.format(m.tot.saltos), tono: m.tot.saltos ? ROJO : undefined },
   ];
-  const gap = 2, wC = W - MARGEN * 2, wK = Math.floor((wC - gap * (kpis.length - 1)) / kpis.length);
+  /* Directo sobre el acento, sin tarjetas blancas: la raya oscura a la izquierda de cada cifra, como
+     ADHERENCIA y CUMPLIMIENTO en la hoja «Cierre». */
+  const sobre = "#" + c.sobre;
+  const wC = W - MARGEN * 2, wK = Math.floor(wC / kpis.length);
   kpis.forEach((k, i) => {
-    const x = MARGEN + i * (wK + gap), y = yH + 34;
-    caja(x, y, wK, 108, "#fff");
-    t(k.rot, x + 16, y + 34, ajusta(k.rot, 700, 14, sans, wK - 32, 1.2), gris, "left", 1.2);
-    t(k.val, x + 16, y + 84, `900 38px ${sans}`, k.tono ?? tinta, "left", -0.5);
+    const x = MARGEN + i * wK, y = yH + 30;
+    caja(x, y, 7, 116, sobre);
+    t(k.rot, x + 26, y + 24, ajusta(k.rot, 700, 15, sans, wK - 44, 2.2), sobre, "left", 2.2);
+    t(k.val, x + 24, y + 96, ajusta(k.val, 900, 70, sans, wK - 44, -3), k.tono === ROJO ? ROJO : sobre, "left", -3);
   });
 
   /* 3 · LA TABLITA: placa × tipo de viaje. */
