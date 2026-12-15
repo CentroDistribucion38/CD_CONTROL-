@@ -114,6 +114,44 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
   const r = (id: string) => resp[id] ?? VACIA;
   const zonasArea = zonas.filter((z) => z.activa && z.area_id === area?.id);
 
+  /* LA CALLE A EVALUAR: las zonas del área son sus calles (BODEGA 38: A, B, C…). Cada semana se barajan al azar
+     —siempre igual para esa semana, área y formato, para que todos vean el mismo orden— y se propone la primera
+     que nadie ha evaluado todavía esa semana. Al guardar, la inspección anota su calle; así no se repite y en la
+     semana se cubren todas. Tocando otra calle pendiente se cambia (p. ej. si la calle está ocupada). */
+  const lunesSem = (() => { const d = new Date(fecha + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10) })();
+  const domingoSem = (() => { const d = new Date(lunesSem + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + 6); return d.toISOString().slice(0, 10) })();
+  const [callesHechas, setCallesHechas] = useState<{ calle: string; fecha: string }[] | null>(null);
+  const [calleElegida, setCalleElegida] = useState<string | null>(null);
+  useEffect(() => {
+    setCalleElegida(null);
+    if (!area || zonasArea.length === 0) { setCallesHechas(null); return }
+    let vivo = true;
+    (async () => {
+      let q = createClient().from("s5_calles_evaluadas").select("calle, fecha").eq("area_id", area.id).gte("fecha", lunesSem).lte("fecha", domingoSem);
+      if (formato.id) q = q.eq("formato_id", formato.id);
+      const { data, error } = await q;
+      if (vivo) setCallesHechas(error ? null : (data ?? []) as { calle: string; fecha: string }[]);
+    })();
+    return () => { vivo = false };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [area?.id, formato.id, lunesSem, zonasArea.length]);
+  const ordenSemana = useMemo(() => {
+    const semilla = `${area?.id ?? ""}|${formato.id ?? ""}|${lunesSem}`;
+    let h = 2166136261;
+    for (let i = 0; i < semilla.length; i++) { h ^= semilla.charCodeAt(i); h = Math.imul(h, 16777619) }
+    const azar = () => { h += 0x6D2B79F5; let t = h; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 };
+    const xs = [...zonasArea].sort((a, b) => a.orden - b.orden || a.nombre.localeCompare(b.nombre));
+    for (let i = xs.length - 1; i > 0; i--) { const j = Math.floor(azar() * (i + 1)); [xs[i], xs[j]] = [xs[j], xs[i]] }
+    return xs;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [area?.id, formato.id, lunesSem, zonasArea.map((z) => z.id).join()]);
+  const hechasSet = new Set((callesHechas ?? []).map((c) => c.calle));
+  const pendientesSem = ordenSemana.filter((z) => !hechasSet.has(z.nombre));
+  /* Si ya se cubrieron todas, vuelve a empezar por la de menos veces esta semana (en el mismo orden al azar). */
+  const vecesDe = (n: string) => (callesHechas ?? []).filter((c) => c.calle === n).length;
+  const propuesta = pendientesSem[0] ?? [...ordenSemana].sort((a, b) => vecesDe(a.nombre) - vecesDe(b.nombre))[0] ?? null;
+  const calle = ordenSemana.find((z) => z.nombre === calleElegida) ?? propuesta;
+
   const respondidos = lista.filter((p) => r(p.id).resultado).length;
   const tieneAlgo = respondidos > 0 || Object.values(resp).some((x) => x.fotos.length);
   const items = lista.map((p) => ({ peso: p.peso, resultado: r(p.id).resultado }));
@@ -248,6 +286,13 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
         : error.message);
       return;
     }
+    /* La calle que se evaluó: queda anotada para que esta semana no se vuelva a proponer. */
+    if (calle && callesHechas) {
+      const { error: ec } = await sb.from("s5_calles_evaluadas").insert({
+        inspeccion_id: id, area_id: area.id, formato_id: formato.id || null, zona_id: calle.id, calle: calle.nombre, fecha,
+      });
+      if (ec) avisar.mal(`La inspección quedó guardada, pero no se anotó la calle ${calle.nombre}: ${ec.message}`);
+    }
     for (const x of Object.values(resp)) for (const f of x.fotos) URL.revokeObjectURL(f.url);
     setHecha({ id, area: `${formato.nombre} · ${area.nombre}`, pct: total ?? 0, meta });
     setResp({}); setNota(""); setVerFaltas(false);
@@ -377,7 +422,9 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
                           {([["cumple", "Cumple"], ["no_cumple", "No cumple"], ["na", "N/A"]] as const).map(([v, t]) => (
                             <button key={v} type="button" role="radio" aria-checked={x.resultado === v}
                                     className={v + (x.resultado === v ? " on" : "")} disabled={guardando}
-                                    onClick={() => poner(p.id, { resultado: x.resultado === v ? null : v })}>{t}</button>
+                                    onClick={() => poner(p.id, { resultado: x.resultado === v ? null : v,
+                                      /* Un «No cumple» queda de una vez en la calle que se está evaluando (se puede cambiar). */
+                                      ...(v === "no_cumple" && !x.zona && calle ? { zona: calle.id } : {}) })}>{t}</button>
                           ))}
                         </div>
                       </div>
@@ -445,6 +492,30 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
 
         {/* EL MARCADOR: lo que va dando, contra la meta del área. */}
         <aside className={"s5-marcador " + estado} aria-label="Marcador de la inspección">
+          {calle && callesHechas && (
+            <section className="s5-calle" aria-label="Calle a evaluar">
+              <span>Calle a evaluar</span>
+              <b>{calle.nombre}</b>
+              <small>
+                Semana S{semanaIso(fecha)} · {ordenSemana.filter((z) => hechasSet.has(z.nombre)).length} de {ordenSemana.length} calles evaluadas
+                {pendientesSem.length === 0 ? " · ya se cubrieron todas" : ""}
+              </small>
+              <ul aria-label="Calles de la semana: toca una pendiente para evaluar esa">
+                {ordenSemana.map((z) => {
+                  const hecha = hechasSet.has(z.nombre), esta = z.id === calle.id;
+                  return (
+                    <li key={z.id}>
+                      <button type="button" className={(hecha ? "hecha" : "") + (esta ? " esta" : "")} disabled={hecha && pendientesSem.length > 0}
+                              aria-pressed={esta} title={hecha ? `${z.nombre}: ya se evaluó esta semana` : `Evaluar la calle ${z.nombre}`}
+                              onClick={() => setCalleElegida(z.nombre)}>
+                        {hecha && <i aria-hidden>✓</i>}{z.nombre}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
           <div className="s5-m-top">
             <span>Cumplimiento</span>
             <b>{pct(total)}</b>
