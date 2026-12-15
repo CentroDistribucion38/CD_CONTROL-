@@ -13,7 +13,7 @@
  */
 import type { jsPDF as JsPDF } from "jspdf";
 import { FORMATO_5S, type ClaveS, type ItemInspeccion } from "./cinco-s";
-import { es5S, seccionDe, siglaDe, tituloSeccion } from "./informe";
+import { es5S, seccionDe, siglaDe, textoModulos, tituloSeccion } from "./informe";
 import type { DatosInforme } from "./informe";
 
 type RGB = [number, number, number];
@@ -317,7 +317,8 @@ export async function pdfInforme5S(JsPDFc: typeof JsPDF, d: DatosInforme, genera
 
   /* ================= 6. OBSERVACIONES ================= */
   {
-    const lineas = partir(insp.nota || "Sin observaciones.", ANCHO - 16, 8.5);
+    const tm = textoModulos(d);
+    const lineas = [...(tm ? [...partir("Módulos: " + tm, ANCHO - 16, 8.5), ""] : []), ...partir(insp.nota || "Sin observaciones.", ANCHO - 16, 8.5)];
     const h = lineas.length * 11 + 12;
     seccion(6, "Observaciones del auditor", h);
     caja(MX, y, ANCHO, h, undefined, LINEA);
