@@ -57,6 +57,9 @@ export default async function Informe5SPage({ params, searchParams }: {
   const url = new Map((firmadas.data ?? []).map((x) => [x.path, x.signedUrl]));
   /* LA FIRMA DEL AUDITOR: la que se hizo en la pantalla al guardar (las de antes no la tienen). */
   const fa = await sb.storage.from("cinco-s").createSignedUrl(`${id}/firma-auditor.png`, 3600);
+  /* LOS MÓDULOS de la calle que se recorrieron (sin su SQL, ninguno). */
+  const mods = await sb.from("s5_modulos_evaluados").select("calle, modulo, cumple").eq("inspeccion_id", id);
+  const ordenMod = (a: string, b: string) => a.localeCompare(b, "es", { numeric: true });
   const iS = (s: string) => { const k = formato.secciones.findIndex((x) => x.clave === s); return k < 0 ? 99 : k };
   const items = ((it.data ?? []) as ItemInspeccion[]).map((x) => ({ ...x, peso: Number(x.peso), zona: x.zona ?? null }))
     .sort((a, b) => iS(a.s) - iS(b.s) || a.orden - b.orden);
@@ -86,6 +89,7 @@ export default async function Informe5SPage({ params, searchParams }: {
         numero: `${formato.clave.toUpperCase()}-${anio}-${String(consecutivo).padStart(4, "0")}`,
         formato,
         firma: fa.error ? null : fa.data?.signedUrl ?? null,
+        modulos: mods.error ? [] : ((mods.data ?? []) as { calle: string; modulo: string; cumple: boolean }[]).sort((a, b) => ordenMod(a.modulo, b.modulo)),
       }}
       descargar={pdf === "1"}
       responsables={(resp.data ?? []) as Responsable5S[]}

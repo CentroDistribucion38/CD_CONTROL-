@@ -17,7 +17,20 @@ export type DatosInforme = {
   formato?: Formato5S;
   /** La firma del auditor (imagen hecha en la pantalla al guardar). Sin ella, la línea para firmar. */
   firma?: string | null;
+  /** Los módulos de la calle que se recorrieron, con su resultado. */
+  modulos?: { calle: string; modulo: string; cumple: boolean }[];
 };
+
+/** Una línea con los módulos evaluados: «Calle A · 12 módulos evaluados · 10 cumplen (83,3 %) · No cumplen: 03, 07». */
+export function textoModulos(d: DatosInforme): string | null {
+  const m = d.modulos ?? [];
+  if (!m.length) return null;
+  const ok = m.filter((x) => x.cumple).length;
+  const mal = m.filter((x) => !x.cumple).map((x) => x.modulo);
+  const p = String(Math.round((ok / m.length) * 1000) / 10).replace(".", ",");
+  return `Calle ${m[0].calle} · ${m.length} módulo${m.length === 1 ? "" : "s"} evaluado${m.length === 1 ? "" : "s"} · ${ok} cumplen (${p} %)` +
+    (mal.length ? ` · No cumplen: ${mal.join(", ")}` : " · Todos cumplen");
+}
 
 export type Bloque =
   | { k: "datos" } | { k: "resultado" } | { k: "porS" }
@@ -73,7 +86,7 @@ export function armarHojas(d: DatosInforme): Bloque[][] {
   if (fotos.length === 0) piezas.push({ alto: 40, b: { k: "fotos", fotos: [] } });
   for (let i = 0; i < fotos.length; i += 2) piezas.push({ alto: 238, b: { k: "fotos", fotos: fotos.slice(i, i + 2) }, junta: "fotos" });
   piezas.push({ alto: 34, b: { k: "titulo", n: 6, t: "Observaciones del auditor" } });
-  piezas.push({ alto: 24 + largo(d.insp.nota, 110) * 16, b: { k: "obs" } });
+  piezas.push({ alto: 24 + (largo(d.insp.nota, 110) + (textoModulos(d) ? largo(textoModulos(d), 110) + 1 : 0)) * 16, b: { k: "obs" } });
   piezas.push({ alto: 34, b: { k: "titulo", n: 7, t: "Firma del auditor" } });
   piezas.push({ alto: 114, b: { k: "firmas" } });
 

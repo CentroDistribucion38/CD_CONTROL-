@@ -21,7 +21,7 @@ import { useRouter } from "next/navigation";
 import { FORMATO_5S, fechaLarga, pct, semanaIso, type ClaveS, type Envio5S, type Responsable5S, type UsuarioApp } from "@/modulos/cinco-s/cinco-s";
 import { useConfirmar } from "@/components/Confirmar";
 import { CabezaVentana } from "../../CabezaVentana";
-import { armarHojas, es5S, seccionDe, siglaDe, tituloSeccion, type Bloque, type DatosInforme } from "@/modulos/cinco-s/informe";
+import { armarHojas, textoModulos, es5S, seccionDe, siglaDe, tituloSeccion, type Bloque, type DatosInforme } from "@/modulos/cinco-s/informe";
 
 const VERSION = "01";
 const nf1 = new Intl.NumberFormat("es-CO", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -217,7 +217,12 @@ export function Informe5S({ datos, descargar, responsables = [], areaResp = null
           ))}
         </div>
       );
-      case "obs": return <p key={k} className="i5-caja">{insp.nota || "Sin observaciones."}</p>;
+      case "obs": return (
+        <div key={k} className="i5-caja">
+          {textoModulos(datos) && <p><b>Módulos:</b> {textoModulos(datos)}</p>}
+          <p>{insp.nota || "Sin observaciones."}</p>
+        </div>
+      );
       case "firmas": return (
         /* LA FIRMA DEL AUDITOR: la que hizo en la pantalla al guardar, sobre la línea, con su nombre y cargo. */
         <div key={k} className="i5-fir uno">
