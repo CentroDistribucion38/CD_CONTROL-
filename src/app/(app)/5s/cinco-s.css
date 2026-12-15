@@ -578,3 +578,24 @@ button.s5-zona-chip:hover { border-color: var(--s5-amarillo); background: var(--
   .s5-ficha .s5-dato-sel, .s5-ficha .s5-dato-sel .s5-sel { position: static }
   .s5-dato-sel .s5-sel .selx-pop, .s5-dato-sel .s5-sel .selx-pop.arriba, .s5-dato-sel:last-child .s5-sel .selx-pop { left: 10px; right: 10px; top: auto; bottom: auto; min-width: 0; margin-top: 4px }
 }
+
+/* CRONOGRAMA · el nombre no se sale de la barra: si no cabe, las iniciales adentro; abajo, quién es quién. */
+.s5-g-bar > span.ini { width: 100%; text-align: center; font: 800 10.5px var(--s5-texto); letter-spacing: .02em; overflow: hidden; white-space: nowrap }
+.s5-ini-ley { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; font-size: 12px; color: var(--s5-gris) }
+.s5-ini-ley > span:first-child { font: 700 11px var(--s5-texto); letter-spacing: .12em; text-transform: uppercase }
+.s5-ini-ley b { color: var(--s5-tinta); font-weight: 800; margin-right: 3px }
+/* CRONOGRAMA · ocultar áreas o auditores: el botón y su ventanita (blanca con línea ámbar, recta). */
+.s5-ver { position: relative }
+.s5-ver-bt { min-height: 38px; padding: 0 13px; border: 1.5px solid var(--s5-linea); background: #fff; font: 700 12.5px var(--s5-texto); color: var(--s5-tinta); cursor: pointer; white-space: nowrap }
+.s5-ver-bt.on { background: var(--s5-crema); box-shadow: inset 0 -3px 0 var(--s5-amarillo) }
+.s5-ver-bt span { margin-left: 4px; font-size: 10px }
+.s5-ver-panel { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; width: min(320px, calc(100vw - 24px)); background: #fff; border: 1.5px solid var(--s5-linea); border-top: 3px solid var(--s5-amarillo); box-shadow: 0 14px 34px rgba(0, 0, 0, .18) }
+.s5-ver-panel header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--s5-linea) }
+.s5-ver-panel header b { font: 800 13px var(--s5-titulo) }
+.s5-ver-panel header button { border: 0; background: none; font: 700 12px var(--s5-texto); color: var(--s5-tinta); text-decoration: underline; text-decoration-color: var(--s5-amarillo); text-underline-offset: 3px; cursor: pointer }
+.s5-ver-panel header button:disabled { color: var(--s5-gris); text-decoration: none; cursor: default }
+.s5-ver-panel ul { list-style: none; margin: 0; padding: 6px 0; max-height: 300px; overflow: auto }
+.s5-ver-panel label { display: flex; align-items: center; gap: 10px; padding: 8px 12px; font: 600 13px var(--s5-texto); cursor: pointer }
+.s5-ver-panel label:hover { background: var(--s5-fondo) }
+.s5-ver-panel input { width: 16px; height: 16px; accent-color: #1b1b1b; flex: none }
+.s5-ver-panel p { margin: 0; padding: 8px 12px 10px; border-top: 1px solid var(--s5-linea); font-size: 11.5px; color: var(--s5-gris) }
