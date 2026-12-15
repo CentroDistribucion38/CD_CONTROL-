@@ -74,6 +74,15 @@ export function Cronograma({ filas, areas, responsables, formatos = [], puedeEdi
      lo que se ve: el Gantt, las cifras de arriba, «Lo que viene» y la imagen para copiar. */
   const [sinVer, setSinVer] = useState<{ area: string[]; auditor: string[] }>({ area: [], auditor: [] });
   const [menuVer, setMenuVer] = useState(false);
+  /* QUÉ SE VE: todo, o solo 5S, o solo PTL (se recuerda en este equipo). El título dice lo que se está viendo. */
+  const [tipo, setTipo] = useState("");
+  useEffect(() => {
+    try { const t = localStorage.getItem("s5_crono_tipo") ?? ""; if (t) setTipo(t) } catch { /* sin almacenamiento */ }
+  }, []);
+  function ponerTipo(t: string) {
+    setTipo(t);
+    try { localStorage.setItem("s5_crono_tipo", t) } catch { /* nada */ }
+  }
   const menuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     try { const g = JSON.parse(localStorage.getItem("s5_crono_ocultos") ?? "null"); if (g && Array.isArray(g.area) && Array.isArray(g.auditor)) setSinVer(g) } catch { /* sin almacenamiento */ }
@@ -103,7 +112,11 @@ export function Cronograma({ filas, areas, responsables, formatos = [], puedeEdi
     const s = new Set(sinVer[grupo]); if (s.has(nombre)) s.delete(nombre); else s.add(nombre);
     guardarVer({ ...sinVer, [grupo]: [...s] });
   };
-  const filasVer = filas.filter((f) => !ocultosGrupo.has(llaveDe(f)));
+  const siglas = formatosProg.map(sigla);
+  const tipoVer = tipo && siglas.includes(tipo) ? tipo : "";
+  const fmtVer = formatosProg.find((f) => sigla(f) === tipoVer) ?? null;
+  const etiqueta = tipoVer || (siglas.length ? siglas.join(" y ") : "5S");
+  const filasVer = filas.filter((f) => !ocultosGrupo.has(llaveDe(f)) && (!tipoVer || tipoProg(f).toUpperCase() === tipoVer));
   const enRango = filasVer.filter((f) => f.hasta >= inicio && f.desde <= fin);
   const visibles = enRango.filter((f) => !ocultos.has(f.estado));
   const cuenta = (e: EstadoProg) => enRango.filter((f) => f.estado === e).length;
@@ -149,13 +162,13 @@ export function Cronograma({ filas, areas, responsables, formatos = [], puedeEdi
   const foto = useFotoCompartir(async (_t: TipoFoto) => {
     const [{ dibujarCrono5S, nombreCrono5S }, logo] = await Promise.all([import("@/modulos/cinco-s/foto-crono"), logoMarca()]);
     const lienzo = dibujarCrono5S({
-      grupos, inicio, dias: R.dias, hoy, porArea: grupo === "area", rango: R.t,
+      grupos, inicio, dias: R.dias, hoy, porArea: grupo === "area", rango: R.t, etiqueta,
       visibles: (Object.keys(ESTADOS) as EstadoProg[]).filter((e) => !ocultos.has(e)),
       kpis: { enRango: vivas.length, cumplido, hechas: cerradas.filter((f) => f.estado === "hecha").length, cerradas: cerradas.length,
         vencidas: cuenta("vencida"), proximas: proximas.length, proximasTxt: proximas.slice(0, 3).map((f) => `${f.area} · ${tipoProg(f)}`).join(", ") },
     }, { logo, paleta: leerPaleta(caja.current) ?? undefined });
     return { lienzo, nombre: nombreCrono5S(inicio, fin) };
-  }, "Cronograma 5S", { dashboard: "Cronograma" }, undefined, ["dashboard"]);
+  }, `Cronograma ${etiqueta}`, { dashboard: "Cronograma" }, undefined, ["dashboard"]);
 
   function mover(n: number) { setInicio((i) => mas(i, n)) }
   function irHoy() { setInicio(mas(lunes(hoy), -7)) }
@@ -230,9 +243,9 @@ export function Cronograma({ filas, areas, responsables, formatos = [], puedeEdi
       {avisos}{dialogo}{foto.vista}
       <header className="s5-cab">
         <div>
-          <p className="s5-ojo">5S · ORDEN Y ASEO</p>
+          <p className="s5-ojo">{fmtVer ? fmtVer.nombre.toUpperCase() : `${etiqueta.toUpperCase()} · AUDITORÍAS PROGRAMADAS`}</p>
           <h1>Cronograma</h1>
-          <p className="s5-sub">Las auditorías programadas. Se marcan solas como hechas cuando se guarda la inspección del área en esas fechas.</p>
+          <p className="s5-sub">Las auditorías {tipoVer ? `de ${tipoVer} ` : ""}programadas. Se marcan solas como hechas cuando se guarda su inspección.</p>
         </div>
         <div className="s5-acc">
           <button type="button" className="s5-bt" onClick={() => foto.abrir("dashboard")} disabled={foto.armando != null || areas.length === 0}>
@@ -251,6 +264,12 @@ export function Cronograma({ filas, areas, responsables, formatos = [], puedeEdi
       </section>
 
       <div className="s5-gantt-barra">
+        {siglas.length > 1 && (
+          <div className="s5-seg" role="radiogroup" aria-label="Qué se ve">
+            <button type="button" role="radio" aria-checked={!tipoVer} className={!tipoVer ? "on" : ""} onClick={() => ponerTipo("")}>Todo</button>
+            {siglas.map((s) => <button key={s} type="button" role="radio" aria-checked={tipoVer === s} className={tipoVer === s ? "on" : ""} onClick={() => ponerTipo(s)}>{s}</button>)}
+          </div>
+        )}
         <div className="s5-seg" role="group" aria-label="Rango">
           {RANGOS.map((r) => <button key={r.id} type="button" className={rango === r.id ? "on" : ""} onClick={() => setRango(r.id)}>{r.t}</button>)}
         </div>
@@ -401,7 +420,7 @@ export function Cronograma({ filas, areas, responsables, formatos = [], puedeEdi
                   <b>{f.area}</b> <span className="s5-chip tipo">{tipoProg(f)}</span> <span className={"s5-chip est-" + f.estado}>{ESTADOS[f.estado]}</span>{f.prioridad === "alta" && <span className="s5-chip foto">prioridad alta</span>}
                   <small>{corta(f.desde)} – {corta(f.hasta)} · {f.auditor ?? "sin auditor"}{f.nota ? ` · ${f.nota}` : ""}</small>
                 </div>
-                <Link className="s5-bt" href="/5s">Inspeccionar</Link>
+                <Link className="s5-bt" href={`/5s?prog=${f.id}`}>Inspeccionar</Link>
               </li>
             ))}
           </ul>
