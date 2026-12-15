@@ -11,7 +11,7 @@
  */
 import { PALETA_MARCA, type Paleta } from "@/modulos/rotlinea/hoja";
 import { BORDE, FONDO, FOTO, GRIS, HUECO, MARGEN, cabecera, espaciado, letra, pie, recortar } from "@/modulos/foto";
-import { ESTADOS, iniciales, type EstadoProg, type Programada5S } from "./cinco-s";
+import { ESTADOS, iniciales, tipoProg, type EstadoProg, type Programada5S } from "./cinco-s";
 
 const CARBON = "#3B3B3B", ROJO = "#C8102E", AMARILLO = "#FFC300", OCRE = "#B58200";
 const DIA = 86400000;
@@ -163,17 +163,22 @@ export function dibujarCrono5S(d: DatosCrono, o: { logo?: CanvasImageSource | nu
       }
       const pctTxt = b.estado === "hecha" && b.cumplimiento != null ? `${Math.round(b.cumplimiento)}%` : "";
       letra(ctx, 900, 14); const wp = pctTxt ? ctx.measureText(pctTxt).width + 12 : 0;
-      const etiqueta = d.porArea ? (b.auditor ?? "Sin auditor") : b.area;
+      const quien = d.porArea ? (b.auditor ?? "Sin auditor") : b.area;
+      const tipo = tipoProg(b);
+      const etiqueta = `${tipo} · ${quien}`;
       letra(ctx, 700, 13); ctx.fillStyle = claro ? "#fff" : b.estado === "cancelada" ? GRIS : "#1b1b1b"; ctx.textAlign = "left";
       const adentro = bw - (tx - bx) - wp > 30 && ctx.measureText(etiqueta).width <= bw - (tx - bx) - wp - 8;
       if (adentro) ctx.fillText(etiqueta, tx, by + bh / 2);
       else {
         /* NO CABE ADENTRO: las iniciales DENTRO de la barra (antes el nombre iba al lado y se montaban unos
            encima de otros). Abajo, la línea «Iniciales» dice quién es quién. */
-        const ini = iniciales(etiqueta);
-        letra(ctx, 800, 12);
-        if (ctx.measureText(ini).width <= bw - 6) { ctx.textAlign = "center"; ctx.fillText(ini, bx + bw / 2, by + bh / 2) }
-        usadas.set(etiqueta, ini);
+        /* La sigla (5S / PTL) arriba y las iniciales abajo, dentro de la barra. */
+        const ini = iniciales(quien);
+        letra(ctx, 800, 10);
+        if (Math.max(ctx.measureText(ini).width, ctx.measureText(tipo).width) <= bw - 4) {
+          ctx.textAlign = "center"; ctx.fillText(tipo, bx + bw / 2, by + bh / 2 - 6); ctx.fillText(ini, bx + bw / 2, by + bh / 2 + 6);
+        }
+        usadas.set(quien, ini);
       }
       if (pctTxt && adentro) {
         letra(ctx, 900, 14); ctx.fillStyle = b.meta != null && b.cumplimiento! < b.meta ? "#FFB4BE" : "#fff"; ctx.textAlign = "right";

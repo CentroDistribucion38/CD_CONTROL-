@@ -59,7 +59,16 @@ export type Programada5S = {
   id: string; area_id: string; area: string; auditor_id: string | null; auditor: string | null; actividad: string;
   desde: string; hasta: string; prioridad: Prioridad; nota: string | null; cancelada: boolean; estado: EstadoProg;
   inspeccion_id: string | null; hecha_el: string | null; cumplimiento: number | null; meta: number | null;
+  /** Qué se evalúa (5S o PTL). Viene de la vista desde 5S-cronograma-5S-o-PTL.sql; antes solo existía «actividad». */
+  formato_id?: string | null; formato?: string | null; formato_clave?: string | null;
 };
+/** La sigla de lo que se evalúa en una auditoría programada: «5S», «PTL»… (del formato; si no, de la actividad). */
+export function tipoProg(f: Pick<Programada5S, "formato" | "formato_clave" | "actividad">): string {
+  const de = (f.formato ?? "").split("·")[0].trim();
+  if (de) return de.toUpperCase();
+  if (f.formato_clave) return f.formato_clave.toUpperCase();
+  return /ptl/i.test(f.actividad ?? "") ? "PTL" : "5S";
+}
 export const ESTADOS: Record<EstadoProg, string> = {
   programada: "Programada", en_curso: "En curso", hecha: "Hecha", vencida: "Vencida", cancelada: "Cancelada",
 };

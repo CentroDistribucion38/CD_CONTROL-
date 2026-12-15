@@ -233,6 +233,35 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
     });
   }
 
+  /* EL BLOQUE DE LA CALLE: en el computador va arriba del marcador; en el celular, arriba del checklist (el marcador
+     del celular es la barra de abajo). Solo se escogen calles que NO se han evaluado esta semana; las evaluadas
+     quedan en una sola línea con su ✓, sin botones, para que no se vea enredado. */
+  function bloqueCalle(donde: "en-marcador" | "arriba") {
+    if (!calle || !callesHechas) return null;
+    const hechas = ordenSemana.filter((z) => hechasSet.has(z.nombre));
+    const opciones = pendientesSem.length ? pendientesSem : ordenSemana;
+    return (
+      <section className={"s5-calle " + donde} aria-label="Calle a evaluar">
+        <span>Calle a evaluar</span>
+        <b>{calle.nombre}</b>
+        <small>Semana S{semanaIso(fecha)} · {hechas.length} de {ordenSemana.length} evaluadas{pendientesSem.length === 0 ? " · ya se cubrieron todas" : ""}</small>
+        {opciones.length > 1 && (
+          <div className="s5-calle-opc" role="radiogroup" aria-label="Escoger otra calle que falte esta semana">
+            {opciones.map((z) => (
+              <button key={z.id} type="button" role="radio" aria-checked={z.id === calle.id} className={z.id === calle.id ? "on" : ""}
+                      onClick={() => setCalleElegida(z.nombre)}>{z.nombre}</button>
+            ))}
+          </div>
+        )}
+        {hechas.length > 0 && pendientesSem.length > 0 && (
+          <p className="s5-calle-hechas" aria-label="Calles ya evaluadas esta semana">
+            {hechas.map((z) => <span key={z.id}><i aria-hidden>✓</i>{z.nombre}</span>)}
+          </p>
+        )}
+      </section>
+    );
+  }
+
   async function guardar() {
     if (!area) return;
     if (!listo) { setVerFaltas(true); if (faltas[0]) irA(faltas[0].id); return }
@@ -374,6 +403,8 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
         </div>
       </section>
 
+      {bloqueCalle("arriba")}
+
       <div className="s5-trabajo">
         {/* EL CHECKLIST, por S. */}
         <div className="s5-lista">
@@ -492,30 +523,7 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
 
         {/* EL MARCADOR: lo que va dando, contra la meta del área. */}
         <aside className={"s5-marcador " + estado} aria-label="Marcador de la inspección">
-          {calle && callesHechas && (
-            <section className="s5-calle" aria-label="Calle a evaluar">
-              <span>Calle a evaluar</span>
-              <b>{calle.nombre}</b>
-              <small>
-                Semana S{semanaIso(fecha)} · {ordenSemana.filter((z) => hechasSet.has(z.nombre)).length} de {ordenSemana.length} calles evaluadas
-                {pendientesSem.length === 0 ? " · ya se cubrieron todas" : ""}
-              </small>
-              <ul aria-label="Calles de la semana: toca una pendiente para evaluar esa">
-                {ordenSemana.map((z) => {
-                  const hecha = hechasSet.has(z.nombre), esta = z.id === calle.id;
-                  return (
-                    <li key={z.id}>
-                      <button type="button" className={(hecha ? "hecha" : "") + (esta ? " esta" : "")} disabled={hecha && pendientesSem.length > 0}
-                              aria-pressed={esta} title={hecha ? `${z.nombre}: ya se evaluó esta semana` : `Evaluar la calle ${z.nombre}`}
-                              onClick={() => setCalleElegida(z.nombre)}>
-                        {hecha && <i aria-hidden>✓</i>}{z.nombre}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
+          {bloqueCalle("en-marcador")}
           <div className="s5-m-top">
             <span>Cumplimiento</span>
             <b>{pct(total)}</b>
