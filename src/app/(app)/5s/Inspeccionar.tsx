@@ -70,6 +70,8 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
     let fm = "";
     try { fm = localStorage.getItem(RECORDAR_F) ?? "" } catch { /* sin almacenamiento */ }
     if (formatosAct.some((x) => x.id === fm)) setFormatoId(fm);
+    /* Desde el Cronograma («Inspeccionar» de una programada) llega ?prog=<id>: se abre esa. */
+    try { progPedida.current = new URLSearchParams(window.location.search).get("prog") } catch { /* nada */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -118,6 +120,7 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
   const [progs, setProgs] = useState<Prog[] | null>(null);
   const [progError, setProgError] = useState<string | null>(null);
   const [progId, setProgId] = useState("");
+  const progPedida = useRef<string | null>(null);
   useEffect(() => {
     let vivo = true;
     (async () => {
@@ -144,7 +147,13 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
   }
   /* La de hoy se escoge sola (el usuario solo confirma); si no hay de hoy ni vencidas, se espera a que escoja. */
   useEffect(() => {
-    if (progs === null || prog) return;
+    if (progs === null) return;
+    if (progPedida.current) {
+      const p = progs.find((x) => x.id === progPedida.current);
+      progPedida.current = null;
+      if (p) { if (p.formato_id && p.formato_id !== formatoId) setFormatoId(p.formato_id); tomarProg(p); return }
+    }
+    if (prog) return;
     if (progAhora[0]) tomarProg(progAhora[0]); else setProgId("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [progs, formato.id]);

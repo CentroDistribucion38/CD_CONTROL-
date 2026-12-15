@@ -29,6 +29,8 @@ const semIso = (f: string) => {
 export type GrupoGantt = { nombre: string; barras: Programada5S[]; lane: Map<string, number>; carriles: number };
 export type DatosCrono = {
   grupos: GrupoGantt[]; inicio: string; dias: number; hoy: string; porArea: boolean; rango: string;
+  /** Qué se ve: «PTL», «5S» o «5S y PTL» (sale en el título y el pie). */
+  etiqueta?: string;
   kpis: { enRango: number; cumplido: number | null; hechas: number; cerradas: number; vencidas: number; proximas: number; proximasTxt: string };
   visibles: EstadoProg[];
 };
@@ -60,7 +62,7 @@ export function dibujarCrono5S(d: DatosCrono, o: { logo?: CanvasImageSource | nu
   ctx.fillStyle = FONDO; ctx.fillRect(0, 0, W, H);
 
   const fin = mas(d.inicio, d.dias - 1);
-  cabecera(ctx, W, [d.rango, d.porArea ? "Por área" : "Por auditor"], P, o.logo, "Cronograma de auditorías 5S · CD38",
+  cabecera(ctx, W, [d.rango, d.porArea ? "Por área" : "Por auditor"], P, o.logo, `Cronograma de auditorías ${d.etiqueta ?? "5S"} · CD38`,
     `Del ${corta(d.inicio)} al ${corta(fin)} de ${aD(fin).getUTCFullYear()} · ${d.kpis.enRango} auditorías programadas`);
 
   /* ---------------- LAS CUATRO CIFRAS ---------------- */
@@ -214,7 +216,7 @@ export function dibujarCrono5S(d: DatosCrono, o: { logo?: CanvasImageSource | nu
     }
   }
 
-  pie(ctx, W, H, o.generado ?? new Date(), "5S · CRONOGRAMA");
+  pie(ctx, W, H, o.generado ?? new Date(), `${(d.etiqueta ?? "5S").toUpperCase()} · CRONOGRAMA`);
   return c;
 }
 
