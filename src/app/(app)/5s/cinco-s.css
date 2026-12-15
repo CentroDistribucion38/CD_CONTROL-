@@ -678,7 +678,7 @@ button.s5-zona-chip:hover { border-color: var(--s5-amarillo); background: var(--
 .s5-mod-grid button i { position: absolute; top: 2px; right: 4px; font-style: normal; font-size: 11px; font-weight: 900 }
 .s5-mod-grid button.ok { background: #E8F5EE; border-color: #0F7A4A; color: #0B5C38 }
 .s5-mod-grid button.mal { background: var(--s5-rojo-suave); border-color: var(--s5-rojo); color: #7A0A1C }
-.s5-mod-grid button.sel { outline: 3px solid var(--s5-amarillo); outline-offset: -1px; box-shadow: inset 0 -4px 0 var(--s5-amarillo) }
+.s5-mod-grid button.sel { box-shadow: inset 0 -3px 0 currentColor }
 .s5-mod-grid button:focus-visible { outline: 2px solid var(--s5-tinta); outline-offset: 2px }
 .s5-mod-acc { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px }
 .s5-mod-acc .s5-bt.ok { border-color: #0F7A4A; color: #0B5C38 }
@@ -694,3 +694,11 @@ button.s5-zona-chip:hover { border-color: var(--s5-amarillo); background: var(--
   .s5-mod-acc .s5-bt { min-height: 48px; white-space: normal }
   .s5-mod-acc .s5-bt:first-child { grid-column: 1 / -1 }
 }
+
+/* EN CADA ÍTEM: «No cumple en» los módulos que se están revisando (se tocan varios). */
+.s5-p-mods { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 0 }
+.s5-p-mods > span { font: 700 11px var(--s5-texto); letter-spacing: .1em; text-transform: uppercase; color: var(--s5-gris); margin-right: 4px }
+.s5-p-mods button { min-width: 44px; min-height: 40px; padding: 0 8px; border: 1.5px solid var(--s5-linea); background: #fff; font: 800 13px var(--s5-texto); color: var(--s5-tinta); cursor: pointer; font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: transparent }
+.s5-p-mods button.on { background: var(--s5-rojo-suave); border-color: var(--s5-rojo); color: #7A0A1C; box-shadow: inset 0 -3px 0 var(--s5-rojo) }
+.s5-p-mods button.todos { border-style: dashed; color: var(--s5-gris); font-weight: 700 }
+.s5-p-mods.falta { outline: 2px solid var(--s5-rojo); outline-offset: 2px }
