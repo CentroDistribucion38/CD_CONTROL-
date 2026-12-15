@@ -32,11 +32,12 @@
  * busca. Abajo queda fija la barra con lo que se hace desde ahí.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Control, FueraDelPlan, Viaje } from "@/modulos/traspasos/datos";
 import { HORARIO } from "@/modulos/traspasos/formato";
 import { armarMatrizPlaca, armarPorPlaca, documentoDe, enOrdenLogico } from "@/modulos/traspasos/por-placa";
-import { armarFoto, dibujarFoto, entregarFoto } from "@/modulos/traspasos/foto";
+import { armarFoto, lienzoFoto, lienzoPlacas, type MatrizFoto } from "@/modulos/traspasos/foto";
+import { useFotoCompartir, type TipoFoto } from "@/components/FotoCompartir";
 
 type Props = {
   /** Las mismas filas que el tablero está pintando, ya filtradas. */
@@ -68,8 +69,7 @@ export function Cierre({ filas, fuera, desde, hasta, turnos, rotulo, cerrar }: P
   const [nombres, setNombres] = useState<Record<string, string>>({});
   const [vacios, setVacios] = useState<number | null>(null);
   const [mal, setMal] = useState<string | null>(null);
-  const [copiado, setCopiado] = useState<null | "compartido" | "copiado" | "bajado" | "texto">(null);
-  const [armando, setArmando] = useState(false);
+  const [copiado, setCopiado] = useState<null | "texto">(null);
 
   /* La hora en que se armó la foto. Se fija UNA vez, al abrir: si se
      recalculara en cada dibujo, la hora del papel iría cambiando
@@ -92,7 +92,9 @@ export function Cierre({ filas, fuera, desde, hasta, turnos, rotulo, cerrar }: P
 
   /* Escape cierra. Es lo que la mano hace sola cuando algo se abre
      encima de lo que estaba mirando. */
-  const alTeclear = useCallback((e: KeyboardEvent) => { if (e.key === "Escape") cerrar() }, [cerrar]);
+  /* Con la ventana de la imagen abierta, Escape cierra solo esa ventana, no el cierre entero. */
+  const imagenAbierta = useRef(false);
+  const alTeclear = useCallback((e: KeyboardEvent) => { if (e.key === "Escape" && !imagenAbierta.current) cerrar() }, [cerrar]);
   useEffect(() => {
     document.addEventListener("keydown", alTeclear);
     return () => document.removeEventListener("keydown", alTeclear);
@@ -346,13 +348,19 @@ export function Cierre({ filas, fuera, desde, hasta, turnos, rotulo, cerrar }: P
       vacios: nVacios, noMide, noMideBajo, registrados: viajes == null ? null : vivos.length,
       tipos: tipos.map((t) => ({ nombre: t.nombre, planeado: t.planeado, adheridos: t.adheridos,
         adicionales: t.adicionales, faltan: t.faltan })),
-      placas: {
-        cols: matriz.cols.map((c) => c.nombre), conVacios: matriz.tot.vacios > 0, max: matriz.max,
-        filas: matriz.filas.map((f) => ({ placa: f.placa, por: matriz.cols.map((c) => f.por[c.clave]?.viajes ?? 0),
-          vacios: f.vacios, viajes: f.viajes, carga: f.carga, saltos: f.saltos })),
-        tot: { por: matriz.cols.map((c) => matriz.tot.por[c.clave]?.viajes ?? 0), vacios: matriz.tot.vacios,
-          viajes: matriz.tot.viajes, carga: matriz.tot.carga, saltos: matriz.tot.saltos },
-      },
+    };
+  }
+
+  /* La matriz para la hoja «Por placa» de la imagen, en la medida escogida (Viajes o Carga):
+     la misma que pinta la pantalla. */
+  function matrizDeLaFoto(): MatrizFoto {
+    const de = (c?: { viajes: number; carga: number }) => (verPlaca === "carga" ? c?.carga ?? 0 : c?.viajes ?? 0);
+    return {
+      cols: matriz.cols.map((c) => c.nombre), conVacios: matriz.tot.vacios > 0, max: matriz.max,
+      filas: matriz.filas.map((f) => ({ placa: f.placa, por: matriz.cols.map((c) => de(f.por[c.clave])),
+        vacios: f.vacios, viajes: f.viajes, carga: f.carga, saltos: f.saltos })),
+      tot: { por: matriz.cols.map((c) => de(matriz.tot.por[c.clave])), vacios: matriz.tot.vacios,
+        viajes: matriz.tot.viajes, carga: matriz.tot.carga, saltos: matriz.tot.saltos },
     };
   }
 
@@ -368,25 +376,27 @@ export function Cierre({ filas, fuera, desde, hasta, turnos, rotulo, cerrar }: P
      de las dos se puede, se baja, y el botón lo DICE: prometer «copiado»
      cuando en realidad se descargó es peor que no tener el botón.
      ================================================================== */
-  async function copiarFoto() {
-    if (armando) return;
-    setArmando(true);
-    try {
-      const plan = armarFoto(datosDeLaFoto());
-      const png = await dibujarFoto(plan, coloresDelTema());
-      const nombre = `cierre-${turnos.length ? `turno-${turnos.join("")}-` : ""}${desde}.png`;
-      const como = await entregarFoto(png, nombre, titulo);
-      setCopiado(como);
-    } catch {
-      /* Si el navegador no puede dibujar el canvas, queda el texto, que
-         nunca falla. */
-      await copiarTexto();
-      return;
-    } finally {
-      setArmando(false);
+  /* LA IMAGEN, EN HOJAS COMO EN QUIEBRA EN SITIO: «Cierre» (la ficha de siempre) y «Por placa»
+     (la tablita placa × tipo de viaje). La ventana trae Copiar imagen, Compartir (en el celular) y
+     Descargar PNG, y en la hoja «Por placa» el mismo Viajes / Carga de la pantalla. */
+  const sufijo = `${turnos.length ? `turno-${turnos.join("")}-` : ""}${desde}`;
+  const imagen = useFotoCompartir(async (tipo: TipoFoto) => {
+    const col = coloresDelTema();
+    if (tipo === "detalle") {
+      return {
+        lienzo: await lienzoPlacas({ titulo, ojo: ojoCab, fecha: rotulo.replace(/^./, (c) => c.toUpperCase()),
+          hora: hhmm(armado.toISOString()), metrica: verPlaca, matriz: matrizDeLaFoto() }, col),
+        nombre: `cierre-por-placa-${sufijo}.png`,
+      };
     }
-    setTimeout(() => setCopiado(null), 2600);
-  }
+    return { lienzo: await lienzoFoto(armarFoto(datosDeLaFoto()), col), nombre: `cierre-${sufijo}.png` };
+  }, titulo, { dashboard: "Cierre", detalle: "Por placa" },
+  (t) => (t === "detalle" ? { titulo: "Ver", valores: [{ k: "viajes", t: "Viajes" }, { k: "carga", t: "Carga" }],
+    actual: verPlaca, cambiar: (k) => setVerPlaca(k as "viajes" | "carga") } : undefined),
+  matriz.filas.length ? ["dashboard", "detalle"] : ["dashboard"]);
+  imagenAbierta.current = imagen.abierta;
+  /* Si no se pudo dibujar (navegador viejo), queda el texto, que nunca falla. */
+  useEffect(() => { if (imagen.mal) void copiarTexto() }, [imagen.mal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function copiarTexto() {
     const t = textoParaMandar();
@@ -408,12 +418,7 @@ export function Cierre({ filas, fuera, desde, hasta, turnos, rotulo, cerrar }: P
   }
 
   /* Lo que dice el botón depende de lo que DE VERDAD pasó. */
-  const rotuloCopia = armando ? "Armando…"
-    : copiado === "compartido" ? "¡Enviada!"
-    : copiado === "copiado" ? "¡Copiada!"
-    : copiado === "bajado" ? "Descargada"
-    : copiado === "texto" ? "Texto copiado"
-    : "Copiar foto";
+  const armando = imagen.armando != null;
 
   /* Las dos tablas se dibujan igual arriba y dentro del acordeón: una
      sola función, para que no se arreglen por separado. */
@@ -460,17 +465,15 @@ export function Cierre({ filas, fuera, desde, hasta, turnos, rotulo, cerrar }: P
             {/* DOS BOTONES Y NO UNO: la foto es lo que se manda por
                 WhatsApp, y el texto sirve para pegarlo en un correo o
                 en una casilla donde una imagen no entra. */}
-            <button type="button" className={"tp-ci-bt ci-copiar" + (copiado ? " listo" : "")}
-                    onClick={copiarFoto} disabled={armando}>
-              {copiado && copiado !== "texto"
-                ? <svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-                : <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="8.5" cy="10" r="1.6" /><path d="M21 16l-5-5-6 6" /></svg>}
-              <span className="texto">{rotuloCopia}</span>
+            <button type="button" className="tp-ci-bt ci-copiar" onClick={() => imagen.abrir("dashboard")} disabled={armando}
+                    title="Copiar el cierre como imagen: hojas «Cierre» y «Por placa»">
+              <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="8.5" cy="10" r="1.6" /><path d="M21 16l-5-5-6 6" /></svg>
+              <span className="texto">{armando ? "Armando…" : "Copiar foto"}</span>
             </button>
             <button type="button" className="tp-ci-bt ci-copiar" onClick={copiarTexto}
                     title="Copiar el cierre como texto">
               <svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="1.5" /><path d="M6 15H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v1" /></svg>
-              <span className="texto">Texto</span>
+              <span className="texto">{copiado === "texto" ? "Texto copiado" : "Texto"}</span>
             </button>
             <button type="button" className="tp-ci-bt" onClick={() => window.print()}>
               <svg viewBox="0 0 24 24"><path d="M7 9V4h10v5" /><rect x="4" y="9" width="16" height="7" rx="1.5" /><path d="M7 16h10v4H7z" /></svg>
@@ -682,12 +685,13 @@ export function Cierre({ filas, fuera, desde, hasta, turnos, rotulo, cerrar }: P
             {/* COPIAR ES LO QUE MÁS SE USA DESDE EL CELULAR: el turno se
                 manda por WhatsApp, no se imprime. Por eso se lleva el
                 botón grande y del color del tema. */}
-            <button type="button" onClick={copiarFoto} disabled={armando}>
-              {copiado || armando ? rotuloCopia : "Enviar foto"}
+            <button type="button" onClick={() => imagen.abrir("dashboard")} disabled={armando}>
+              {armando ? "Armando…" : "Enviar foto"}
             </button>
           </div>
         </div>
       </section>
+      {imagen.vista}
     </div>
   );
 }
