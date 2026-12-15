@@ -32,11 +32,12 @@
  * busca. Abajo queda fija la barra con lo que se hace desde ahí.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Control, FueraDelPlan, Viaje } from "@/modulos/traspasos/datos";
 import { HORARIO } from "@/modulos/traspasos/formato";
-import { armarPorPlaca, documentoDe, enOrdenLogico } from "@/modulos/traspasos/por-placa";
-import { armarFoto, dibujarFoto, entregarFoto } from "@/modulos/traspasos/foto";
+import { armarMatrizPlaca, armarPorPlaca, documentoDe, enOrdenLogico } from "@/modulos/traspasos/por-placa";
+import { armarFoto, lienzoFoto, lienzoPlacas, type MatrizFoto } from "@/modulos/traspasos/foto";
+import { useFotoCompartir, type TipoFoto } from "@/components/FotoCompartir";
 
 type Props = {
   /** Las mismas filas que el tablero está pintando, ya filtradas. */
@@ -68,8 +69,7 @@ export function Cierre({ filas, fuera, desde, hasta, turnos, rotulo, cerrar }: P
   const [nombres, setNombres] = useState<Record<string, string>>({});
   const [vacios, setVacios] = useState<number | null>(null);
   const [mal, setMal] = useState<string | null>(null);
-  const [copiado, setCopiado] = useState<null | "compartido" | "copiado" | "bajado" | "texto">(null);
-  const [armando, setArmando] = useState(false);
+  const [copiado, setCopiado] = useState<null | "texto">(null);
 
   /* La hora en que se armó la foto. Se fija UNA vez, al abrir: si se
      recalculara en cada dibujo, la hora del papel iría cambiando
@@ -92,7 +92,9 @@ export function Cierre({ filas, fuera, desde, hasta, turnos, rotulo, cerrar }: P
 
   /* Escape cierra. Es lo que la mano hace sola cuando algo se abre
      encima de lo que estaba mirando. */
-  const alTeclear = useCallback((e: KeyboardEvent) => { if (e.key === "Escape") cerrar() }, [cerrar]);
+  /* Con la ventana de la imagen abierta, Escape cierra solo esa ventana, no el cierre entero. */
+  const imagenAbierta = useRef(false);
+  const alTeclear = useCallback((e: KeyboardEvent) => { if (e.key === "Escape" && !imagenAbierta.current) cerrar() }, [cerrar]);
   useEffect(() => {
     document.addEventListener("keydown", alTeclear);
     return () => document.removeEventListener("keydown", alTeclear);
@@ -159,6 +161,87 @@ export function Cierre({ filas, fuera, desde, hasta, turnos, rotulo, cerrar }: P
   const nSaltos = porPlaca.reduce((a, g) => a + g.nSaltos, 0);
   const docDe = documentoDe;
 
+  /* LA MATRIZ POR PLACA: cada placa contra cada tipo de viaje, de los mismos grupos de arriba.
+     «Viajes» o «Carga» en las celdas; el color dice dónde se concentró el trabajo. */
+  const matriz = useMemo(() => armarMatrizPlaca(porPlaca, tipos.map((t) => t.nombre)), [porPlaca, tipos]);
+  const [verPlaca, setVerPlaca] = useState<"viajes" | "carga">("viajes");
+  const tono = (n: number) => (n > 0 && matriz.max > 0 ? { background: `color-mix(in srgb, var(--tp-acento) ${Math.round(14 + 56 * (n / matriz.max))}%, transparent)` } : undefined);
+  const celda = (c?: { viajes: number; carga: number }) =>
+    !c || (verPlaca === "viajes" ? !c.viajes : !c.carga) ? "·" : nf.format(verPlaca === "viajes" ? c.viajes : c.carga);
+  const tablaMatriz = (
+    <div className="tp-ci-scroll">
+      <table className="tp-ci-t tp-ci-matriz">
+        <thead>
+          <tr>
+            <th>Placa</th>
+            {matriz.cols.map((c) => <th key={c.clave} className="ci-num">{c.nombre}</th>)}
+            {matriz.tot.vacios > 0 && <th className="ci-num">Vacíos</th>}
+            <th className="ci-num ci-mtot">Viajes</th>
+            <th className="ci-num">Carga</th>
+            <th className="ci-num">Saltos</th>
+          </tr>
+        </thead>
+        <tbody>
+          {matriz.filas.map((f) => (
+            <tr key={f.clave}>
+              <td className="ci-cod"><b>{f.placa}</b></td>
+              {matriz.cols.map((c) => (
+                <td key={c.clave} className={"ci-num ci-mcel" + (f.por[c.clave] ? "" : " cero")} style={tono(f.por[c.clave]?.viajes ?? 0)}>
+                  {celda(f.por[c.clave])}
+                </td>
+              ))}
+              {matriz.tot.vacios > 0 && <td className={"ci-num" + (f.vacios ? "" : " cero")}>{f.vacios ? nf.format(f.vacios) : "·"}</td>}
+              <td className="ci-num ci-mtot">{nf.format(f.viajes)}</td>
+              <td className="ci-num">{f.carga ? nf.format(f.carga) : "·"}</td>
+              <td className={"ci-num" + (f.saltos ? " ci-sin" : " cero")}>{f.saltos || "·"}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td>Total · {matriz.filas.length} placa{matriz.filas.length === 1 ? "" : "s"}</td>
+            {matriz.cols.map((c) => <td key={c.clave} className="ci-num">{celda(matriz.tot.por[c.clave])}</td>)}
+            {matriz.tot.vacios > 0 && <td className="ci-num">{nf.format(matriz.tot.vacios)}</td>}
+            <td className="ci-num ci-mtot">{nf.format(matriz.tot.viajes)}</td>
+            <td className="ci-num">{nf.format(matriz.tot.carga)}</td>
+            <td className="ci-num">{matriz.tot.saltos || "·"}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+  const botonesPlaca = (
+    <div className="ci-seg" role="group" aria-label="Qué mostrar en la matriz">
+      <button type="button" className={verPlaca === "viajes" ? "on" : ""} aria-pressed={verPlaca === "viajes"} onClick={() => setVerPlaca("viajes")}>Viajes</button>
+      <button type="button" className={verPlaca === "carga" ? "on" : ""} aria-pressed={verPlaca === "carga"} onClick={() => setVerPlaca("carga")}>Carga</button>
+    </div>
+  );
+  const rutasPlaca = (corta: boolean) => (
+    <div className="tp-ci-placas">
+      {porPlaca.map((g) => (
+        <div className="ci-placa" key={g.clave}>
+          <div className="ci-placa-cab">
+            <b>{g.placa}</b>
+            <span>{g.vs.length}{corta ? "" : ` viaje${g.vs.length === 1 ? "" : "s"}`} · carga {nf.format(g.carga)}</span>
+          </div>
+          <ol>
+            {g.vs.map((v, i) => (
+              <li key={v.id} className={g.saltos[i] ? "salto" : undefined}>
+                {g.saltos[i] && (
+                  <span className="ci-salto">Había llegado a {g.saltos[i]}{corta ? "" : ": falta un viaje o la ruta está mal"}</span>
+                )}
+                <span className="h">{v.hora ? hhmm(v.hora) : "—"}{!corta && desde !== hasta && ` · ${ddmm(v.fecha)}`}</span>
+                <span className="r">{(v.origen_nombre ?? v.origen ?? "—")} → {(v.destino_nombre ?? v.destino ?? "—")}</span>
+                <span className={"d" + (docDe(v).sin ? " sin" : "")}>{docDe(v).txt}</span>
+                {!corta && <span className="t">{v.tipo_nombre ?? v.tipo ?? "—"}{v.vacio ? " · vacío" : v.carga != null ? ` · ${nf.format(v.carga)}` : ""}</span>}
+              </li>
+            ))}
+          </ol>
+        </div>
+      ))}
+    </div>
+  );
+
   /* CÓMO SE LLAMA ESTO. Un turno, su letra; dos o más, las letras
      juntas; ninguno, el día entero. Escrito como se dice en la bodega:
      «turnos A y B», no «turnos A, B». */
@@ -218,6 +301,16 @@ export function Cierre({ filas, fuera, desde, hasta, turnos, rotulo, cerrar }: P
           + (t.adicionales ? ` · +${nf.format(t.adicionales)} adicional${t.adicionales === 1 ? "" : "es"}` : ""));
       }
     }
+    if (matriz.filas.length) {
+      l.push("");
+      l.push("POR PLACA");
+      for (const f of matriz.filas) {
+        const det = matriz.cols.filter((c) => f.por[c.clave]).map((c) => `${c.nombre} ${nf.format(f.por[c.clave].viajes)}`);
+        if (f.vacios) det.push(`vacíos ${nf.format(f.vacios)}`);
+        l.push(`- ${f.placa}: ${nf.format(f.viajes)} viaje${f.viajes === 1 ? "" : "s"}` + (det.length ? ` (${det.join(", ")})` : "")
+          + (f.carga ? ` · carga ${nf.format(f.carga)}` : "") + (f.saltos ? ` · ${f.saltos} salto${f.saltos === 1 ? "" : "s"} de ruta` : ""));
+      }
+    }
     if (viajes != null) {
       l.push("");
       l.push(`${vivos.length} viaje${vivos.length === 1 ? "" : "s"} registrado${vivos.length === 1 ? "" : "s"}`
@@ -258,6 +351,19 @@ export function Cierre({ filas, fuera, desde, hasta, turnos, rotulo, cerrar }: P
     };
   }
 
+  /* La matriz para la hoja «Por placa» de la imagen, en la medida escogida (Viajes o Carga):
+     la misma que pinta la pantalla. */
+  function matrizDeLaFoto(): MatrizFoto {
+    const de = (c?: { viajes: number; carga: number }) => (verPlaca === "carga" ? c?.carga ?? 0 : c?.viajes ?? 0);
+    return {
+      cols: matriz.cols.map((c) => c.nombre), conVacios: matriz.tot.vacios > 0, max: matriz.max,
+      filas: matriz.filas.map((f) => ({ placa: f.placa, por: matriz.cols.map((c) => de(f.por[c.clave])),
+        vacios: f.vacios, viajes: f.viajes, carga: f.carga, saltos: f.saltos })),
+      tot: { por: matriz.cols.map((c) => de(matriz.tot.por[c.clave])), vacios: matriz.tot.vacios,
+        viajes: matriz.tot.viajes, carga: matriz.tot.carga, saltos: matriz.tot.saltos },
+    };
+  }
+
   /* ==================================================================
      COPIAR LA FOTO
 
@@ -270,25 +376,27 @@ export function Cierre({ filas, fuera, desde, hasta, turnos, rotulo, cerrar }: P
      de las dos se puede, se baja, y el botón lo DICE: prometer «copiado»
      cuando en realidad se descargó es peor que no tener el botón.
      ================================================================== */
-  async function copiarFoto() {
-    if (armando) return;
-    setArmando(true);
-    try {
-      const plan = armarFoto(datosDeLaFoto());
-      const png = await dibujarFoto(plan, coloresDelTema());
-      const nombre = `cierre-${turnos.length ? `turno-${turnos.join("")}-` : ""}${desde}.png`;
-      const como = await entregarFoto(png, nombre, titulo);
-      setCopiado(como);
-    } catch {
-      /* Si el navegador no puede dibujar el canvas, queda el texto, que
-         nunca falla. */
-      await copiarTexto();
-      return;
-    } finally {
-      setArmando(false);
+  /* LA IMAGEN, EN HOJAS COMO EN QUIEBRA EN SITIO: «Cierre» (la ficha de siempre) y «Por placa»
+     (la tablita placa × tipo de viaje). La ventana trae Copiar imagen, Compartir (en el celular) y
+     Descargar PNG, y en la hoja «Por placa» el mismo Viajes / Carga de la pantalla. */
+  const sufijo = `${turnos.length ? `turno-${turnos.join("")}-` : ""}${desde}`;
+  const imagen = useFotoCompartir(async (tipo: TipoFoto) => {
+    const col = coloresDelTema();
+    if (tipo === "detalle") {
+      return {
+        lienzo: await lienzoPlacas({ titulo, ojo: ojoCab, fecha: rotulo.replace(/^./, (c) => c.toUpperCase()),
+          hora: hhmm(armado.toISOString()), metrica: verPlaca, matriz: matrizDeLaFoto() }, col),
+        nombre: `cierre-por-placa-${sufijo}.png`,
+      };
     }
-    setTimeout(() => setCopiado(null), 2600);
-  }
+    return { lienzo: await lienzoFoto(armarFoto(datosDeLaFoto()), col), nombre: `cierre-${sufijo}.png` };
+  }, titulo, { dashboard: "Cierre", detalle: "Por placa" },
+  (t) => (t === "detalle" ? { titulo: "Ver", valores: [{ k: "viajes", t: "Viajes" }, { k: "carga", t: "Carga" }],
+    actual: verPlaca, cambiar: (k) => setVerPlaca(k as "viajes" | "carga") } : undefined),
+  matriz.filas.length ? ["dashboard", "detalle"] : ["dashboard"]);
+  imagenAbierta.current = imagen.abierta;
+  /* Si no se pudo dibujar (navegador viejo), queda el texto, que nunca falla. */
+  useEffect(() => { if (imagen.mal) void copiarTexto() }, [imagen.mal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function copiarTexto() {
     const t = textoParaMandar();
@@ -310,12 +418,7 @@ export function Cierre({ filas, fuera, desde, hasta, turnos, rotulo, cerrar }: P
   }
 
   /* Lo que dice el botón depende de lo que DE VERDAD pasó. */
-  const rotuloCopia = armando ? "Armando…"
-    : copiado === "compartido" ? "¡Enviada!"
-    : copiado === "copiado" ? "¡Copiada!"
-    : copiado === "bajado" ? "Descargada"
-    : copiado === "texto" ? "Texto copiado"
-    : "Copiar foto";
+  const armando = imagen.armando != null;
 
   /* Las dos tablas se dibujan igual arriba y dentro del acordeón: una
      sola función, para que no se arreglen por separado. */
@@ -362,17 +465,15 @@ export function Cierre({ filas, fuera, desde, hasta, turnos, rotulo, cerrar }: P
             {/* DOS BOTONES Y NO UNO: la foto es lo que se manda por
                 WhatsApp, y el texto sirve para pegarlo en un correo o
                 en una casilla donde una imagen no entra. */}
-            <button type="button" className={"tp-ci-bt ci-copiar" + (copiado ? " listo" : "")}
-                    onClick={copiarFoto} disabled={armando}>
-              {copiado && copiado !== "texto"
-                ? <svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-                : <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="8.5" cy="10" r="1.6" /><path d="M21 16l-5-5-6 6" /></svg>}
-              <span className="texto">{rotuloCopia}</span>
+            <button type="button" className="tp-ci-bt ci-copiar" onClick={() => imagen.abrir("dashboard")} disabled={armando}
+                    title="Copiar el cierre como imagen: hojas «Cierre» y «Por placa»">
+              <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="8.5" cy="10" r="1.6" /><path d="M21 16l-5-5-6 6" /></svg>
+              <span className="texto">{armando ? "Armando…" : "Copiar foto"}</span>
             </button>
             <button type="button" className="tp-ci-bt ci-copiar" onClick={copiarTexto}
                     title="Copiar el cierre como texto">
               <svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="1.5" /><path d="M6 15H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v1" /></svg>
-              <span className="texto">Texto</span>
+              <span className="texto">{copiado === "texto" ? "Texto copiado" : "Texto"}</span>
             </button>
             <button type="button" className="tp-ci-bt" onClick={() => window.print()}>
               <svg viewBox="0 0 24 24"><path d="M7 9V4h10v5" /><rect x="4" y="9" width="16" height="7" rx="1.5" /><path d="M7 16h10v4H7z" /></svg>
@@ -506,39 +607,22 @@ export function Cierre({ filas, fuera, desde, hasta, turnos, rotulo, cerrar }: P
               </div>
             )}
 
-          {/* ─ POR PLACA ─ */}
+          {/* ─ POR PLACA: LA MATRIZ (placa × tipo de viaje) y, cerrada, la ruta de cada una ─ */}
           {porPlaca.length > 0 && (
             <>
               <div className="tp-ci-sec">
                 <b>Por placa</b>
                 <span>
-                  {porPlaca.length} placa{porPlaca.length === 1 ? "" : "s"}, sus viajes en orden de hora
+                  {porPlaca.length} placa{porPlaca.length === 1 ? "" : "s"} × tipo de viaje
                   {nSaltos > 0 && <> · <em className="ci-salto-n">{nSaltos} salto{nSaltos === 1 ? "" : "s"} de ruta</em></>}
                 </span>
+                {botonesPlaca}
               </div>
-              <div className="tp-ci-placas">
-                {porPlaca.map((g) => (
-                  <div className="ci-placa" key={g.clave}>
-                    <div className="ci-placa-cab">
-                      <b>{g.placa}</b>
-                      <span>{g.vs.length} viaje{g.vs.length === 1 ? "" : "s"} · carga {nf.format(g.carga)}</span>
-                    </div>
-                    <ol>
-                      {g.vs.map((v, i) => (
-                        <li key={v.id} className={g.saltos[i] ? "salto" : undefined}>
-                          {g.saltos[i] && (
-                            <span className="ci-salto">Había llegado a {g.saltos[i]}: falta un viaje o la ruta está mal</span>
-                          )}
-                          <span className="h">{v.hora ? hhmm(v.hora) : "—"}{desde !== hasta && ` · ${ddmm(v.fecha)}`}</span>
-                          <span className="r">{(v.origen_nombre ?? v.origen ?? "—")} → {(v.destino_nombre ?? v.destino ?? "—")}</span>
-                          <span className={"d" + (docDe(v).sin ? " sin" : "")}>{docDe(v).txt}</span>
-                          <span className="t">{v.tipo_nombre ?? v.tipo ?? "—"}{v.vacio ? " · vacío" : v.carga != null ? ` · ${nf.format(v.carga)}` : ""}</span>
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                ))}
-              </div>
+              {tablaMatriz}
+              <details className="tp-ci-rutas">
+                <summary>La ruta de cada placa, en orden de hora{nSaltos > 0 ? ` · ${nSaltos} salto${nSaltos === 1 ? "" : "s"}` : ""}</summary>
+                {rutasPlaca(false)}
+              </details>
             </>
           )}
           <div className="tp-ci-fin">{pie}</div>
@@ -581,23 +665,12 @@ export function Cierre({ filas, fuera, desde, hasta, turnos, rotulo, cerrar }: P
           {porPlaca.length > 0 && (
             <details className="tp-ci-acor">
               <summary>Por placa<em>{porPlaca.length}{nSaltos ? ` · ${nSaltos} salto${nSaltos === 1 ? "" : "s"}` : ""} ›</em></summary>
-              <div className="tp-ci-placas">
-                {porPlaca.map((g) => (
-                  <div className="ci-placa" key={g.clave}>
-                    <div className="ci-placa-cab"><b>{g.placa}</b><span>{g.vs.length} · carga {nf.format(g.carga)}</span></div>
-                    <ol>
-                      {g.vs.map((v, i) => (
-                        <li key={v.id} className={g.saltos[i] ? "salto" : undefined}>
-                          {g.saltos[i] && <span className="ci-salto">Había llegado a {g.saltos[i]}</span>}
-                          <span className="h">{v.hora ? hhmm(v.hora) : "—"}</span>
-                          <span className="r">{(v.origen_nombre ?? v.origen ?? "—")} → {(v.destino_nombre ?? v.destino ?? "—")}</span>
-                          <span className={"d" + (docDe(v).sin ? " sin" : "")}>{docDe(v).txt}</span>
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                ))}
-              </div>
+              <div className="tp-ci-mbar">{botonesPlaca}</div>
+              {tablaMatriz}
+              <details className="tp-ci-rutas">
+                <summary>La ruta de cada placa</summary>
+                {rutasPlaca(true)}
+              </details>
             </details>
           )}
 
@@ -612,12 +685,13 @@ export function Cierre({ filas, fuera, desde, hasta, turnos, rotulo, cerrar }: P
             {/* COPIAR ES LO QUE MÁS SE USA DESDE EL CELULAR: el turno se
                 manda por WhatsApp, no se imprime. Por eso se lleva el
                 botón grande y del color del tema. */}
-            <button type="button" onClick={copiarFoto} disabled={armando}>
-              {copiado || armando ? rotuloCopia : "Enviar foto"}
+            <button type="button" onClick={() => imagen.abrir("dashboard")} disabled={armando}>
+              {armando ? "Armando…" : "Enviar foto"}
             </button>
           </div>
         </div>
       </section>
+      {imagen.vista}
     </div>
   );
 }
