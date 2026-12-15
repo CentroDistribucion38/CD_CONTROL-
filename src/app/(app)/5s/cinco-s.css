@@ -664,3 +664,33 @@ button.s5-zona-chip:hover { border-color: var(--s5-amarillo); background: var(--
   .fp-zona canvas { height: 200px }
   .cf-caja.fp-caja { padding: 18px 16px 16px }
 }
+
+/* INSPECCIONAR · LOS MÓDULOS DE LA CALLE: se tocan varios y se marcan juntos. Blanco con línea ámbar; ✓ verde, ✗ rojo. */
+.s5-mod { padding: 14px 18px; background: #fff; border: 1px solid var(--s5-linea); border-left: 4px solid var(--s5-amarillo) }
+.s5-mod > header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px }
+.s5-mod > header span { font: 700 11px var(--s5-texto); letter-spacing: .14em; text-transform: uppercase; color: var(--s5-gris) }
+.s5-mod > header b { font: 900 26px var(--s5-titulo); letter-spacing: -.02em; font-variant-numeric: tabular-nums }
+.s5-mod > header b.ok { color: #0F7A4A }
+.s5-mod > header b.bajo { color: var(--s5-rojo) }
+.s5-mod > small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--s5-gris) }
+.s5-mod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px; margin-top: 12px }
+.s5-mod-grid button { position: relative; min-height: 44px; padding: 0 4px; border: 1.5px solid var(--s5-linea); background: #fff; font: 800 13px var(--s5-texto); color: var(--s5-tinta); cursor: pointer; font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: transparent; user-select: none }
+.s5-mod-grid button i { position: absolute; top: 2px; right: 4px; font-style: normal; font-size: 11px; font-weight: 900 }
+.s5-mod-grid button.ok { background: #E8F5EE; border-color: #0F7A4A; color: #0B5C38 }
+.s5-mod-grid button.mal { background: var(--s5-rojo-suave); border-color: var(--s5-rojo); color: #7A0A1C }
+.s5-mod-grid button.sel { outline: 3px solid var(--s5-amarillo); outline-offset: -1px; box-shadow: inset 0 -4px 0 var(--s5-amarillo) }
+.s5-mod-grid button:focus-visible { outline: 2px solid var(--s5-tinta); outline-offset: 2px }
+.s5-mod-acc { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px }
+.s5-mod-acc .s5-bt.ok { border-color: #0F7A4A; color: #0B5C38 }
+.s5-mod-acc .s5-bt.ok:not(:disabled) { background: #E8F5EE }
+.s5-mod-acc .s5-bt.mal { border-color: var(--s5-rojo); color: var(--s5-rojo) }
+.s5-mod-acc .s5-bt.mal:not(:disabled) { background: var(--s5-rojo-suave) }
+.s5-mod-acc .s5-bt.plano { border-color: var(--s5-linea); color: var(--s5-gris) }
+@media (max-width: 640px) {
+  .s5-mod { padding: 12px 14px }
+  .s5-mod-grid { grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)) }
+  /* En el celular, los botones de marcar quedan a la mano: dos grandes lado a lado. */
+  .s5-mod-acc { display: grid; grid-template-columns: 1fr 1fr }
+  .s5-mod-acc .s5-bt { min-height: 48px; white-space: normal }
+  .s5-mod-acc .s5-bt:first-child { grid-column: 1 / -1 }
+}
