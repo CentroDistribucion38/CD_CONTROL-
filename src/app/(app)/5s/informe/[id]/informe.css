@@ -144,6 +144,10 @@
 .i5-fir div { height: 88px; display: flex; flex-direction: column; justify-content: flex-end; padding: 6px 8px; border-left: 1px solid var(--i5-linea); font-size: 9.5px }
 .i5-fir div:first-child { border-left: 0 }
 .i5-fir.dos { grid-template-columns: repeat(2, 1fr) }
+/* UNA SOLA FIRMA, la del auditor, hecha en la pantalla: media hoja, la imagen sobre la línea. */
+.i5-fir.uno { grid-template-columns: minmax(0, 1fr); width: 50% }
+.i5-fir.uno div { height: 104px }
+.i5-fir.uno img { flex: 1 1 auto; min-height: 0; max-width: 100%; object-fit: contain; object-position: left bottom; margin-bottom: 2px }
 .i5-fir div { gap: 2px }
 .i5-fir b { border-top: 1px solid #141414; padding-top: 4px }
 
