@@ -15,6 +15,8 @@ export type DatosInforme = {
   cargo: string | null; anterior: number | null; numero: string;
   /** El formato de la inspección (5S, PTL…) con sus secciones. Sin él, 5S. */
   formato?: Formato5S;
+  /** La firma del auditor (imagen hecha en la pantalla al guardar). Sin ella, la línea para firmar. */
+  firma?: string | null;
 };
 
 export type Bloque =
@@ -72,8 +74,8 @@ export function armarHojas(d: DatosInforme): Bloque[][] {
   for (let i = 0; i < fotos.length; i += 2) piezas.push({ alto: 238, b: { k: "fotos", fotos: fotos.slice(i, i + 2) }, junta: "fotos" });
   piezas.push({ alto: 34, b: { k: "titulo", n: 6, t: "Observaciones del auditor" } });
   piezas.push({ alto: 24 + largo(d.insp.nota, 110) * 16, b: { k: "obs" } });
-  piezas.push({ alto: 34, b: { k: "titulo", n: 7, t: "Firmas" } });
-  piezas.push({ alto: 104, b: { k: "firmas" } });
+  piezas.push({ alto: 34, b: { k: "titulo", n: 7, t: "Firma del auditor" } });
+  piezas.push({ alto: 114, b: { k: "firmas" } });
 
   /* A LAS HOJAS. Un título nunca queda solo al final de una hoja: se va con lo que titula. */
   const hojas: Bloque[][] = [[]];

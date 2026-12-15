@@ -21,6 +21,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useAvisos } from "@/components/Aviso";
 import { useConfirmar } from "@/components/Confirmar";
 import { sellar, type Foto } from "@/lib/evidencia";
+import { FirmaPad } from "@/components/FirmaPad";
 import {
   FORMATO_5S, SEVERIDADES, checklistDe, cumplimiento, pct, semanaIso, hoyCo,
   type Area5S, type Formato5S, type Punto5S, type Zona5S, type Responsable5S, type UsuarioApp, type Resultado, type Severidad,
@@ -55,6 +56,8 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
   const [guardando, setGuardando] = useState(false);
   const [hecha, setHecha] = useState<{ id: string; area: string; pct: number; meta: number } | null>(null);
   const [verFaltas, setVerFaltas] = useState(false);
+  /* LA FIRMA DEL AUDITOR: al tocar Guardar (con todo respondido) se abre el recuadro y se firma en la pantalla. */
+  const [pideFirma, setPideFirma] = useState(false);
   const camara = useRef<HTMLInputElement>(null);
   const fotoPara = useRef<string | null>(null);
   const contador = useRef(1);
@@ -342,13 +345,30 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
     );
   }
 
-  async function guardar() {
+  /* El nombre del auditor que firma: el de la programada (o quien entró a la app). */
+  function opcAudNombre() {
+    return prog?.auditor ?? personas.find((o) => o.valor === audSel)?.etiqueta ?? (auditor || "Auditor");
+  }
+
+  function pedirGuardar() {
     if (!area || !prog) return;
     if (!listo) { setVerFaltas(true); if (faltas[0]) irA(faltas[0].id); return }
+    setPideFirma(true);
+  }
+
+  async function guardar(firma: Blob) {
+    if (!area || !prog || !listo) return;
     setGuardando(true);
     const sb = createClient();
     const id = crypto.randomUUID();
     const subidas: string[] = [];
+    /* LA FIRMA va con la inspección (su carpeta), y el informe la pone en su sitio. */
+    {
+      const ruta = `${id}/firma-auditor.png`;
+      const { error } = await sb.storage.from("cinco-s").upload(ruta, firma, { contentType: "image/png" });
+      if (error) { setGuardando(false); avisar.mal(`No subió la firma: ${error.message}. No se guardó nada; vuelve a intentar.`); return }
+      subidas.push(ruta);
+    }
     /* PRIMERO LAS FOTOS (con la ruta de la inspección), DESPUÉS LA INSPECCIÓN: la base revisa que las que exige estén. */
     const fotosDe: Record<string, { ruta: string; bytes: number }[]> = {};
     for (const p of lista) {
@@ -388,6 +408,7 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
       },
     });
     setGuardando(false);
+    setPideFirma(false);
     if (error) {
       if (subidas.length) await sb.storage.from("cinco-s").remove(subidas);
       avisar.mal(/s5_guardar|schema cache/i.test(error.message)
@@ -610,8 +631,8 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
           )}
           {todoNA && <div className="s5-m-faltas"><p>Todo quedó en N/A: no hay nada que calificar.</p></div>}
           {puedeEditar ? (
-            <button type="button" className="s5-bt osc s5-guardar" onClick={guardar} disabled={guardando || !area || lista.length === 0}>
-              {guardando ? "Guardando…" : listo ? "Guardar inspección" : `Guardar · ${respondidos}/${lista.length}`}
+            <button type="button" className="s5-bt osc s5-guardar" onClick={pedirGuardar} disabled={guardando || !area || lista.length === 0}>
+              {guardando ? "Guardando…" : listo ? "Firmar y guardar" : `Guardar · ${respondidos}/${lista.length}`}
             </button>
           ) : (
             <p className="s5-m-nota">Tu rol puede ver esta pantalla pero no guardar inspecciones.</p>
@@ -619,6 +640,10 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
         </aside>
       </div>
       )}
+
+      <FirmaPad abierto={pideFirma} rol="Auditor" ocupado={guardando}
+                nombre={opcAudNombre()} cargo={cargoDe.get(audSel) ?? null}
+                onCancelar={() => setPideFirma(false)} onFirmar={(b) => guardar(b)} />
 
       <input ref={camara} type="file" accept="image/*" capture="environment" hidden onChange={tomarFoto} />
     </div>

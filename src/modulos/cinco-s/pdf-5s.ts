@@ -9,7 +9,7 @@
  *
  * Mismo formato que la pantalla: encabezado de calidad en cada hoja (logo, título, código, versión, fecha,
  * página X de N), 1 datos generales, 2 resultado (bloque grande + barras por S), 3 matriz, 4 hallazgos y plan de
- * acción, 5 registro fotográfico, 6 observaciones, 7 firmas (Supervisor OL y Warehouse Supervisor ABI).
+ * acción, 5 registro fotográfico, 6 observaciones, 7 firma del auditor (la que hizo en la pantalla).
  */
 import type { jsPDF as JsPDF } from "jspdf";
 import { FORMATO_5S, type ClaveS, type ItemInspeccion } from "./cinco-s";
@@ -43,6 +43,16 @@ async function recortar(url: string, w: number, h: number): Promise<string | nul
     return c.toDataURL("image/jpeg", 0.92);
   } catch { return null }
 }
+/** La firma del auditor como PNG (con su transparencia) para meterla en el PDF. */
+async function firmaPng(url: string): Promise<string | null> {
+  try {
+    const r = await fetch(url);
+    if (!r.ok) return null;
+    const b = await r.blob();
+    return await new Promise<string | null>((ok) => { const f = new FileReader(); f.onload = () => ok(typeof f.result === "string" ? f.result : null); f.onerror = () => ok(null); f.readAsDataURL(b) });
+  } catch { return null }
+}
+
 async function logo(): Promise<string | null> {
   try {
     const r = await fetch("/marca/logo-bavaria.png");
@@ -61,6 +71,7 @@ export async function pdfInforme5S(JsPDFc: typeof JsPDF, d: DatosInforme, genera
   const num = new Map(items.map((x, i) => [x.id, i + 1]));
   const gen = `${generado.toLocaleDateString("es-CO")} ${generado.toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" })}`;
   const imgLogo = await logo();
+  const imgFirma = d.firma ? await firmaPng(d.firma) : null;
   const nAntes = d.fotos.filter((f) => f.momento !== "despues").length;
   const corta = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}`;
 
@@ -314,17 +325,21 @@ export async function pdfInforme5S(JsPDFc: typeof JsPDF, d: DatosInforme, genera
     y += h;
   }
 
-  /* ================= 7. FIRMAS ================= */
-  seccion(7, "Firmas", 74);
+  /* ================= 7. FIRMA DEL AUDITOR (la que hizo en la pantalla al guardar) ================= */
+  seccion(7, "Firma del auditor", 84);
   {
-    const fw = ANCHO / 2, h = 70;
-    [["Supervisor OL", insp.firma_ol ?? ""], ["Warehouse Supervisor ABI", insp.firma_abi ?? ""]].forEach(([rol, nombre], i) => {
-      const x = MX + i * fw;
-      caja(x, y, fw, h, undefined, LINEA);
-      trazo(TINTA, 0.8); doc.line(x + 10, y + h - 26, x + fw - 10, y + h - 26);
-      if (nombre) texto(nombre, x + 10, y + h - 17, { tam: 8, b: true });
-      texto(rol, x + 10, y + h - 7, { tam: 7.5, c: [55, 65, 81] });
-    });
+    const fw = ANCHO / 2, h = 80;
+    caja(MX, y, fw, h, undefined, LINEA);
+    if (imgFirma) {
+      /* La firma, sin deformarla, en el espacio sobre la línea. */
+      const p = doc.getImageProperties(imgFirma);
+      const maxW = fw - 20, maxH = h - 34;
+      const k = Math.min(maxW / p.width, maxH / p.height);
+      doc.addImage(imgFirma, "PNG", MX + 10, y + 4, p.width * k, p.height * k, "firma", "FAST");
+    }
+    trazo(TINTA, 0.8); doc.line(MX + 10, y + h - 26, MX + fw - 10, y + h - 26);
+    if (insp.auditor_nombre) texto(insp.auditor_nombre, MX + 10, y + h - 17, { tam: 8, b: true });
+    texto("Auditor" + (insp.auditor_cargo ? ` · ${insp.auditor_cargo}` : ""), MX + 10, y + h - 7, { tam: 7.5, c: [55, 65, 81] });
     y += h;
   }
 
