@@ -613,3 +613,11 @@ button.s5-zona-chip:hover { border-color: var(--s5-amarillo); background: var(--
 .s5-calle li button.hecha i { margin-right: 4px; font-style: normal }
 .s5-calle li button:disabled { cursor: default; opacity: .85 }
 .s5-calle li button:focus-visible { outline: 2px solid var(--s5-amarillo); outline-offset: 2px }
+
+/* CRONOGRAMA · qué se evalúa (5S / PTL) en cada barra y en «Lo que viene». */
+.s5-g-bar em.tipo { margin-right: 4px; padding: 0 4px; font: 900 10px/1.5 var(--s5-texto); font-style: normal; letter-spacing: .04em; background: rgba(0, 0, 0, .1) }
+.s5-g-bar.hecha em.tipo, .s5-g-bar.vencida em.tipo { background: rgba(255, 255, 255, .2) }
+.s5-g-bar > span.ini2 { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; line-height: 1.05; overflow: hidden }
+.s5-g-bar > span.ini2 em { font: 900 9px var(--s5-texto); font-style: normal; letter-spacing: .02em }
+.s5-g-bar > span.ini2 i { font: 800 9.5px var(--s5-texto); font-style: normal }
+.s5-chip.tipo { background: #1b1b1b; color: #fff }
