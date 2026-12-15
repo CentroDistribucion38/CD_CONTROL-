@@ -233,16 +233,16 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
     });
   }
 
-  /* EL BLOQUE DE LA CALLE: en el computador va arriba del marcador; en el celular, arriba del checklist (el marcador
-     del celular es la barra de abajo). Solo se escogen calles que NO se han evaluado esta semana; las evaluadas
-     quedan en una sola línea con su ✓, sin botones, para que no se vea enredado. */
-  function bloqueCalle(donde: "en-marcador" | "arriba") {
+  /* EL BLOQUE DE LA CALLE: va justo después de escoger 5S o PTL y antes de todo lo demás, en el orden del proceso
+     (qué se evalúa → qué calle → la inspección). Solo se escogen calles que NO se han evaluado esta semana; las
+     evaluadas quedan en una sola línea con su ✓, sin botones, para que no se vea enredado. */
+  function bloqueCalle() {
     if (!calle || !callesHechas) return null;
     const hechas = ordenSemana.filter((z) => hechasSet.has(z.nombre));
     const opciones = pendientesSem.length ? pendientesSem : ordenSemana;
     return (
-      <section className={"s5-calle " + donde} aria-label="Calle a evaluar">
-        <span>Calle a evaluar</span>
+      <section className="s5-calle" aria-label="Calle a evaluar">
+        <span>Calle a evaluar{area ? " · " + area.nombre : ""}</span>
         <b>{calle.nombre}</b>
         <small>Semana S{semanaIso(fecha)} · {hechas.length} de {ordenSemana.length} evaluadas{pendientesSem.length === 0 ? " · ya se cubrieron todas" : ""}</small>
         {opciones.length > 1 && (
@@ -361,6 +361,8 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
         </div>
       )}
 
+      {bloqueCalle()}
+
       {hecha && (
         <div className={"s5-hecha " + (hecha.pct >= hecha.meta ? "sobre" : "bajo")} role="status">
           <b>{pct(hecha.pct)}</b>
@@ -402,8 +404,6 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
                  onChange={(e) => setAudCargo(e.target.value)} />
         </div>
       </section>
-
-      {bloqueCalle("arriba")}
 
       <div className="s5-trabajo">
         {/* EL CHECKLIST, por S. */}
@@ -523,7 +523,6 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
 
         {/* EL MARCADOR: lo que va dando, contra la meta del área. */}
         <aside className={"s5-marcador " + estado} aria-label="Marcador de la inspección">
-          {bloqueCalle("en-marcador")}
           <div className="s5-m-top">
             <span>Cumplimiento</span>
             <b>{pct(total)}</b>

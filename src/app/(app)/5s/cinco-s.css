@@ -612,12 +612,14 @@ button.s5-zona-chip:hover { border-color: var(--s5-amarillo); background: var(--
 .s5-calle-opc button:focus-visible { outline: 2px solid var(--s5-amarillo); outline-offset: 2px }
 .s5-calle-hechas { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 10px 0 0; font: 700 12.5px var(--s5-texto); color: var(--s5-gris) }
 .s5-calle-hechas i { margin-right: 3px; font-style: normal; color: #0F7A4A; font-weight: 900 }
-.s5-calle.en-marcador { padding: 0 0 14px; border-bottom: 1px solid var(--s5-linea) }
-.s5-calle.arriba { display: none }
-@media (max-width: 1100px) {
-  .s5-calle.en-marcador { display: none }
-  .s5-calle.arriba { display: block; margin: 0 0 14px; padding: 14px 16px; background: #fff; border: 1px solid var(--s5-linea); border-left: 4px solid var(--s5-amarillo) }
-  .s5-calle.arriba > b { font-size: 30px }
+.s5-calle { padding: 14px 18px; background: #fff; border: 1px solid var(--s5-linea); border-left: 4px solid var(--s5-amarillo) }
+@media (max-width: 640px) {
+  .s5-calle { padding: 12px 14px }
+  .s5-calle > b { font-size: 30px }
+  /* En el celular, 5S y PTL van lado a lado y sin la explicación larga: un toque y sigue la calle. */
+  .s5-formatos { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
+  .s5-formatos button { min-height: 52px; justify-content: center; padding: 10px 12px }
+  .s5-formatos button small { display: none }
 }
 
 /* CRONOGRAMA · qué se evalúa (5S / PTL) en cada barra y en «Lo que viene». */
