@@ -11,7 +11,7 @@
  */
 import { PALETA_MARCA, type Paleta } from "@/modulos/rotlinea/hoja";
 import { BORDE, FONDO, FOTO, GRIS, HUECO, MARGEN, cabecera, espaciado, letra, pie, recortar } from "@/modulos/foto";
-import { ESTADOS, type EstadoProg, type Programada5S } from "./cinco-s";
+import { ESTADOS, iniciales, type EstadoProg, type Programada5S } from "./cinco-s";
 
 const CARBON = "#3B3B3B", ROJO = "#C8102E", AMARILLO = "#FFC300", OCRE = "#B58200";
 const DIA = 86400000;
@@ -46,7 +46,7 @@ export function dibujarCrono5S(d: DatosCrono, o: { logo?: CanvasImageSource | nu
   const Y0 = 106, HK = 128, Y1 = Y0 + HK + G;
   const CAB = 96; // meses + semanas + días
   const base = d.grupos.reduce((t, g) => t + g.carriles * CARRIL + PAD * 2, 0);
-  const H = Math.max(FOTO.alto, Y1 + 56 + CAB + base + 26 + 40);
+  const H = Math.max(FOTO.alto, Y1 + 56 + CAB + base + 26 + 40 + 26);
   /* CON POCAS FILAS, CADA FILA CRECE hasta llenar el panel (sin pasar de 120): nada de media imagen vacía. */
   const libre = H - (Y1 + 48 + CAB) - 26 - 40 - base;
   const extra = d.grupos.length ? Math.max(0, Math.min(libre / d.grupos.length, 120 - (CARRIL + PAD * 2))) : 0;
@@ -138,6 +138,7 @@ export function dibujarCrono5S(d: DatosCrono, o: { logo?: CanvasImageSource | nu
   espaciado(ctx, d.porArea ? "ÁREA" : "AUDITOR", M + 16, yf - 18, 1.4);
 
   /* Las filas. */
+  const usadas = new Map<string, string>();
   let y = yf;
   for (const g of d.grupos) {
     const alto = altoDe(g);
@@ -167,9 +168,12 @@ export function dibujarCrono5S(d: DatosCrono, o: { logo?: CanvasImageSource | nu
       const adentro = bw - (tx - bx) - wp > 30 && ctx.measureText(etiqueta).width <= bw - (tx - bx) - wp - 8;
       if (adentro) ctx.fillText(etiqueta, tx, by + bh / 2);
       else {
-        /* NO CABE ADENTRO: el nombre (y el %) va al lado de la barra, en tinta. Una auditoría de un día también dice quién. */
-        letra(ctx, 800, 13); ctx.fillStyle = TINTA;
-        ctx.fillText(etiqueta + (pctTxt ? ` · ${pctTxt}` : ""), bx + bw + 8, by + bh / 2);
+        /* NO CABE ADENTRO: las iniciales DENTRO de la barra (antes el nombre iba al lado y se montaban unos
+           encima de otros). Abajo, la línea «Iniciales» dice quién es quién. */
+        const ini = iniciales(etiqueta);
+        letra(ctx, 800, 12);
+        if (ctx.measureText(ini).width <= bw - 6) { ctx.textAlign = "center"; ctx.fillText(ini, bx + bw / 2, by + bh / 2) }
+        usadas.set(etiqueta, ini);
       }
       if (pctTxt && adentro) {
         letra(ctx, 900, 14); ctx.fillStyle = b.meta != null && b.cumplimiento! < b.meta ? "#FFB4BE" : "#fff"; ctx.textAlign = "right";
@@ -190,6 +194,19 @@ export function dibujarCrono5S(d: DatosCrono, o: { logo?: CanvasImageSource | nu
   if (d.hoy >= d.inicio && d.hoy <= fin) {
     const hx = xDia(d.hoy) + px / 2;
     ctx.fillStyle = OCRE; ctx.fillRect(hx - 1, yc + 92, 2.5, yf - yc - 92 + filasAlto);
+  }
+
+  /* QUIÉN ES QUIÉN: las iniciales que salieron en las barras, con el nombre completo (debajo del Gantt). */
+  if (usadas.size) {
+    letra(ctx, 600, 13); ctx.textAlign = "left";
+    let lx = x0, ly = yf + filasAlto + 22;
+    ctx.fillStyle = GRIS; ctx.fillText("INICIALES", lx, ly); lx += ctx.measureText("INICIALES").width + 14;
+    for (const [n, i] of [...usadas.entries()].sort((a, b) => a[1].localeCompare(b[1]))) {
+      const tramo = `${i} ${n}`;
+      if (lx + ctx.measureText(tramo).width > W - M - 16) break;
+      letra(ctx, 800, 13); ctx.fillStyle = TINTA; ctx.fillText(i, lx, ly); lx += ctx.measureText(i).width + 5;
+      letra(ctx, 500, 13); ctx.fillStyle = GRIS; ctx.fillText(n, lx, ly); lx += ctx.measureText(n).width + 16;
+    }
   }
 
   pie(ctx, W, H, o.generado ?? new Date(), "5S · CRONOGRAMA");
