@@ -600,19 +600,25 @@ button.s5-zona-chip:hover { border-color: var(--s5-amarillo); background: var(--
 .s5-ver-panel input { width: 16px; height: 16px; accent-color: #1b1b1b; flex: none }
 .s5-ver-panel p { margin: 0; padding: 8px 12px 10px; border-top: 1px solid var(--s5-linea); font-size: 11.5px; color: var(--s5-gris) }
 
-/* INSPECCIONAR · LA CALLE A EVALUAR (arriba del marcador): la calle de hoy en grande y las de la semana en fichas. */
-.s5-calle { padding: 0 0 14px; border-bottom: 1px solid var(--s5-linea) }
+/* INSPECCIONAR · LA CALLE A EVALUAR: la de hoy en grande; para cambiarla, solo las que faltan esta semana;
+   las ya evaluadas en una sola línea con su ✓. En el computador va en el marcador; en el celular, arriba del checklist. */
 .s5-calle > span { display: block; font: 700 11px var(--s5-texto); letter-spacing: .14em; text-transform: uppercase; color: var(--s5-gris) }
 .s5-calle > b { display: inline-block; margin-top: 6px; padding: 4px 14px; background: var(--s5-amarillo); font: 900 34px/1.05 var(--s5-titulo); letter-spacing: -.02em; color: #1b1b1b }
 .s5-calle > small { display: block; margin-top: 8px; font-size: 12px; color: var(--s5-gris) }
-.s5-calle ul { display: flex; flex-wrap: wrap; gap: 5px; margin: 10px 0 0; padding: 0; list-style: none }
-.s5-calle li button { min-width: 38px; min-height: 30px; padding: 0 8px; border: 1.5px solid var(--s5-linea); background: #fff; font: 800 12px var(--s5-texto); color: var(--s5-tinta); cursor: pointer }
-.s5-calle li button:hover:not(:disabled) { border-color: var(--s5-tinta) }
-.s5-calle li button.esta { border-color: var(--s5-tinta); background: var(--s5-crema); box-shadow: inset 0 -3px 0 var(--s5-amarillo) }
-.s5-calle li button.hecha { background: var(--s5-carbon); border-color: var(--s5-carbon); color: #fff }
-.s5-calle li button.hecha i { margin-right: 4px; font-style: normal }
-.s5-calle li button:disabled { cursor: default; opacity: .85 }
-.s5-calle li button:focus-visible { outline: 2px solid var(--s5-amarillo); outline-offset: 2px }
+.s5-calle-opc { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px }
+.s5-calle-opc button { min-width: 44px; min-height: 38px; padding: 0 10px; border: 1.5px solid var(--s5-linea); background: #fff; font: 800 13px var(--s5-texto); color: var(--s5-tinta); cursor: pointer }
+.s5-calle-opc button:hover { border-color: var(--s5-tinta) }
+.s5-calle-opc button.on { border-color: var(--s5-tinta); background: var(--s5-crema); box-shadow: inset 0 -3px 0 var(--s5-amarillo) }
+.s5-calle-opc button:focus-visible { outline: 2px solid var(--s5-amarillo); outline-offset: 2px }
+.s5-calle-hechas { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 10px 0 0; font: 700 12.5px var(--s5-texto); color: var(--s5-gris) }
+.s5-calle-hechas i { margin-right: 3px; font-style: normal; color: #0F7A4A; font-weight: 900 }
+.s5-calle.en-marcador { padding: 0 0 14px; border-bottom: 1px solid var(--s5-linea) }
+.s5-calle.arriba { display: none }
+@media (max-width: 1100px) {
+  .s5-calle.en-marcador { display: none }
+  .s5-calle.arriba { display: block; margin: 0 0 14px; padding: 14px 16px; background: #fff; border: 1px solid var(--s5-linea); border-left: 4px solid var(--s5-amarillo) }
+  .s5-calle.arriba > b { font-size: 30px }
+}
 
 /* CRONOGRAMA · qué se evalúa (5S / PTL) en cada barra y en «Lo que viene». */
 .s5-g-bar em.tipo { margin-right: 4px; padding: 0 4px; font: 900 10px/1.5 var(--s5-texto); font-style: normal; letter-spacing: .04em; background: rgba(0, 0, 0, .1) }
