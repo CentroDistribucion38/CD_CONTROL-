@@ -28,8 +28,8 @@ import {
 } from "@/modulos/cinco-s/cinco-s";
 
 import { type OpcionSel } from "@/components/Selector";
-type Resp = { resultado: Resultado | null; severidad: Severidad; observacion: string; conNota: boolean; zona: string; fotos: (Foto & { k: number })[] };
-const VACIA: Resp = { resultado: null, severidad: "media", observacion: "", conNota: false, zona: "", fotos: [] };
+type Resp = { resultado: Resultado | null; severidad: Severidad; observacion: string; conNota: boolean; zona: string; fotos: (Foto & { k: number })[]; mods: string[] };
+const VACIA: Resp = { resultado: null, severidad: "media", observacion: "", conNota: false, zona: "", fotos: [], mods: [] };
 const RECORDAR = "s5-area";
 const RECORDAR_F = "s5-formato";
 /* La calle como la escribe el maestro de ubicaciones: sin tildes y en mayúsculas («BAHÍA» = «BAHIA»). */
@@ -215,8 +215,8 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
   /* LOS MÓDULOS DE LA CALLE (del maestro de ubicaciones de la bodega: A → 01…36, H, PASILLO, TÚNEL). Se tocan varios
      y se marcan juntos «Cumplen» o «No cumplen»; así se recorre la calle rápido. Lo que no se marca no se evaluó. */
   const [modulosPorCalle, setModulosPorCalle] = useState<Map<string, string[]> | null>(null);
-  const [modSel, setModSel] = useState<Set<string>>(new Set());
-  const [modRes, setModRes] = useState<Record<string, boolean>>({});
+  /* Los módulos que se van a revisar (se tocan arriba); en cada ítem, «No cumple» dice en cuáles de ellos falla. */
+  const [modRev, setModRev] = useState<Set<string>>(new Set());
   useEffect(() => {
     let vivo = true;
     (async () => {
@@ -237,16 +237,21 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
     return () => { vivo = false };
   }, []);
   const modulos = calle && modulosPorCalle ? modulosPorCalle.get(normCalle(calle.nombre)) ?? [] : [];
-  useEffect(() => { setModSel(new Set()); setModRes({}) }, [calle?.nombre, areaId]);
-  const modEval = modulos.filter((m) => m in modRes);
-  const modOk = modEval.filter((m) => modRes[m]).length;
-  const modMal = modEval.filter((m) => !modRes[m]);
+  useEffect(() => { setModRev(new Set()) }, [calle?.nombre, areaId]);
+  const revisados = modulos.filter((m) => modRev.has(m));
+  /* Un módulo NO CUMPLE si algún ítem quedó «No cumple» en él; los demás revisados cumplen. */
+  const modMalSet = new Set(lista.flatMap((p) => { const x = resp[p.id]; return x?.resultado === "no_cumple" ? x.mods : [] }));
+  const modMal = revisados.filter((m) => modMalSet.has(m));
+  const modOk = revisados.length - modMal.length;
   function tocarModulo(m: string) {
-    setModSel((s) => { const n = new Set(s); if (n.has(m)) n.delete(m); else n.add(m); return n });
+    const quita = modRev.has(m);
+    setModRev((s) => { const n = new Set(s); if (quita) n.delete(m); else n.add(m); return n });
+    /* Si se quita de los revisados, sale también de los ítems donde estaba marcado. */
+    if (quita) setResp((rs) => Object.fromEntries(Object.entries(rs).map(([k, x]) => [k, x.mods.includes(m) ? { ...x, mods: x.mods.filter((y) => y !== m) } : x])));
   }
-  function marcarModulos(v: boolean | null) {
-    setModRes((r) => { const n = { ...r }; for (const m of modSel) { if (v === null) delete n[m]; else n[m] = v } return n });
-    setModSel(new Set());
+  function todosModulos(si: boolean) {
+    setModRev(si ? new Set(modulos) : new Set());
+    if (!si) setResp((rs) => Object.fromEntries(Object.entries(rs).map(([k, x]) => [k, x.mods.length ? { ...x, mods: [] } : x])));
   }
 
   const respondidos = lista.filter((p) => r(p.id).resultado).length;
@@ -264,7 +269,7 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
     const x = r(p.id);
     if (!x.resultado) return [{ id: p.id, que: "sin responder" }];
     const f: { id: string; que: string }[] = [];
-    if (x.resultado === "no_cumple" && !x.observacion.trim()) f.push({ id: p.id, que: "no cumple sin decir qué se encontró" });
+    if (x.resultado === "no_cumple" && !x.observacion.trim() && x.mods.length === 0) f.push({ id: p.id, que: revisados.length ? "no cumple sin decir en qué módulos" : "no cumple sin decir qué se encontró" });
     if (p.exige_foto && x.resultado !== "na" && x.fotos.length === 0) f.push({ id: p.id, que: "exige foto" });
     return f;
   });
@@ -369,36 +374,28 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
      evaluadas quedan en una sola línea con su ✓, sin botones, para que no se vea enredado. */
   function bloqueModulos() {
     if (!calle || modulos.length === 0) return null;
-    const pctMod = modEval.length ? Math.round((modOk / modEval.length) * 1000) / 10 : null;
-    const sinMarcar = modulos.filter((m) => !(m in modRes));
+    const pctMod = revisados.length ? Math.round((modOk / revisados.length) * 1000) / 10 : null;
     return (
       <section className="s5-mod" id="s5-modulos" aria-label={`Módulos de la calle ${calle.nombre}`}>
         <header>
-          <span>Módulos de la calle {calle.nombre} · toca varios y márcalos</span>
+          <span>Módulos de la calle {calle.nombre} · toca los que vas a revisar</span>
           <b className={pctMod == null ? "" : modMal.length ? "bajo" : "ok"}>{pctMod == null ? "—" : `${String(pctMod).replace(".", ",")} %`}</b>
         </header>
-        <small>{modEval.length} de {modulos.length} evaluados · {modOk} cumplen · {modMal.length} no cumplen{modMal.length ? ` (${modMal.join(", ")})` : ""}</small>
-        <div className="s5-mod-grid" role="group" aria-label="Módulos">
+        <small>{revisados.length} de {modulos.length} a revisar · {modOk} cumplen · {modMal.length} no cumplen{modMal.length ? ` (${modMal.join(", ")})` : ""} · en cada ítem, «No cumple» dice en qué módulos</small>
+        <div className="s5-mod-grid" role="group" aria-label="Módulos a revisar">
           {modulos.map((m) => {
-            const r = modRes[m];
+            const rev = modRev.has(m), mal = modMalSet.has(m);
             return (
-              <button key={m} type="button" aria-pressed={modSel.has(m)} disabled={guardando}
-                      className={(modSel.has(m) ? "sel " : "") + (r === true ? "ok" : r === false ? "mal" : "")}
-                      onClick={() => tocarModulo(m)}>
-                {m}{r === true ? <i aria-label="cumple">✓</i> : r === false ? <i aria-label="no cumple">✗</i> : null}
+              <button key={m} type="button" aria-pressed={rev} disabled={guardando}
+                      className={rev ? (mal ? "sel mal" : "sel ok") : ""} onClick={() => tocarModulo(m)}>
+                {m}{rev && (mal ? <i aria-label="no cumple">✗</i> : <i aria-label="cumple">✓</i>)}
               </button>
             );
           })}
         </div>
         <div className="s5-mod-acc">
-          <button type="button" className="s5-bt" disabled={!sinMarcar.length || guardando}
-                  onClick={() => setModSel(new Set(sinMarcar))}>Seleccionar los que faltan ({sinMarcar.length})</button>
-          <button type="button" className="s5-bt ok" disabled={!modSel.size || guardando} onClick={() => marcarModulos(true)}>✓ Cumplen{modSel.size ? ` · ${modSel.size}` : ""}</button>
-          <button type="button" className="s5-bt mal" disabled={!modSel.size || guardando} onClick={() => marcarModulos(false)}>✗ No cumplen{modSel.size ? ` · ${modSel.size}` : ""}</button>
-          {modSel.size > 0 && [...modSel].some((m) => m in modRes) && (
-            <button type="button" className="s5-bt plano" disabled={guardando} onClick={() => marcarModulos(null)}>Quitar marca</button>
-          )}
-          {modSel.size > 0 && <button type="button" className="s5-bt plano" onClick={() => setModSel(new Set())}>Deseleccionar</button>}
+          <button type="button" className="s5-bt" disabled={guardando || revisados.length === modulos.length} onClick={() => todosModulos(true)}>Todos ({modulos.length})</button>
+          <button type="button" className="s5-bt plano" disabled={guardando || !revisados.length} onClick={() => todosModulos(false)}>Ninguno</button>
         </div>
       </section>
     );
@@ -438,8 +435,8 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
   function pedirGuardar() {
     if (!area || !prog) return;
     if (!listo) { setVerFaltas(true); if (faltas[0]) irA(faltas[0].id); return }
-    if (calle && modulos.length && modEval.length === 0) {
-      avisar.mal(`Marca al menos un módulo de la calle ${calle.nombre} (Cumplen o No cumplen).`);
+    if (calle && modulos.length && revisados.length === 0) {
+      avisar.mal(`Toca los módulos de la calle ${calle.nombre} que revisaste (o «Todos»).`);
       document.getElementById("s5-modulos")?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
@@ -491,7 +488,9 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
             punto_id: p.id, resultado: x.resultado,
             severidad: x.resultado === "no_cumple" ? x.severidad : null,
             zona_id: x.resultado === "no_cumple" && x.zona ? x.zona : null,
-            observacion: (x.resultado === "no_cumple" || x.conNota ? x.observacion.trim() : "") || null,
+            observacion: (x.resultado === "no_cumple"
+              ? [x.mods.length ? `Módulo${x.mods.length === 1 ? "" : "s"} ${x.mods.join(", ")}` : "", x.observacion.trim()].filter(Boolean).join(" · ")
+              : x.conNota ? x.observacion.trim() : "") || null,
             fotos: fotosDe[p.id] ?? [],
           };
         }),
@@ -519,9 +518,9 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
       if (ec) avisar.mal(`La inspección quedó guardada, pero no se anotó la calle ${calle.nombre}: ${ec.message}`);
     }
     /* LOS MÓDULOS que se recorrieron, con su resultado (salen en el informe). */
-    if (calle && modEval.length) {
-      const { error: em } = await sb.from("s5_modulos_evaluados").insert(modEval.map((m) => ({
-        inspeccion_id: id, area_id: area.id, formato_id: formato.id || null, calle: calle.nombre, modulo: m, cumple: modRes[m], fecha,
+    if (calle && revisados.length) {
+      const { error: em } = await sb.from("s5_modulos_evaluados").insert(revisados.map((m) => ({
+        inspeccion_id: id, area_id: area.id, formato_id: formato.id || null, calle: calle.nombre, modulo: m, cumple: !modMalSet.has(m), fecha,
       })));
       if (em) avisar.mal(/s5_modulos_evaluados|schema cache/i.test(em.message)
         ? "La inspección quedó guardada. Falta correr 5S-modulos-por-calle.sql para guardar los módulos."
@@ -608,7 +607,7 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
                   const x = r(p.id);
                   const n = lista.indexOf(p) + 1;
                   const malFoto = verFaltas && p.exige_foto && x.resultado && x.resultado !== "na" && x.fotos.length === 0;
-                  const malObs = verFaltas && x.resultado === "no_cumple" && !x.observacion.trim();
+                  const malObs = verFaltas && x.resultado === "no_cumple" && !x.observacion.trim() && x.mods.length === 0;
                   const malResp = verFaltas && !x.resultado;
                   const compacta = x.resultado === "cumple" && !p.exige_foto && x.fotos.length === 0 && !x.conNota;
                   return (
@@ -649,6 +648,20 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
                                       onClick={() => poner(p.id, { severidad: v.v })}>{v.t}</button>
                             ))}
                           </div>
+                          {/* EN QUÉ MÓDULOS no cumple este ítem: se tocan varios de los que se están revisando. */}
+                          {revisados.length > 0 && (
+                            <div className={"s5-p-mods" + (malObs ? " falta" : "")} role="group" aria-label="Módulos donde no cumple">
+                              <span>No cumple en</span>
+                              {revisados.map((m) => {
+                                const on = x.mods.includes(m);
+                                return <button key={m} type="button" aria-pressed={on} className={on ? "on" : ""} disabled={guardando}
+                                               onClick={() => poner(p.id, { mods: on ? x.mods.filter((y) => y !== m) : [...x.mods, m].sort((a2, b2) => modulos.indexOf(a2) - modulos.indexOf(b2)) })}>{m}</button>;
+                              })}
+                              {revisados.length > 1 && x.mods.length < revisados.length && (
+                                <button type="button" className="todos" disabled={guardando} onClick={() => poner(p.id, { mods: [...revisados] })}>Todos</button>
+                              )}
+                            </div>
+                          )}
                           {/* EN QUÉ ZONA: «no cumple en Bodega 38» no dice adónde ir; «en la calle 3» sí. */}
                           {zonasArea.length > 0 && (
                             <select className="s5-zona" value={x.zona} aria-label="Zona" onChange={(e) => poner(p.id, { zona: e.target.value })}>
@@ -657,7 +670,7 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
                             </select>
                           )}
                           <textarea value={x.observacion} rows={2} maxLength={600} aria-invalid={malObs || undefined}
-                                    placeholder="¿Qué se encontró? Dónde, qué y cuánto (ej.: vidrio en la calle 4, junto a la columna 12)."
+                                    placeholder={revisados.length ? "Qué se encontró (opcional si ya marcaste los módulos)." : "¿Qué se encontró? Dónde, qué y cuánto (ej.: vidrio en la calle 4, junto a la columna 12)."}
                                     onChange={(e) => poner(p.id, { observacion: e.target.value })} />
                         </div>
                       )}
