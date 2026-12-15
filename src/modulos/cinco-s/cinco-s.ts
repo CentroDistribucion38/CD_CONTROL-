@@ -174,3 +174,13 @@ export type Accion5S = {
   s: string | null; pregunta: string | null; hallazgo: string | null; zona: string | null; severidad: Severidad | null;
   estado: EstadoAccion; dias: number; a_tiempo: boolean | null;
 };
+
+/** LAS INICIALES de un nombre para una barra que no alcanza a mostrarlo entero (cronograma 5S):
+ *  «SANTIAGO LEAL» → «SL», «Jeremy Griego» → «JG», «ALMACEN DE REPUESTOS» → «AR», «BODEGA 38» → «B38».
+ *  Se saltan «de», «del», «la», «y»…; los números van completos. Máximo 3 letras. */
+export function iniciales(nombre: string | null | undefined): string {
+  const pal = String(nombre ?? "").trim().split(/\s+/).filter((w) => w && !/^(de|del|la|las|los|el|y|e)$/i.test(w));
+  if (!pal.length) return "?";
+  const r = pal.map((w) => (/^\d+$/.test(w) ? w : w[0].toUpperCase())).join("");
+  return r.length > 3 ? r.slice(0, 3) : r;
+}

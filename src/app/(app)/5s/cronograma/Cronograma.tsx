@@ -12,7 +12,7 @@
  * de una vez las auditorías semanales o mensuales, que es como se lleva un 5S.
  */
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -22,7 +22,7 @@ import { logoMarca, useFotoCompartir, type TipoFoto } from "@/components/FotoCom
 import { leerPaleta } from "@/app/(app)/quiebra/rotura/HojaFirma";
 import { CabezaVentana } from "../CabezaVentana";
 import {
-  ESTADOS, fechaLarga, hoyCo, pct, semanaIso,
+  ESTADOS, fechaLarga, hoyCo, iniciales, pct, semanaIso,
   type Area5S, type EstadoProg, type Prioridad, type Programada5S, type Responsable5S,
 } from "@/modulos/cinco-s/cinco-s";
 
@@ -67,12 +67,41 @@ export function Cronograma({ filas, areas, responsables, puedeEditar }: {
   const [inicio, setInicio] = useState(() => mas(lunes(hoy), -7));
   const [grupo, setGrupo] = useState<"area" | "auditor">("area");
   const [ocultos, setOcultos] = useState<Set<EstadoProg>>(new Set(["cancelada"]));
+  /* ÁREAS (o auditores) OCULTOS: los escoge cada quien y se recuerdan en este navegador. Lo oculto sale de todo
+     lo que se ve: el Gantt, las cifras de arriba, «Lo que viene» y la imagen para copiar. */
+  const [sinVer, setSinVer] = useState<{ area: string[]; auditor: string[] }>({ area: [], auditor: [] });
+  const [menuVer, setMenuVer] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    try { const g = JSON.parse(localStorage.getItem("s5_crono_ocultos") ?? "null"); if (g && Array.isArray(g.area) && Array.isArray(g.auditor)) setSinVer(g) } catch { /* sin almacenamiento */ }
+  }, []);
+  useEffect(() => {
+    if (!menuVer) return;
+    const fuera = (e: MouseEvent) => { if (!menuRef.current?.contains(e.target as Node)) setMenuVer(false) };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setMenuVer(false) };
+    document.addEventListener("mousedown", fuera); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", fuera); document.removeEventListener("keydown", esc) };
+  }, [menuVer]);
   const [form, setForm] = useState<Form | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const caja = useRef<HTMLDivElement>(null);
 
   const fin = mas(inicio, R.dias - 1);
-  const enRango = filas.filter((f) => f.hasta >= inicio && f.desde <= fin);
+  const llaveDe = (f: Programada5S) => grupo === "area" ? f.area : f.auditor ?? "Sin auditor asignado";
+  const ocultosGrupo = new Set(sinVer[grupo]);
+  const opcionesVer = grupo === "area"
+    ? [...new Set([...areas.filter((a) => a.activa).map((a) => a.nombre), ...filas.map((f) => f.area)])].filter(Boolean)
+    : [...new Set([...responsables.filter((r) => r.activo).map((r) => r.nombre), ...filas.map((f) => f.auditor ?? "Sin auditor asignado")])];
+  function guardarVer(n: { area: string[]; auditor: string[] }) {
+    setSinVer(n);
+    try { localStorage.setItem("s5_crono_ocultos", JSON.stringify(n)) } catch { /* nada */ }
+  }
+  const alternarVer = (nombre: string) => {
+    const s = new Set(sinVer[grupo]); if (s.has(nombre)) s.delete(nombre); else s.add(nombre);
+    guardarVer({ ...sinVer, [grupo]: [...s] });
+  };
+  const filasVer = filas.filter((f) => !ocultosGrupo.has(llaveDe(f)));
+  const enRango = filasVer.filter((f) => f.hasta >= inicio && f.desde <= fin);
   const visibles = enRango.filter((f) => !ocultos.has(f.estado));
   const cuenta = (e: EstadoProg) => enRango.filter((f) => f.estado === e).length;
 
@@ -80,7 +109,7 @@ export function Cronograma({ filas, areas, responsables, puedeEditar }: {
   const vivas = enRango.filter((f) => f.estado !== "cancelada");
   const cerradas = vivas.filter((f) => f.estado === "hecha" || f.estado === "vencida");
   const cumplido = cerradas.length ? (100 * cerradas.filter((f) => f.estado === "hecha").length) / cerradas.length : null;
-  const proximas = filas.filter((f) => !f.cancelada && f.estado !== "hecha" && f.desde <= mas(hoy, 7) && f.hasta >= hoy);
+  const proximas = filasVer.filter((f) => !f.cancelada && f.estado !== "hecha" && f.desde <= mas(hoy, 7) && f.hasta >= hoy);
 
   /* LAS FILAS DEL GANTT: una por área (o auditor); las barras que se cruzan bajan a otro carril. */
   const grupos = useMemo(() => {
@@ -88,7 +117,7 @@ export function Cronograma({ filas, areas, responsables, puedeEditar }: {
     const base = grupo === "area"
       ? areas.filter((a) => a.activa || visibles.some((f) => f.area_id === a.id)).map((a) => a.nombre)
       : [...responsables.filter((r) => r.activo).map((r) => r.nombre), ...(visibles.some((f) => !f.auditor) ? ["Sin auditor asignado"] : [])];
-    const nombres = [...new Set([...base, ...visibles.map(llave)])];
+    const nombres = [...new Set([...base, ...visibles.map(llave)])].filter((n) => !ocultosGrupo.has(n));
     return nombres.map((n) => {
       const suyas = visibles.filter((f) => llave(f) === n).sort((a, b) => a.desde.localeCompare(b.desde) || a.hasta.localeCompare(b.hasta));
       const carriles: string[] = [];
@@ -100,7 +129,7 @@ export function Cronograma({ filas, areas, responsables, puedeEditar }: {
       }
       return { nombre: n, barras: suyas, lane, carriles: Math.max(1, carriles.length) };
     });
-  }, [visibles, grupo, areas, responsables]);
+  }, [visibles, grupo, areas, responsables, sinVer]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const diasR = Array.from({ length: R.dias }, (_, i) => mas(inicio, i));
   const meses = diasR.reduce<{ t: string; n: number }[]>((acc, d) => {
@@ -223,6 +252,30 @@ export function Cronograma({ filas, areas, responsables, puedeEditar }: {
           <button type="button" className={grupo === "area" ? "on" : ""} onClick={() => setGrupo("area")}>Por área</button>
           <button type="button" className={grupo === "auditor" ? "on" : ""} onClick={() => setGrupo("auditor")}>Por auditor</button>
         </div>
+        <div className="s5-ver" ref={menuRef}>
+          <button type="button" className={"s5-ver-bt" + (ocultosGrupo.size ? " on" : "")} aria-expanded={menuVer} aria-haspopup="true" onClick={() => setMenuVer((v) => !v)}>
+            {grupo === "area" ? "Áreas" : "Auditores"}{ocultosGrupo.size ? ` · ${ocultosGrupo.size} oculta${ocultosGrupo.size === 1 ? "" : "s"}` : ""} <span aria-hidden>▾</span>
+          </button>
+          {menuVer && (
+            <div className="s5-ver-panel" role="group" aria-label={grupo === "area" ? "Áreas que se ven" : "Auditores que se ven"}>
+              <header>
+                <b>{grupo === "area" ? "Áreas que se ven" : "Auditores que se ven"}</b>
+                <button type="button" onClick={() => guardarVer({ ...sinVer, [grupo]: [] })} disabled={!ocultosGrupo.size}>Ver todas</button>
+              </header>
+              <ul>
+                {opcionesVer.map((n) => (
+                  <li key={n}>
+                    <label>
+                      <input type="checkbox" checked={!ocultosGrupo.has(n)} onChange={() => alternarVer(n)} />
+                      <span>{n}</span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+              <p>Lo oculto no sale en el cronograma, en las cifras ni en la imagen para copiar. Se recuerda en este navegador.</p>
+            </div>
+          )}
+        </div>
         <div className="s5-leyenda" role="group" aria-label="Estados que se ven">
           {(Object.keys(ESTADOS) as EstadoProg[]).map((e) => (
             <button key={e} type="button" className={"est " + e + (ocultos.has(e) ? " apagado" : "")} aria-pressed={!ocultos.has(e)} onClick={() => alternar(e)}>
@@ -285,9 +338,18 @@ export function Cronograma({ filas, areas, responsables, puedeEditar }: {
                               style={{ left: x0 * R.px + 1, width: Math.max(R.px - 2, w - 2), top: 6 + (g.lane.get(b.id) ?? 0) * ALTO_CARRIL }}
                               title={titulo} aria-label={titulo} onClick={() => abrir(b)}>
                         {b.prioridad === "alta" && b.estado !== "hecha" && <em className="prio" aria-hidden>!</em>}
-                        {/* SI NO CABE ADENTRO, EL NOMBRE VA AL LADO: una barra de un día también dice quién la hace. */}
-                        {w > 60 ? <span>{etiqueta}</span> : <span className="fuera">{etiqueta}{b.estado === "hecha" && b.cumplimiento != null ? ` · ${Math.round(b.cumplimiento)}%` : ""}</span>}
-                        {b.estado === "hecha" && b.cumplimiento != null && w > 60 && <b className={b.meta != null && b.cumplimiento < b.meta ? "bajo" : ""}>{Math.round(b.cumplimiento)}%</b>}
+                        {/* EL NOMBRE NUNCA SE SALE DE LA BARRA (antes se montaban unos encima de otros): entero si cabe y,
+                            si no, las iniciales adentro (SL, JG…). El nombre completo sale al pasar el mouse y abajo, en «Iniciales». */}
+                        {(() => {
+                          const pctB = b.estado === "hecha" && b.cumplimiento != null ? Math.round(b.cumplimiento) : null;
+                          const cabeTodo = w - 14 - (pctB != null ? 38 : 0) >= etiqueta.length * 7.4;
+                          if (cabeTodo) return <>
+                            <span>{etiqueta}</span>
+                            {pctB != null && <b className={b.meta != null && b.cumplimiento! < b.meta ? "bajo" : ""}>{pctB}%</b>}
+                          </>;
+                          const ini = iniciales(etiqueta);
+                          return w >= ini.length * 7 + 4 ? <span className="ini">{ini}</span> : null;
+                        })()}
                         {b.hecha_el && b.hecha_el >= inicio && b.hecha_el <= fin && (
                           <i className="rombo" style={{ left: (dias(inicio, b.hecha_el) - x0) * R.px + R.px / 2 - 5 }} aria-hidden />
                         )}
@@ -302,6 +364,16 @@ export function Cronograma({ filas, areas, responsables, puedeEditar }: {
           {grupos.length === 0 && <p className="s5-vacio">No hay {grupo === "area" ? "áreas" : "auditores"} para mostrar.</p>}
         </div>
       )}
+      {(() => {
+        /* QUIÉN ES QUIÉN: las iniciales que salieron en las barras, con su nombre completo. */
+        const lista = [...new Map(grupos.flatMap((g) => g.barras).map((b) => {
+          const n = grupo === "area" ? (b.auditor ?? "Sin auditor") : b.area;
+          return [n, iniciales(n)] as const;
+        })).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+        return lista.length ? (
+          <p className="s5-ini-ley"><span>Iniciales</span>{lista.map(([n, i]) => <span key={n}><b>{i}</b> {n}</span>)}</p>
+        ) : null;
+      })()}
       {puedeEditar && grupo === "area" && areas.length > 0 && <p className="s5-sub">Doble clic en un día de la fila de un área programa una auditoría ahí.</p>}
 
       {/* LO QUE VIENE, en lista: en el celular el Gantt es para mirar; esto es para hacer. */}
