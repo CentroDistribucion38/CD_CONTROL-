@@ -41,7 +41,34 @@ export type DatosFoto = {
   /** Lo que se movió y no entra en el %, y su rótulo de abajo ya armado («1 viaje hecho que el plan no mide»). */
   noMide: number; noMideBajo: string;
   tipos: { nombre: string; planeado: number; adheridos: number; adicionales: number; faltan: number }[];
+  /** La matriz por placa (placa × tipo de viaje), en viajes. Opcional: sin viajes no se pinta. */
+  placas?: MatrizFoto;
 };
+
+export type MatrizFoto = {
+  cols: string[]; conVacios: boolean; max: number;
+  filas: { placa: string; por: number[]; vacios: number; viajes: number; carga: number; saltos: number }[];
+  tot: { por: number[]; vacios: number; viajes: number; carga: number; saltos: number };
+};
+
+/** En la foto caben hasta 5 tipos y 14 placas: lo demás se junta en «Otros» y en «N placas más»,
+ *  para que la imagen se lea en el celular sin hacer zoom. Las cuentas no cambian: solo se agrupan. */
+const MAX_COLS_FOTO = 5, MAX_FILAS_FOTO = 14;
+function matrizParaFoto(m?: MatrizFoto): MatrizFoto | null {
+  if (!m || !m.filas.length) return null;
+  const junta = (xs: number[]) => (m.cols.length > MAX_COLS_FOTO ? [...xs.slice(0, MAX_COLS_FOTO - 1), xs.slice(MAX_COLS_FOTO - 1).reduce((a, b) => a + b, 0)] : xs);
+  const cols = m.cols.length > MAX_COLS_FOTO ? [...m.cols.slice(0, MAX_COLS_FOTO - 1), "Otros"] : m.cols;
+  let filas = m.filas.map((f) => ({ ...f, por: junta(f.por) }));
+  if (filas.length > MAX_FILAS_FOTO) {
+    const resto = filas.slice(MAX_FILAS_FOTO - 1);
+    const suma = (k: "vacios" | "viajes" | "carga" | "saltos") => resto.reduce((a, f) => a + f[k], 0);
+    filas = [...filas.slice(0, MAX_FILAS_FOTO - 1), {
+      placa: `Otras ${resto.length}`, por: cols.map((_, i) => resto.reduce((a, f) => a + (f.por[i] ?? 0), 0)),
+      vacios: suma("vacios"), viajes: suma("viajes"), carga: suma("carga"), saltos: suma("saltos"),
+    }];
+  }
+  return { cols, conVacios: m.conVacios, max: Math.max(1, ...filas.flatMap((f) => f.por)), filas, tot: { ...m.tot, por: junta(m.tot.por) } };
+}
 
 /* ---------- LO QUE LA IMAGEN ENSEÑA ---------- */
 export type Plan = {
@@ -54,6 +81,7 @@ export type Plan = {
   leyenda: { rot: string; tramo: "ok" | "extra" | "falta" }[];
   mini: { rot: string; valor: string; tono?: "bien" | "mal" }[];
   tipos: { nombre: string; plan: string; cumplido: string; adicional: string; falta: string; pct: number | null }[];
+  placas: MatrizFoto | null;
   pie: string;
 };
 
@@ -100,6 +128,7 @@ export function armarFoto(d: DatosFoto): Plan {
       falta: t.faltan ? nf.format(t.faltan) : "—",
       pct: t.planeado > 0 ? Math.round((t.adheridos / t.planeado) * 100) : null,
     })),
+    placas: matrizParaFoto(d.placas),
     /* Los vacíos y los anulados van EN EL PIE y con la palabra «aparte»:
        es la cifra que más fácil se suma por error. */
     pie: [
@@ -129,6 +158,7 @@ export function altoFoto(p: Plan) {
   return 196                                  // la banda de arriba
     + HERO                                    // la franja del acento
     + (p.tipos.length ? 58 + 40 + p.tipos.length * 56 : 0)
+    + (p.placas ? 58 + 40 + (p.placas.filas.length + 1) * 46 + 8 : 0)
     + 70;                                     // el pie (sin el enlace: «esto no lo quiero ver»)
 }
 
@@ -293,7 +323,60 @@ export async function dibujarFoto(p: Plan, c: ColoresFoto): Promise<Blob> {
     y += p.tipos.length * 56;
   }
 
-  /* ---------- 4 · EL PIE ---------- */
+  /* ---------- 4 · POR PLACA: la matriz placa × tipo de viaje (en viajes) ---------- */
+  if (p.placas) {
+    const m = p.placas;
+    t("Por placa", MARGEN, y + 42, `900 27px ${sans}`, tinta);
+    t("viajes por tipo · placa × tipo", ANCHO - MARGEN, y + 42, `500 19px ${cuerpo}`, gris, "right");
+    y += 58;
+    /* Columnas fijas a la derecha (medidas, no a ojo) y los tipos repartiendo lo que queda. */
+    const fijas: { rot: string; w: number }[] = [
+      ...(m.conVacios ? [{ rot: "Vacíos", w: 92 }] : []),
+      { rot: "Viajes", w: 96 }, { rot: "Carga", w: 128 }, { rot: "Saltos", w: 86 },
+    ];
+    const anchoFijas = fijas.reduce((a, c) => a + c.w, 0);
+    const xTipos = MARGEN + 150;
+    const wTipo = m.cols.length ? Math.floor((ANCHO - MARGEN - anchoFijas - xTipos) / m.cols.length) : 0;
+    const derTipo = (i: number) => xTipos + wTipo * (i + 1) - 10;
+    let xx = ANCHO - MARGEN - anchoFijas;
+    const derFija = fijas.map((c) => { xx += c.w; return xx - 10 });
+    const rotulo = (txt: string, xDer: number, ancho: number) => {
+      let tam = 15; g.font = `700 ${tam}px ${sans}`; esp(1.2);
+      while (g.measureText(txt.toUpperCase()).width > ancho - 14 && tam > 10) { tam -= 1; g.font = `700 ${tam}px ${sans}` }
+      let x = txt.toUpperCase();
+      while (g.measureText(x).width > ancho - 14 && x.length > 3) x = x.slice(0, -2) + "…";
+      esp(0); t(x, xDer, y + 26, `700 ${tam}px ${sans}`, gris, "right", 1.2);
+    };
+    t("PLACA", MARGEN, y + 26, `700 15px ${sans}`, gris, "left", 1.6);
+    m.cols.forEach((c, i) => rotulo(c, derTipo(i), wTipo));
+    fijas.forEach((c, i) => rotulo(c.rot, derFija[i], c.w));
+    caja(MARGEN, y + 38, ANCHO - MARGEN * 2, 1, linea);
+    y += 40;
+    const fila = (f: MatrizFoto["filas"][number], yy: number, total: boolean) => {
+      if (total) caja(MARGEN, yy, ANCHO - MARGEN * 2, 46, claro(c.tinta, 0.06));
+      t(f.placa, MARGEN + 2, yy + 31, total ? `800 19px ${sans}` : `700 20px 'IBM Plex Mono', ui-monospace, monospace`, tinta);
+      f.por.forEach((n, i) => {
+        if (n > 0 && !total) {
+          g.fillStyle = rgba(c.acento, 0.14 + 0.56 * (n / m.max));
+          g.fillRect(xTipos + wTipo * i + 2, yy + 4, wTipo - 4, 38);
+        }
+        t(n ? nf.format(n) : "·", derTipo(i), yy + 31, `${total ? 800 : 600} 20px ${cuerpo}`, n ? tinta : gris, "right");
+      });
+      const vals = [...(m.conVacios ? [f.vacios] : []), f.viajes, f.carga, f.saltos];
+      vals.forEach((v, i) => {
+        const esSalto = i === vals.length - 1;
+        t(v ? nf.format(v) : "·", derFija[i], yy + 31, `${total || fijas[i].rot === "Viajes" ? 800 : 500} 20px ${cuerpo}`,
+          !v ? gris : esSalto ? ROJO : tinta, "right");
+      });
+      caja(MARGEN, yy + 45, ANCHO - MARGEN * 2, 1, claro(c.tinta, 0.07));
+    };
+    m.filas.forEach((f, i) => fila(f, y + i * 46, false));
+    y += m.filas.length * 46;
+    fila({ placa: "Total", ...m.tot }, y, true);
+    y += 46 + 8;
+  }
+
+  /* ---------- 5 · EL PIE ---------- */
   caja(0, y, ANCHO, ALTO - y, claro(c.tinta, 0.04));
   caja(0, y, ANCHO, 1, linea);
   t(p.pie, MARGEN, y + 43, `500 19px ${cuerpo}`, gris);

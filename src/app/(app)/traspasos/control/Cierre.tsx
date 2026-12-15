@@ -35,7 +35,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Control, FueraDelPlan, Viaje } from "@/modulos/traspasos/datos";
 import { HORARIO } from "@/modulos/traspasos/formato";
-import { armarPorPlaca, documentoDe, enOrdenLogico } from "@/modulos/traspasos/por-placa";
+import { armarMatrizPlaca, armarPorPlaca, documentoDe, enOrdenLogico } from "@/modulos/traspasos/por-placa";
 import { armarFoto, dibujarFoto, entregarFoto } from "@/modulos/traspasos/foto";
 
 type Props = {
@@ -159,6 +159,87 @@ export function Cierre({ filas, fuera, desde, hasta, turnos, rotulo, cerrar }: P
   const nSaltos = porPlaca.reduce((a, g) => a + g.nSaltos, 0);
   const docDe = documentoDe;
 
+  /* LA MATRIZ POR PLACA: cada placa contra cada tipo de viaje, de los mismos grupos de arriba.
+     «Viajes» o «Carga» en las celdas; el color dice dónde se concentró el trabajo. */
+  const matriz = useMemo(() => armarMatrizPlaca(porPlaca, tipos.map((t) => t.nombre)), [porPlaca, tipos]);
+  const [verPlaca, setVerPlaca] = useState<"viajes" | "carga">("viajes");
+  const tono = (n: number) => (n > 0 && matriz.max > 0 ? { background: `color-mix(in srgb, var(--tp-acento) ${Math.round(14 + 56 * (n / matriz.max))}%, transparent)` } : undefined);
+  const celda = (c?: { viajes: number; carga: number }) =>
+    !c || (verPlaca === "viajes" ? !c.viajes : !c.carga) ? "·" : nf.format(verPlaca === "viajes" ? c.viajes : c.carga);
+  const tablaMatriz = (
+    <div className="tp-ci-scroll">
+      <table className="tp-ci-t tp-ci-matriz">
+        <thead>
+          <tr>
+            <th>Placa</th>
+            {matriz.cols.map((c) => <th key={c.clave} className="ci-num">{c.nombre}</th>)}
+            {matriz.tot.vacios > 0 && <th className="ci-num">Vacíos</th>}
+            <th className="ci-num ci-mtot">Viajes</th>
+            <th className="ci-num">Carga</th>
+            <th className="ci-num">Saltos</th>
+          </tr>
+        </thead>
+        <tbody>
+          {matriz.filas.map((f) => (
+            <tr key={f.clave}>
+              <td className="ci-cod"><b>{f.placa}</b></td>
+              {matriz.cols.map((c) => (
+                <td key={c.clave} className={"ci-num ci-mcel" + (f.por[c.clave] ? "" : " cero")} style={tono(f.por[c.clave]?.viajes ?? 0)}>
+                  {celda(f.por[c.clave])}
+                </td>
+              ))}
+              {matriz.tot.vacios > 0 && <td className={"ci-num" + (f.vacios ? "" : " cero")}>{f.vacios ? nf.format(f.vacios) : "·"}</td>}
+              <td className="ci-num ci-mtot">{nf.format(f.viajes)}</td>
+              <td className="ci-num">{f.carga ? nf.format(f.carga) : "·"}</td>
+              <td className={"ci-num" + (f.saltos ? " ci-sin" : " cero")}>{f.saltos || "·"}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td>Total · {matriz.filas.length} placa{matriz.filas.length === 1 ? "" : "s"}</td>
+            {matriz.cols.map((c) => <td key={c.clave} className="ci-num">{celda(matriz.tot.por[c.clave])}</td>)}
+            {matriz.tot.vacios > 0 && <td className="ci-num">{nf.format(matriz.tot.vacios)}</td>}
+            <td className="ci-num ci-mtot">{nf.format(matriz.tot.viajes)}</td>
+            <td className="ci-num">{nf.format(matriz.tot.carga)}</td>
+            <td className="ci-num">{matriz.tot.saltos || "·"}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+  const botonesPlaca = (
+    <div className="ci-seg" role="group" aria-label="Qué mostrar en la matriz">
+      <button type="button" className={verPlaca === "viajes" ? "on" : ""} aria-pressed={verPlaca === "viajes"} onClick={() => setVerPlaca("viajes")}>Viajes</button>
+      <button type="button" className={verPlaca === "carga" ? "on" : ""} aria-pressed={verPlaca === "carga"} onClick={() => setVerPlaca("carga")}>Carga</button>
+    </div>
+  );
+  const rutasPlaca = (corta: boolean) => (
+    <div className="tp-ci-placas">
+      {porPlaca.map((g) => (
+        <div className="ci-placa" key={g.clave}>
+          <div className="ci-placa-cab">
+            <b>{g.placa}</b>
+            <span>{g.vs.length}{corta ? "" : ` viaje${g.vs.length === 1 ? "" : "s"}`} · carga {nf.format(g.carga)}</span>
+          </div>
+          <ol>
+            {g.vs.map((v, i) => (
+              <li key={v.id} className={g.saltos[i] ? "salto" : undefined}>
+                {g.saltos[i] && (
+                  <span className="ci-salto">Había llegado a {g.saltos[i]}{corta ? "" : ": falta un viaje o la ruta está mal"}</span>
+                )}
+                <span className="h">{v.hora ? hhmm(v.hora) : "—"}{!corta && desde !== hasta && ` · ${ddmm(v.fecha)}`}</span>
+                <span className="r">{(v.origen_nombre ?? v.origen ?? "—")} → {(v.destino_nombre ?? v.destino ?? "—")}</span>
+                <span className={"d" + (docDe(v).sin ? " sin" : "")}>{docDe(v).txt}</span>
+                {!corta && <span className="t">{v.tipo_nombre ?? v.tipo ?? "—"}{v.vacio ? " · vacío" : v.carga != null ? ` · ${nf.format(v.carga)}` : ""}</span>}
+              </li>
+            ))}
+          </ol>
+        </div>
+      ))}
+    </div>
+  );
+
   /* CÓMO SE LLAMA ESTO. Un turno, su letra; dos o más, las letras
      juntas; ninguno, el día entero. Escrito como se dice en la bodega:
      «turnos A y B», no «turnos A, B». */
@@ -218,6 +299,16 @@ export function Cierre({ filas, fuera, desde, hasta, turnos, rotulo, cerrar }: P
           + (t.adicionales ? ` · +${nf.format(t.adicionales)} adicional${t.adicionales === 1 ? "" : "es"}` : ""));
       }
     }
+    if (matriz.filas.length) {
+      l.push("");
+      l.push("POR PLACA");
+      for (const f of matriz.filas) {
+        const det = matriz.cols.filter((c) => f.por[c.clave]).map((c) => `${c.nombre} ${nf.format(f.por[c.clave].viajes)}`);
+        if (f.vacios) det.push(`vacíos ${nf.format(f.vacios)}`);
+        l.push(`- ${f.placa}: ${nf.format(f.viajes)} viaje${f.viajes === 1 ? "" : "s"}` + (det.length ? ` (${det.join(", ")})` : "")
+          + (f.carga ? ` · carga ${nf.format(f.carga)}` : "") + (f.saltos ? ` · ${f.saltos} salto${f.saltos === 1 ? "" : "s"} de ruta` : ""));
+      }
+    }
     if (viajes != null) {
       l.push("");
       l.push(`${vivos.length} viaje${vivos.length === 1 ? "" : "s"} registrado${vivos.length === 1 ? "" : "s"}`
@@ -255,6 +346,13 @@ export function Cierre({ filas, fuera, desde, hasta, turnos, rotulo, cerrar }: P
       vacios: nVacios, noMide, noMideBajo, registrados: viajes == null ? null : vivos.length,
       tipos: tipos.map((t) => ({ nombre: t.nombre, planeado: t.planeado, adheridos: t.adheridos,
         adicionales: t.adicionales, faltan: t.faltan })),
+      placas: {
+        cols: matriz.cols.map((c) => c.nombre), conVacios: matriz.tot.vacios > 0, max: matriz.max,
+        filas: matriz.filas.map((f) => ({ placa: f.placa, por: matriz.cols.map((c) => f.por[c.clave]?.viajes ?? 0),
+          vacios: f.vacios, viajes: f.viajes, carga: f.carga, saltos: f.saltos })),
+        tot: { por: matriz.cols.map((c) => matriz.tot.por[c.clave]?.viajes ?? 0), vacios: matriz.tot.vacios,
+          viajes: matriz.tot.viajes, carga: matriz.tot.carga, saltos: matriz.tot.saltos },
+      },
     };
   }
 
@@ -506,39 +604,22 @@ export function Cierre({ filas, fuera, desde, hasta, turnos, rotulo, cerrar }: P
               </div>
             )}
 
-          {/* ─ POR PLACA ─ */}
+          {/* ─ POR PLACA: LA MATRIZ (placa × tipo de viaje) y, cerrada, la ruta de cada una ─ */}
           {porPlaca.length > 0 && (
             <>
               <div className="tp-ci-sec">
                 <b>Por placa</b>
                 <span>
-                  {porPlaca.length} placa{porPlaca.length === 1 ? "" : "s"}, sus viajes en orden de hora
+                  {porPlaca.length} placa{porPlaca.length === 1 ? "" : "s"} × tipo de viaje
                   {nSaltos > 0 && <> · <em className="ci-salto-n">{nSaltos} salto{nSaltos === 1 ? "" : "s"} de ruta</em></>}
                 </span>
+                {botonesPlaca}
               </div>
-              <div className="tp-ci-placas">
-                {porPlaca.map((g) => (
-                  <div className="ci-placa" key={g.clave}>
-                    <div className="ci-placa-cab">
-                      <b>{g.placa}</b>
-                      <span>{g.vs.length} viaje{g.vs.length === 1 ? "" : "s"} · carga {nf.format(g.carga)}</span>
-                    </div>
-                    <ol>
-                      {g.vs.map((v, i) => (
-                        <li key={v.id} className={g.saltos[i] ? "salto" : undefined}>
-                          {g.saltos[i] && (
-                            <span className="ci-salto">Había llegado a {g.saltos[i]}: falta un viaje o la ruta está mal</span>
-                          )}
-                          <span className="h">{v.hora ? hhmm(v.hora) : "—"}{desde !== hasta && ` · ${ddmm(v.fecha)}`}</span>
-                          <span className="r">{(v.origen_nombre ?? v.origen ?? "—")} → {(v.destino_nombre ?? v.destino ?? "—")}</span>
-                          <span className={"d" + (docDe(v).sin ? " sin" : "")}>{docDe(v).txt}</span>
-                          <span className="t">{v.tipo_nombre ?? v.tipo ?? "—"}{v.vacio ? " · vacío" : v.carga != null ? ` · ${nf.format(v.carga)}` : ""}</span>
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                ))}
-              </div>
+              {tablaMatriz}
+              <details className="tp-ci-rutas">
+                <summary>La ruta de cada placa, en orden de hora{nSaltos > 0 ? ` · ${nSaltos} salto${nSaltos === 1 ? "" : "s"}` : ""}</summary>
+                {rutasPlaca(false)}
+              </details>
             </>
           )}
           <div className="tp-ci-fin">{pie}</div>
@@ -581,23 +662,12 @@ export function Cierre({ filas, fuera, desde, hasta, turnos, rotulo, cerrar }: P
           {porPlaca.length > 0 && (
             <details className="tp-ci-acor">
               <summary>Por placa<em>{porPlaca.length}{nSaltos ? ` · ${nSaltos} salto${nSaltos === 1 ? "" : "s"}` : ""} ›</em></summary>
-              <div className="tp-ci-placas">
-                {porPlaca.map((g) => (
-                  <div className="ci-placa" key={g.clave}>
-                    <div className="ci-placa-cab"><b>{g.placa}</b><span>{g.vs.length} · carga {nf.format(g.carga)}</span></div>
-                    <ol>
-                      {g.vs.map((v, i) => (
-                        <li key={v.id} className={g.saltos[i] ? "salto" : undefined}>
-                          {g.saltos[i] && <span className="ci-salto">Había llegado a {g.saltos[i]}</span>}
-                          <span className="h">{v.hora ? hhmm(v.hora) : "—"}</span>
-                          <span className="r">{(v.origen_nombre ?? v.origen ?? "—")} → {(v.destino_nombre ?? v.destino ?? "—")}</span>
-                          <span className={"d" + (docDe(v).sin ? " sin" : "")}>{docDe(v).txt}</span>
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                ))}
-              </div>
+              <div className="tp-ci-mbar">{botonesPlaca}</div>
+              {tablaMatriz}
+              <details className="tp-ci-rutas">
+                <summary>La ruta de cada placa</summary>
+                {rutasPlaca(true)}
+              </details>
             </details>
           )}
 

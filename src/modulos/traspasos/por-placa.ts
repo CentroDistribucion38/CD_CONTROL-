@@ -52,3 +52,55 @@ export const documentoDe = (v: Viaje) =>
   v.vacio ? { txt: "—", sin: false, hora: null as string | null }
   : v.factura_documento ? { txt: v.factura_documento, sin: false, hora: v.salida_en ?? null }
   : { txt: "sin documento", sin: v.estado === "registrado", hora: null };
+
+/* ==================================================================
+   LA MATRIZ POR PLACA: cada placa (fila) contra cada tipo de viaje (columna).
+   «Añadir en el cierre la visualización por placa, podría ser en una matriz.»
+   Sale de los MISMOS grupos de armarPorPlaca: la matriz y la lista de rutas no pueden contar distinto.
+   Los vacíos van en su propia columna (como en el cierre: «vacíos aparte»), no dentro de un tipo.
+   ================================================================== */
+export type ColMatriz = { clave: string; nombre: string };
+export type CeldaMatriz = { viajes: number; carga: number };
+export type FilaMatriz = {
+  clave: string; placa: string;
+  por: Record<string, CeldaMatriz>;
+  vacios: number; viajes: number; carga: number; saltos: number;
+};
+export type MatrizPlaca = {
+  cols: ColMatriz[]; filas: FilaMatriz[];
+  tot: { por: Record<string, CeldaMatriz>; vacios: number; viajes: number; carga: number; saltos: number };
+  /** El mayor número de viajes de una celda: con él se gradúa el color. */
+  max: number;
+};
+
+/** `orden`: los nombres de los tipos en el orden del plan (el mismo de «Por tipo de viaje»). */
+export function armarMatrizPlaca(grupos: GrupoPlaca[], orden: string[] = []): MatrizPlaca {
+  const cols = new Map<string, ColMatriz>();
+  const tot: MatrizPlaca["tot"] = { por: {}, vacios: 0, viajes: 0, carga: 0, saltos: 0 };
+  let max = 0;
+  const filas = grupos.map((g) => {
+    const f: FilaMatriz = { clave: g.clave, placa: g.placa, por: {}, vacios: 0, viajes: 0, carga: 0, saltos: g.nSaltos };
+    for (const v of g.vs) {
+      const n = Math.max(1, Number(v.viajes) || 1);
+      if (v.vacio) { f.vacios += n; continue }
+      const nombre = (v.tipo_nombre ?? v.tipo ?? "Sin tipo").trim() || "Sin tipo";
+      const k = nombre.toUpperCase();
+      if (!cols.has(k)) cols.set(k, { clave: k, nombre });
+      const c = (f.por[k] ??= { viajes: 0, carga: 0 });
+      c.viajes += n; c.carga += v.carga ?? 0;
+      f.viajes += n; f.carga += v.carga ?? 0;
+    }
+    for (const [k, c] of Object.entries(f.por)) {
+      const t = (tot.por[k] ??= { viajes: 0, carga: 0 });
+      t.viajes += c.viajes; t.carga += c.carga;
+      max = Math.max(max, c.viajes);
+    }
+    tot.vacios += f.vacios; tot.viajes += f.viajes; tot.carga += f.carga; tot.saltos += f.saltos;
+    return f;
+  });
+  const pos = (n: string) => { const i = orden.findIndex((o) => o.trim().toUpperCase() === n.toUpperCase()); return i < 0 ? 999 : i };
+  const colsOrd = [...cols.values()].sort((a, b) => pos(a.nombre) - pos(b.nombre) || a.nombre.localeCompare(b.nombre, "es"));
+  /* Primero la que más viajes hizo; si empatan, la que más carga movió. */
+  filas.sort((a, b) => (b.viajes + b.vacios) - (a.viajes + a.vacios) || b.carga - a.carga || a.placa.localeCompare(b.placa, "es"));
+  return { cols: colsOrd, filas, tot, max };
+}
