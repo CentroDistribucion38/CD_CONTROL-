@@ -622,6 +622,29 @@ button.s5-zona-chip:hover { border-color: var(--s5-amarillo); background: var(--
   .s5-formatos button small { display: none }
 }
 
+/* INSPECCIONAR · LO PROGRAMADO: la inspección se escoge del cronograma (área · auditor · cuándo). Blanco con línea ámbar. */
+.s5-prog { padding: 14px 18px; background: #fff; border: 1px solid var(--s5-linea); border-left: 4px solid var(--s5-amarillo) }
+.s5-prog > span { display: block; font: 700 11px var(--s5-texto); letter-spacing: .14em; text-transform: uppercase; color: var(--s5-gris) }
+.s5-prog-opc { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; margin-top: 10px }
+.s5-prog-opc button { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-height: 56px; padding: 10px 14px; border: 1.5px solid var(--s5-linea); background: #fff; color: var(--s5-tinta); text-align: left; cursor: pointer }
+.s5-prog-opc button:hover:not(:disabled) { border-color: var(--s5-tinta) }
+.s5-prog-opc button b { font: 900 16px var(--s5-titulo); letter-spacing: -.01em }
+.s5-prog-opc button small { font-size: 12.5px; color: var(--s5-gris) }
+.s5-prog-opc button.vencida small { color: var(--s5-rojo); font-weight: 700 }
+.s5-prog-opc button.on { background: var(--s5-crema); border-color: var(--s5-amarillo); box-shadow: inset 0 -4px 0 var(--s5-amarillo) }
+.s5-prog-opc button:focus-visible { outline: 2px solid var(--s5-amarillo); outline-offset: 2px }
+.s5-prog-vacio { margin: 8px 0 0; font-size: 13.5px; color: var(--s5-tinta) }
+.s5-prog-vacio a { font-weight: 800; color: var(--s5-tinta); text-decoration: underline; text-decoration-color: var(--s5-amarillo); text-underline-offset: 3px }
+.s5-prog-prox { margin-top: 10px }
+.s5-prog-prox > summary { cursor: pointer; font: 800 12.5px var(--s5-texto); color: var(--s5-gris); list-style: none }
+.s5-prog-prox > summary::-webkit-details-marker { display: none }
+.s5-prog-prox > summary::before { content: "▸ "; color: var(--s5-tinta) }
+.s5-prog-prox[open] > summary::before { content: "▾ " }
+@media (max-width: 640px) {
+  .s5-prog { padding: 12px 14px }
+  .s5-prog-opc { grid-template-columns: minmax(0, 1fr) }
+}
+
 /* CRONOGRAMA · qué se evalúa (5S / PTL) en cada barra y en «Lo que viene». */
 .s5-g-bar em.tipo { margin-right: 4px; padding: 0 4px; font: 900 10px/1.5 var(--s5-texto); font-style: normal; letter-spacing: .04em; background: rgba(0, 0, 0, .1) }
 .s5-g-bar.hecha em.tipo, .s5-g-bar.vencida em.tipo { background: rgba(255, 255, 255, .2) }

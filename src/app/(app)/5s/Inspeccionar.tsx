@@ -26,12 +26,17 @@ import {
   type Area5S, type Formato5S, type Punto5S, type Zona5S, type Responsable5S, type UsuarioApp, type Resultado, type Severidad,
 } from "@/modulos/cinco-s/cinco-s";
 
-import { CampoFecha } from "@/components/CampoFecha";
-import { Selector, type OpcionSel } from "@/components/Selector";
+import { type OpcionSel } from "@/components/Selector";
 type Resp = { resultado: Resultado | null; severidad: Severidad; observacion: string; conNota: boolean; zona: string; fotos: (Foto & { k: number })[] };
 const VACIA: Resp = { resultado: null, severidad: "media", observacion: "", conNota: false, zona: "", fotos: [] };
 const RECORDAR = "s5-area";
 const RECORDAR_F = "s5-formato";
+/* Una auditoría del cronograma que falta por hacer (de v_s5_cronograma). */
+type Prog = { id: string; area_id: string; area: string; auditor_id: string | null; auditor: string | null; desde: string; hasta: string; estado: string; formato_id: string | null };
+const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const diaCorto = (f: string) => `${Number(f.slice(8, 10))} ${MESES[Number(f.slice(5, 7)) - 1]}`;
+const rangoProg = (p: Prog) => (p.desde === p.hasta ? diaCorto(p.desde)
+  : p.desde.slice(0, 7) === p.hasta.slice(0, 7) ? `${Number(p.desde.slice(8, 10))}–${diaCorto(p.hasta)}` : `${diaCorto(p.desde)} – ${diaCorto(p.hasta)}`);
 
 export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas = [], formatos = [FORMATO_5S], metaGeneral, auditor, auditorCargo = null, puedeEditar }: {
   areas: Area5S[]; responsables: Responsable5S[]; usuarios?: UsuarioApp[]; puntos: Punto5S[]; zonas?: Zona5S[]; formatos?: Formato5S[]; metaGeneral: number; auditor: string; auditorCargo?: string | null; puedeEditar: boolean;
@@ -99,20 +104,61 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
   /* El auditor: quien entró, salvo que se escoja otra persona de la lista. */
   const [audSel, setAudSel] = useState("");
   const audPersona = personas.find((o) => o.valor === audSel) ?? null;
-  const opcAuditor = useMemo<OpcionSel[]>(() => {
-    const yo = auditor.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
-    const sinYo = personas.filter((o) => !(o.valor.startsWith("u:") && o.etiqueta.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase() === yo));
-    return [{ valor: "", etiqueta: auditor || "Yo", nota: "Quien entró a la app" }, ...sinYo];
-  }, [personas, auditor]);
   const deLista = (v: string, k: "r" | "u") => (v.startsWith(`${k}:`) ? v.slice(2) : null);
-  const opcArea: OpcionSel[] = useMemo(() => activas.map((a) => {
-    const n = checklistDe(puntos, a.id, formato);
-    const propias = n.some((p) => p.area_id === a.id);
-    return { valor: a.id, etiqueta: a.nombre, nota: `${n.length} preguntas de ${formato.nombre.split("·")[0].trim()} · ${propias ? "propias del área" : "generales"}` };
-  }), [activas, puntos, formato]);
   const lista = useMemo(() => (area ? checklistDe(puntos, area.id, formato) : []), [puntos, area, formato]);
   const r = (id: string) => resp[id] ?? VACIA;
   const zonasArea = zonas.filter((z) => z.activa && z.area_id === area?.id);
+
+  /* SOLO LO PROGRAMADO: la inspección sale del cronograma. Se escoge una de las que faltan (de hoy y vencidas;
+     las próximas, cerradas aparte) y de ahí salen solos el área, el auditor y el responsable; la fecha es hoy.
+     Al guardar queda amarrada a esa programada, que pasa a «Hecha». */
+  const [progs, setProgs] = useState<Prog[] | null>(null);
+  const [progError, setProgError] = useState<string | null>(null);
+  const [progId, setProgId] = useState("");
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      const { data, error } = await createClient().from("v_s5_cronograma")
+        .select("id, area_id, area, auditor_id, auditor, desde, hasta, estado, formato_id")
+        .in("estado", ["en_curso", "vencida", "programada"]).order("desde").order("creado");
+      if (!vivo) return;
+      if (error) { setProgError(error.message); setProgs([]) } else setProgs((data ?? []) as Prog[]);
+    })();
+    return () => { vivo = false };
+  }, []);
+  const ORDEN_EST: Record<string, number> = { en_curso: 0, vencida: 1, programada: 2 };
+  const progsF = useMemo(() => (progs ?? [])
+    .filter((p) => p.formato_id === formato.id && activas.some((a) => a.id === p.area_id))
+    .sort((a, b) => (ORDEN_EST[a.estado] ?? 3) - (ORDEN_EST[b.estado] ?? 3) || (a.estado === "vencida" ? b.desde.localeCompare(a.desde) : a.desde.localeCompare(b.desde))),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [progs, formato.id, areas]);
+  const progAhora = progsF.filter((p) => p.estado !== "programada");
+  const progProx = progsF.filter((p) => p.estado === "programada");
+  const prog = progsF.find((p) => p.id === progId) ?? null;
+  function tomarProg(p: Prog) {
+    setProgId(p.id); setAreaId(p.area_id); setAudSel(p.auditor_id ? `r:${p.auditor_id}` : "");
+    setRespSel(""); setRespCargo(null); setAudCargo(null); setFecha(hoyCo());
+  }
+  /* La de hoy se escoge sola (el usuario solo confirma); si no hay de hoy ni vencidas, se espera a que escoja. */
+  useEffect(() => {
+    if (progs === null || prog) return;
+    if (progAhora[0]) tomarProg(progAhora[0]); else setProgId("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [progs, formato.id]);
+  async function elegirProg(p: Prog) {
+    if (p.id === progId) return;
+    if (tieneAlgo && !hecha && p.area_id !== areaId && !(await pedir({
+      titulo: "¿Cambiar de inspección?",
+      dice: <>Lo que llevas respondido de <b>{area?.nombre}</b> (y sus fotos) se pierde: cada área tiene su propio checklist.</>,
+      confirmar: "Cambiar", peligro: true,
+    }))) return;
+    if (p.area_id !== areaId) {
+      for (const x of Object.values(resp)) for (const f of x.fotos) URL.revokeObjectURL(f.url);
+      setResp({}); setNota(""); setVerFaltas(false);
+    }
+    setHecha(null);
+    tomarProg(p);
+  }
 
   /* LA CALLE A EVALUAR: las zonas del área son sus calles (BODEGA 38: A, B, C…). Cada semana se barajan al azar
      —siempre igual para esa semana, área y formato, para que todos vean el mismo orden— y se propone la primera
@@ -206,7 +252,7 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
       confirmar: "Cambiar de formato", peligro: true,
     }))) return;
     for (const x of Object.values(resp)) for (const f of x.fotos) URL.revokeObjectURL(f.url);
-    setFormatoId(id); setResp({}); setNota(""); setHecha(null); setVerFaltas(false);
+    setFormatoId(id); setResp({}); setNota(""); setHecha(null); setVerFaltas(false); setProgId("");
     try { localStorage.setItem(RECORDAR_F, id) } catch { /* sin almacenamiento */ }
   }
   function irA(id: string) {
@@ -231,6 +277,40 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
       const x = m[id] ?? VACIA; const f = x.fotos.find((y) => y.k === k); if (f) URL.revokeObjectURL(f.url);
       return { ...m, [id]: { ...x, fotos: x.fotos.filter((y) => y.k !== k) } };
     });
+  }
+
+  /* EL BLOQUE DE LO PROGRAMADO: cada botón es una auditoría del cronograma (área, auditor, cuándo). */
+  function bloqueProg() {
+    const sigla = formato.nombre.split("·")[0].trim();
+    const boton = (p: Prog) => (
+      <button key={p.id} type="button" role="radio" aria-checked={p.id === progId} disabled={guardando}
+              className={(p.id === progId ? "on " : "") + p.estado} onClick={() => elegirProg(p)}>
+        <b>{p.area}</b>
+        <small>{p.auditor ?? "Sin auditor"} · {rangoProg(p)}{p.estado === "vencida" ? " · Vencida" : p.estado === "en_curso" ? " · Hoy" : ""}</small>
+      </button>
+    );
+    return (
+      <section className="s5-prog" aria-label="Inspección programada">
+        <span>Inspección programada · {sigla}</span>
+        {progs === null ? <p className="s5-prog-vacio">Cargando lo programado…</p>
+          : progError ? <p className="s5-prog-vacio">No se pudo leer el cronograma: {progError}</p>
+          : progsF.length === 0 ? (
+            <p className="s5-prog-vacio">No hay inspecciones de <b>{sigla}</b> pendientes en el cronograma. <Link href="/5s/cronograma">Programar en Cronograma →</Link></p>
+          ) : (
+            <>
+              {progAhora.length > 0
+                ? <div className="s5-prog-opc" role="radiogroup" aria-label="Escoger la inspección programada">{progAhora.map(boton)}</div>
+                : <p className="s5-prog-vacio">Hoy no hay ninguna pendiente. Escoge una de las próximas.</p>}
+              {progProx.length > 0 && (
+                <details className="s5-prog-prox" open={progAhora.length === 0 || progProx.some((p) => p.id === progId)}>
+                  <summary>Próximas · {progProx.length}</summary>
+                  <div className="s5-prog-opc" role="radiogroup" aria-label="Escoger una próxima">{progProx.map(boton)}</div>
+                </details>
+              )}
+            </>
+          )}
+      </section>
+    );
   }
 
   /* EL BLOQUE DE LA CALLE: va justo después de escoger 5S o PTL y antes de todo lo demás, en el orden del proceso
@@ -263,7 +343,7 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
   }
 
   async function guardar() {
-    if (!area) return;
+    if (!area || !prog) return;
     if (!listo) { setVerFaltas(true); if (faltas[0]) irA(faltas[0].id); return }
     setGuardando(true);
     const sb = createClient();
@@ -315,6 +395,11 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
         : error.message);
       return;
     }
+    /* LA PROGRAMADA QUE SE CUMPLIÓ: la inspección queda amarrada a ella (así cuenta aunque estuviera vencida). */
+    const { error: ep } = await sb.rpc("s5_vincular_programada", { p_insp: id, p_prog: prog.id });
+    if (ep) avisar.mal(/s5_vincular_programada|schema cache/i.test(ep.message)
+      ? "La inspección quedó guardada. Falta correr 5S-inspeccion-desde-programada.sql para amarrarla a la programada."
+      : `La inspección quedó guardada, pero no se marcó la programada: ${ep.message}`);
     /* La calle que se evaluó: queda anotada para que esta semana no se vuelva a proponer. */
     if (calle && callesHechas) {
       const { error: ec } = await sb.from("s5_calles_evaluadas").insert({
@@ -361,7 +446,9 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
         </div>
       )}
 
-      {bloqueCalle()}
+      {bloqueProg()}
+
+      {prog && bloqueCalle()}
 
       {hecha && (
         <div className={"s5-hecha " + (hecha.pct >= hecha.meta ? "sobre" : "bajo")} role="status">
@@ -375,36 +462,7 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
         </div>
       )}
 
-      {/* LA FICHA: área y fecha se escogen; responsable y auditor salen solos, y tocándolos se cambian. */}
-      <section className="s5-ficha">
-        {/* EL ÁREA, con la lista propia de la app (no la del navegador): cada área dice cuántas preguntas le salen
-            en este formato y si son las suyas o las generales. */}
-        <div className={`s5-campo grande s5-area${guardando ? " quieto" : ""}`}>
-          <span>Área</span>
-          <Selector ariaLabel="Área" valor={areaId} onCambiar={(v) => { if (v && v !== areaId) cambiarArea(v) }} opciones={opcArea} />
-        </div>
-        <label className="s5-campo">
-          <span>Fecha · S{semanaIso(fecha || hoyCo())}</span>
-          <CampoFecha value={fecha} max={hoyCo()} onChange={(e) => setFecha(e.target.value)} disabled={guardando} />
-        </label>
-        <div className={`s5-dato s5-dato-sel${guardando ? " quieto" : ""}`}>
-          <span>Responsable del área{cambiado && " · cambiado"}</span>
-          <Selector className="s5-sel" ariaLabel="Responsable del área" buscar valor={respVal} onCambiar={(v) => { setRespSel(v); setRespCargo(null) }}
-                    opciones={respPersona ? personas : [{ valor: "", etiqueta: "Sin asignar" }, ...personas]} vacio="Sin asignar" />
-          {respPersona
-            ? <input className="s5-cargo" aria-label="Cargo del responsable" value={respCargo ?? cargoDe.get(respVal) ?? ""} maxLength={60}
-                     placeholder={respVal.startsWith("u:") ? "Usuario de CONTROL · escribe el cargo" : "Escribe el cargo"} onChange={(e) => setRespCargo(e.target.value)} />
-            : <small>toca para escoger</small>}
-        </div>
-        <div className={`s5-dato s5-dato-sel${guardando ? " quieto" : ""}`}>
-          <span>Auditor{audPersona && " · cambiado"}</span>
-          <Selector className="s5-sel" ariaLabel="Auditor" buscar valor={audSel} onCambiar={(v) => { setAudSel(v); setAudCargo(null) }} opciones={opcAuditor} />
-          <input className="s5-cargo" aria-label="Cargo del auditor" value={audCargo ?? cargoDe.get(audSel) ?? ""} maxLength={60}
-                 placeholder={audSel === "" ? "Quien entró a la app · escribe tu cargo" : audSel.startsWith("u:") ? "Usuario de CONTROL · escribe el cargo" : "Escribe el cargo"}
-                 onChange={(e) => setAudCargo(e.target.value)} />
-        </div>
-      </section>
-
+      {prog && (
       <div className="s5-trabajo">
         {/* EL CHECKLIST, por S. */}
         <div className="s5-lista">
@@ -560,6 +618,7 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
           )}
         </aside>
       </div>
+      )}
 
       <input ref={camara} type="file" accept="image/*" capture="environment" hidden onChange={tomarFoto} />
     </div>
