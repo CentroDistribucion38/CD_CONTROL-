@@ -22,8 +22,8 @@ import { logoMarca, useFotoCompartir, type TipoFoto } from "@/components/FotoCom
 import { leerPaleta } from "@/app/(app)/quiebra/rotura/HojaFirma";
 import { CabezaVentana } from "../CabezaVentana";
 import {
-  ESTADOS, fechaLarga, hoyCo, iniciales, pct, semanaIso,
-  type Area5S, type EstadoProg, type Prioridad, type Programada5S, type Responsable5S,
+  ESTADOS, fechaLarga, hoyCo, iniciales, pct, semanaIso, tipoProg,
+  type Area5S, type EstadoProg, type Formato5S, type Prioridad, type Programada5S, type Responsable5S,
 } from "@/modulos/cinco-s/cinco-s";
 
 import { CampoFecha } from "@/components/CampoFecha";
@@ -50,14 +50,17 @@ const REPETIR = [
 ] as const;
 
 type Form = {
-  id?: string; area_id: string; auditor_id: string; actividad: string; desde: string; hasta: string;
+  id?: string; area_id: string; auditor_id: string; actividad: string; formato_id: string; desde: string; hasta: string;
   prioridad: Prioridad; nota: string; cancelada?: boolean; cada: number; veces: number;
   estado?: EstadoProg; inspeccion_id?: string | null; cumplimiento?: number | null; hecha_el?: string | null;
 };
 
-export function Cronograma({ filas, areas, responsables, puedeEditar }: {
-  filas: Programada5S[]; areas: Area5S[]; responsables: Responsable5S[]; puedeEditar: boolean;
+export function Cronograma({ filas, areas, responsables, formatos = [], puedeEditar }: {
+  filas: Programada5S[]; areas: Area5S[]; responsables: Responsable5S[]; formatos?: Formato5S[]; puedeEditar: boolean;
 }) {
+  /* QUÉ SE EVALÚA (5S o PTL): los formatos activos con id (los de la base). La sigla sale antes del « · ». */
+  const formatosProg = formatos.filter((f) => f.activo && f.id);
+  const sigla = (f: Formato5S) => (f.nombre.split("·")[0].trim() || f.clave).toUpperCase();
   const router = useRouter();
   const [avisar, avisos] = useAvisos();
   const [pedir, dialogo] = useConfirmar();
@@ -149,7 +152,7 @@ export function Cronograma({ filas, areas, responsables, puedeEditar }: {
       grupos, inicio, dias: R.dias, hoy, porArea: grupo === "area", rango: R.t,
       visibles: (Object.keys(ESTADOS) as EstadoProg[]).filter((e) => !ocultos.has(e)),
       kpis: { enRango: vivas.length, cumplido, hechas: cerradas.filter((f) => f.estado === "hecha").length, cerradas: cerradas.length,
-        vencidas: cuenta("vencida"), proximas: proximas.length, proximasTxt: proximas.slice(0, 3).map((f) => f.area).join(", ") },
+        vencidas: cuenta("vencida"), proximas: proximas.length, proximasTxt: proximas.slice(0, 3).map((f) => `${f.area} · ${tipoProg(f)}`).join(", ") },
     }, { logo, paleta: leerPaleta(caja.current) ?? undefined });
     return { lienzo, nombre: nombreCrono5S(inicio, fin) };
   }, "Cronograma 5S", { dashboard: "Cronograma" }, undefined, ["dashboard"]);
@@ -159,11 +162,11 @@ export function Cronograma({ filas, areas, responsables, puedeEditar }: {
   function alternar(e: EstadoProg) { setOcultos((o) => { const n = new Set(o); if (n.has(e)) n.delete(e); else n.add(e); return n }) }
 
   function nueva(area_id = "", desde = lunes(hoy) < hoy ? hoy : lunes(hoy)) {
-    setForm({ area_id: area_id || areas.find((a) => a.activa)?.id || "", auditor_id: "", actividad: "Auditoría 5S",
+    setForm({ area_id: area_id || areas.find((a) => a.activa)?.id || "", auditor_id: "", actividad: "Auditoría 5S", formato_id: "",
       desde, hasta: mas(desde, Math.max(0, 4 - ((aD(desde).getUTCDay() + 6) % 7))), prioridad: "media", nota: "", cada: 0, veces: 4 });
   }
   function abrir(f: Programada5S) {
-    setForm({ id: f.id, area_id: f.area_id, auditor_id: f.auditor_id ?? "", actividad: f.actividad, desde: f.desde, hasta: f.hasta,
+    setForm({ id: f.id, area_id: f.area_id, auditor_id: f.auditor_id ?? "", actividad: f.actividad, formato_id: f.formato_id ?? "", desde: f.desde, hasta: f.hasta,
       prioridad: f.prioridad, nota: f.nota ?? "", cancelada: f.cancelada, cada: 0, veces: 1,
       estado: f.estado, inspeccion_id: f.inspeccion_id, cumplimiento: f.cumplimiento, hecha_el: f.hecha_el });
   }
@@ -172,8 +175,12 @@ export function Cronograma({ filas, areas, responsables, puedeEditar }: {
     if (!form) return;
     if (!form.area_id) { avisar.mal("Escoge el área."); return }
     if (!form.desde || !form.hasta || form.hasta < form.desde) { avisar.mal("La fecha final no puede ser antes de la inicial."); return }
+    if (formatosProg.length && !form.formato_id) { avisar.mal("Escoge qué se evalúa: 5S o PTL."); return }
     const sb = createClient();
-    const base = { area_id: form.area_id, auditor_id: form.auditor_id || null, actividad: form.actividad.trim() || "Auditoría 5S",
+    const fmt = formatosProg.find((f) => f.id === form.formato_id);
+    const base = { area_id: form.area_id, auditor_id: form.auditor_id || null,
+      actividad: fmt ? `Auditoría ${sigla(fmt)}` : form.actividad.trim() || "Auditoría 5S",
+      ...(fmt ? { formato_id: fmt.id } : {}),
       prioridad: form.prioridad, nota: form.nota.trim() || null };
     setOcupado(true);
     let error: { message: string } | null = null;
@@ -187,7 +194,11 @@ export function Cronograma({ filas, areas, responsables, puedeEditar }: {
       ({ error } = await sb.from("s5_cronograma").insert(filasNuevas));
     }
     setOcupado(false);
-    if (error) { avisar.mal(/s5_cronograma|schema cache/i.test(error.message) ? "Falta correr 2026-11-cinco-s-2.sql en Supabase." : error.message); return }
+    if (error) {
+      avisar.mal(/formato_id/i.test(error.message) ? "Falta correr 5S-cronograma-5S-o-PTL.sql en Supabase."
+        : /s5_cronograma|schema cache/i.test(error.message) ? "Falta correr 2026-11-cinco-s-2.sql en Supabase." : error.message);
+      return;
+    }
     const area = areas.find((a) => a.id === form.area_id)?.nombre ?? "";
     avisar.bien(form.id ? "Auditoría actualizada." : n > 1 ? `${n} auditorías de ${area} programadas.` : `Auditoría de ${area} programada.`);
     setForm(null);
@@ -236,7 +247,7 @@ export function Cronograma({ filas, areas, responsables, puedeEditar }: {
         <div className="s5-kpi"><span>En el rango</span><b>{vivas.length}</b><small>{corta(inicio)} – {corta(fin)}</small></div>
         <div className={"s5-kpi" + (cumplido != null && cumplido < 100 ? " bajo" : "")}><span>Cumplimiento del plan</span><b>{pct(cumplido)}</b><small>{cerradas.length ? `${cerradas.filter((f) => f.estado === "hecha").length} de ${cerradas.length} hechas (las que ya cerraron)` : "aún no cierra ninguna"}</small></div>
         <div className={"s5-kpi" + (cuenta("vencida") ? " bajo" : "")}><span>Vencidas</span><b>{cuenta("vencida")}</b><small>pasó la fecha sin inspección</small></div>
-        <div className="s5-kpi"><span>Próximos 7 días</span><b>{proximas.length}</b><small>{proximas.slice(0, 2).map((f) => f.area).join(", ") || "nada pendiente"}</small></div>
+        <div className="s5-kpi"><span>Próximos 7 días</span><b>{proximas.length}</b><small>{proximas.slice(0, 2).map((f) => `${f.area} · ${tipoProg(f)}`).join(", ") || "nada pendiente"}</small></div>
       </section>
 
       <div className="s5-gantt-barra">
@@ -331,7 +342,7 @@ export function Cronograma({ filas, areas, responsables, puedeEditar }: {
                     const x1 = Math.min(R.dias, dias(inicio, b.hasta) + 1);
                     const w = (x1 - x0) * R.px;
                     const etiqueta = grupo === "area" ? (b.auditor ?? "Sin auditor") : b.area;
-                    const titulo = `${b.area} · ${ESTADOS[b.estado]} · ${fechaLarga(b.desde)} – ${fechaLarga(b.hasta)}` +
+                    const titulo = `${tipoProg(b)} · ${b.area} · ${ESTADOS[b.estado]} · ${fechaLarga(b.desde)} – ${fechaLarga(b.hasta)}` +
                       (b.auditor ? ` · ${b.auditor}` : "") + (b.cumplimiento != null ? ` · ${pct(b.cumplimiento)}` : "");
                     return (
                       <button key={b.id} type="button" className={`s5-g-bar ${b.estado} p-${b.prioridad}` + (b.desde < inicio ? " corta-i" : "") + (b.hasta > fin ? " corta-d" : "")}
@@ -341,14 +352,17 @@ export function Cronograma({ filas, areas, responsables, puedeEditar }: {
                         {/* EL NOMBRE NUNCA SE SALE DE LA BARRA (antes se montaban unos encima de otros): entero si cabe y,
                             si no, las iniciales adentro (SL, JG…). El nombre completo sale al pasar el mouse y abajo, en «Iniciales». */}
                         {(() => {
+                          /* Cada barra dice QUÉ se evalúa (5S / PTL) y quién: «PTL · SANTIAGO LEAL»; si no cabe,
+                             la sigla arriba y las iniciales abajo, dentro del cuadro. */
+                          const tipo = tipoProg(b);
                           const pctB = b.estado === "hecha" && b.cumplimiento != null ? Math.round(b.cumplimiento) : null;
-                          const cabeTodo = w - 14 - (pctB != null ? 38 : 0) >= etiqueta.length * 7.4;
+                          const cabeTodo = w - 14 - (pctB != null ? 38 : 0) >= (etiqueta.length + tipo.length + 3) * 7.4;
                           if (cabeTodo) return <>
-                            <span>{etiqueta}</span>
+                            <span><em className="tipo">{tipo}</em> {etiqueta}</span>
                             {pctB != null && <b className={b.meta != null && b.cumplimiento! < b.meta ? "bajo" : ""}>{pctB}%</b>}
                           </>;
                           const ini = iniciales(etiqueta);
-                          return w >= ini.length * 7 + 4 ? <span className="ini">{ini}</span> : null;
+                          return w >= Math.max(ini.length, tipo.length) * 6.5 + 4 ? <span className="ini2"><em>{tipo}</em><i>{ini}</i></span> : null;
                         })()}
                         {b.hecha_el && b.hecha_el >= inicio && b.hecha_el <= fin && (
                           <i className="rombo" style={{ left: (dias(inicio, b.hecha_el) - x0) * R.px + R.px / 2 - 5 }} aria-hidden />
@@ -384,7 +398,7 @@ export function Cronograma({ filas, areas, responsables, puedeEditar }: {
             {proximas.map((f) => (
               <li key={f.id} className="s5-fila">
                 <div>
-                  <b>{f.area}</b> <span className={"s5-chip est-" + f.estado}>{ESTADOS[f.estado]}</span>{f.prioridad === "alta" && <span className="s5-chip foto">prioridad alta</span>}
+                  <b>{f.area}</b> <span className="s5-chip tipo">{tipoProg(f)}</span> <span className={"s5-chip est-" + f.estado}>{ESTADOS[f.estado]}</span>{f.prioridad === "alta" && <span className="s5-chip foto">prioridad alta</span>}
                   <small>{corta(f.desde)} – {corta(f.hasta)} · {f.auditor ?? "sin auditor"}{f.nota ? ` · ${f.nota}` : ""}</small>
                 </div>
                 <Link className="s5-bt" href="/5s">Inspeccionar</Link>
@@ -444,8 +458,18 @@ export function Cronograma({ filas, areas, responsables, puedeEditar }: {
                 <div className="s5-seg ancho" role="radiogroup" aria-label="Prioridad">
                   {PRIORIDADES.map((p) => <button key={p.v} type="button" role="radio" aria-checked={form.prioridad === p.v} className={form.prioridad === p.v ? "on" : ""} onClick={() => setForm({ ...form, prioridad: p.v })}>{p.t}</button>)}
                 </div></div>
-              <label className="s5-campo"><span>Actividad</span>
-                <input value={form.actividad} maxLength={80} onChange={(e) => setForm({ ...form, actividad: e.target.value })} /></label>
+              {formatosProg.length > 0 ? (
+                <div className="s5-campo"><span>Qué se evalúa</span>
+                  <div className="s5-seg ancho" role="radiogroup" aria-label="Qué se evalúa" style={{ gridTemplateColumns: `repeat(${formatosProg.length}, minmax(0, 1fr))` }}>
+                    {formatosProg.map((f) => (
+                      <button key={f.id} type="button" role="radio" aria-checked={form.formato_id === f.id} className={form.formato_id === f.id ? "on" : ""}
+                              title={f.nombre} onClick={() => setForm({ ...form, formato_id: f.id })}>{sigla(f)}</button>
+                    ))}
+                  </div></div>
+              ) : (
+                <label className="s5-campo"><span>Actividad</span>
+                  <input value={form.actividad} maxLength={80} onChange={(e) => setForm({ ...form, actividad: e.target.value })} /></label>
+              )}
               {!form.id && (<>
                 <label className="s5-campo"><span>Repetir</span>
                   <select value={form.cada} onChange={(e) => setForm({ ...form, cada: Number(e.target.value) })}>

@@ -13,5 +13,5 @@ export default async function Cronograma5SPage() {
   if (no) return no;
   const [c, m, permisos] = await Promise.all([leerCronograma5S(), leerMaestro5S(), misPermisos()]);
   if (c.falta || c.error) return <Falta5S titulo="Cronograma" error={c.error} sql="2026-11-cinco-s-2.sql" />;
-  return <Cronograma filas={c.filas} areas={m.areas} responsables={m.responsables} puedeEditar={permisos.puedeEditar("/5s/cronograma")} />;
+  return <Cronograma filas={c.filas} areas={m.areas} responsables={m.responsables} formatos={m.formatos} puedeEditar={permisos.puedeEditar("/5s/cronograma")} />;
 }
