@@ -652,3 +652,15 @@ button.s5-zona-chip:hover { border-color: var(--s5-amarillo); background: var(--
 .s5-g-bar > span.ini2 em { font: 900 9px var(--s5-texto); font-style: normal; letter-spacing: .02em }
 .s5-g-bar > span.ini2 i { font: 800 9.5px var(--s5-texto); font-style: normal }
 .s5-chip.tipo { background: #1b1b1b; color: #fff }
+
+/* LA FIRMA EN LA PANTALLA (FirmaPad): recuadro blanco con línea ámbar abajo; se firma con el dedo. */
+.cf-caja.fp-caja { max-width: 600px }
+.fp-zona { position: relative; margin-top: 14px; border: 1.5px solid var(--s5-linea, #d5dce5); border-bottom: 3px solid var(--s5-amarillo, #FFC300); background: #fff }
+.fp-zona canvas { display: block; width: 100%; height: 220px; touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none }
+.fp-guia { position: absolute; left: 16px; bottom: 12px; font: 700 12px "IBM Plex Sans", system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #9aa4b2; pointer-events: none }
+.fp-nombre { display: flex; flex-direction: column; gap: 2px; margin: 10px 0 0; font-size: 12.5px; color: #5b6b7f }
+.fp-nombre b { font: 900 15px "Archivo", system-ui, sans-serif; color: #141414 }
+@media (max-width: 640px) {
+  .fp-zona canvas { height: 200px }
+  .cf-caja.fp-caja { padding: 18px 16px 16px }
+}
