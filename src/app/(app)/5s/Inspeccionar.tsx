@@ -32,6 +32,8 @@ type Resp = { resultado: Resultado | null; severidad: Severidad; observacion: st
 const VACIA: Resp = { resultado: null, severidad: "media", observacion: "", conNota: false, zona: "", fotos: [] };
 const RECORDAR = "s5-area";
 const RECORDAR_F = "s5-formato";
+/* La calle como la escribe el maestro de ubicaciones: sin tildes y en mayúsculas («BAHÍA» = «BAHIA»). */
+const normCalle = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase();
 /* Una auditoría del cronograma que falta por hacer (de v_s5_cronograma). */
 type Prog = { id: string; area_id: string; area: string; auditor_id: string | null; auditor: string | null; desde: string; hasta: string; estado: string; formato_id: string | null };
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -210,6 +212,43 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
   const propuesta = pendientesSem[0] ?? [...ordenSemana].sort((a, b) => vecesDe(a.nombre) - vecesDe(b.nombre))[0] ?? null;
   const calle = ordenSemana.find((z) => z.nombre === calleElegida) ?? propuesta;
 
+  /* LOS MÓDULOS DE LA CALLE (del maestro de ubicaciones de la bodega: A → 01…36, H, PASILLO, TÚNEL). Se tocan varios
+     y se marcan juntos «Cumplen» o «No cumplen»; así se recorre la calle rápido. Lo que no se marca no se evaluó. */
+  const [modulosPorCalle, setModulosPorCalle] = useState<Map<string, string[]> | null>(null);
+  const [modSel, setModSel] = useState<Set<string>>(new Set());
+  const [modRes, setModRes] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      const { data } = await createClient().from("ubicaciones").select("calle, modulo").eq("activa", true).limit(5000);
+      if (!vivo) return;
+      const m = new Map<string, Set<string>>();
+      for (const u of (data ?? []) as { calle: string | null; modulo: string | null }[]) {
+        const c = normCalle(u.calle ?? ""), mo = (u.modulo ?? "").replace(/_/g, " ").trim().toUpperCase();
+        if (!c || !mo) continue;
+        (m.get(c) ?? m.set(c, new Set()).get(c)!).add(mo);
+      }
+      const orden = (a: string, b: string) => {
+        const na = /^\d+$/.test(a), nb = /^\d+$/.test(b);
+        return na && nb ? Number(a) - Number(b) : na ? -1 : nb ? 1 : a.localeCompare(b, "es", { numeric: true });
+      };
+      setModulosPorCalle(new Map([...m].map(([c, x]) => [c, [...x].sort(orden)])));
+    })();
+    return () => { vivo = false };
+  }, []);
+  const modulos = calle && modulosPorCalle ? modulosPorCalle.get(normCalle(calle.nombre)) ?? [] : [];
+  useEffect(() => { setModSel(new Set()); setModRes({}) }, [calle?.nombre, areaId]);
+  const modEval = modulos.filter((m) => m in modRes);
+  const modOk = modEval.filter((m) => modRes[m]).length;
+  const modMal = modEval.filter((m) => !modRes[m]);
+  function tocarModulo(m: string) {
+    setModSel((s) => { const n = new Set(s); if (n.has(m)) n.delete(m); else n.add(m); return n });
+  }
+  function marcarModulos(v: boolean | null) {
+    setModRes((r) => { const n = { ...r }; for (const m of modSel) { if (v === null) delete n[m]; else n[m] = v } return n });
+    setModSel(new Set());
+  }
+
   const respondidos = lista.filter((p) => r(p.id).resultado).length;
   const tieneAlgo = respondidos > 0 || Object.values(resp).some((x) => x.fotos.length);
   const items = lista.map((p) => ({ peso: p.peso, resultado: r(p.id).resultado }));
@@ -328,6 +367,43 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
   /* EL BLOQUE DE LA CALLE: va justo después de escoger 5S o PTL y antes de todo lo demás, en el orden del proceso
      (qué se evalúa → qué calle → la inspección). Solo se escogen calles que NO se han evaluado esta semana; las
      evaluadas quedan en una sola línea con su ✓, sin botones, para que no se vea enredado. */
+  function bloqueModulos() {
+    if (!calle || modulos.length === 0) return null;
+    const pctMod = modEval.length ? Math.round((modOk / modEval.length) * 1000) / 10 : null;
+    const sinMarcar = modulos.filter((m) => !(m in modRes));
+    return (
+      <section className="s5-mod" id="s5-modulos" aria-label={`Módulos de la calle ${calle.nombre}`}>
+        <header>
+          <span>Módulos de la calle {calle.nombre} · toca varios y márcalos</span>
+          <b className={pctMod == null ? "" : modMal.length ? "bajo" : "ok"}>{pctMod == null ? "—" : `${String(pctMod).replace(".", ",")} %`}</b>
+        </header>
+        <small>{modEval.length} de {modulos.length} evaluados · {modOk} cumplen · {modMal.length} no cumplen{modMal.length ? ` (${modMal.join(", ")})` : ""}</small>
+        <div className="s5-mod-grid" role="group" aria-label="Módulos">
+          {modulos.map((m) => {
+            const r = modRes[m];
+            return (
+              <button key={m} type="button" aria-pressed={modSel.has(m)} disabled={guardando}
+                      className={(modSel.has(m) ? "sel " : "") + (r === true ? "ok" : r === false ? "mal" : "")}
+                      onClick={() => tocarModulo(m)}>
+                {m}{r === true ? <i aria-label="cumple">✓</i> : r === false ? <i aria-label="no cumple">✗</i> : null}
+              </button>
+            );
+          })}
+        </div>
+        <div className="s5-mod-acc">
+          <button type="button" className="s5-bt" disabled={!sinMarcar.length || guardando}
+                  onClick={() => setModSel(new Set(sinMarcar))}>Seleccionar los que faltan ({sinMarcar.length})</button>
+          <button type="button" className="s5-bt ok" disabled={!modSel.size || guardando} onClick={() => marcarModulos(true)}>✓ Cumplen{modSel.size ? ` · ${modSel.size}` : ""}</button>
+          <button type="button" className="s5-bt mal" disabled={!modSel.size || guardando} onClick={() => marcarModulos(false)}>✗ No cumplen{modSel.size ? ` · ${modSel.size}` : ""}</button>
+          {modSel.size > 0 && [...modSel].some((m) => m in modRes) && (
+            <button type="button" className="s5-bt plano" disabled={guardando} onClick={() => marcarModulos(null)}>Quitar marca</button>
+          )}
+          {modSel.size > 0 && <button type="button" className="s5-bt plano" onClick={() => setModSel(new Set())}>Deseleccionar</button>}
+        </div>
+      </section>
+    );
+  }
+
   function bloqueCalle() {
     if (!calle || !callesHechas) return null;
     const hechas = ordenSemana.filter((z) => hechasSet.has(z.nombre));
@@ -362,6 +438,11 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
   function pedirGuardar() {
     if (!area || !prog) return;
     if (!listo) { setVerFaltas(true); if (faltas[0]) irA(faltas[0].id); return }
+    if (calle && modulos.length && modEval.length === 0) {
+      avisar.mal(`Marca al menos un módulo de la calle ${calle.nombre} (Cumplen o No cumplen).`);
+      document.getElementById("s5-modulos")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
     setPideFirma(true);
   }
 
@@ -437,6 +518,15 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
       });
       if (ec) avisar.mal(`La inspección quedó guardada, pero no se anotó la calle ${calle.nombre}: ${ec.message}`);
     }
+    /* LOS MÓDULOS que se recorrieron, con su resultado (salen en el informe). */
+    if (calle && modEval.length) {
+      const { error: em } = await sb.from("s5_modulos_evaluados").insert(modEval.map((m) => ({
+        inspeccion_id: id, area_id: area.id, formato_id: formato.id || null, calle: calle.nombre, modulo: m, cumple: modRes[m], fecha,
+      })));
+      if (em) avisar.mal(/s5_modulos_evaluados|schema cache/i.test(em.message)
+        ? "La inspección quedó guardada. Falta correr 5S-modulos-por-calle.sql para guardar los módulos."
+        : `La inspección quedó guardada, pero no los módulos: ${em.message}`);
+    }
     for (const x of Object.values(resp)) for (const f of x.fotos) URL.revokeObjectURL(f.url);
     setHecha({ id, area: `${formato.nombre} · ${area.nombre}`, pct: total ?? 0, meta });
     setResp({}); setNota(""); setVerFaltas(false);
@@ -479,6 +569,7 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
       {bloqueProg()}
 
       {prog && bloqueCalle()}
+      {prog && bloqueModulos()}
 
       {hecha && (
         <div className={"s5-hecha " + (hecha.pct >= hecha.meta ? "sobre" : "bajo")} role="status">
