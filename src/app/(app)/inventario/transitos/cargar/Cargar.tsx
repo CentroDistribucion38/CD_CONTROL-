@@ -9,6 +9,7 @@ import { useAvisos } from "@/components/Aviso";
 import { leerMb51, leerZcr1, leerZexi, leerZltic, type FilaMb51, type FilaZcr1, type FilaZexi, type FilaZltic, type Lectura } from "@/modulos/transitos/leer";
 import type { CargaTr } from "@/modulos/transitos/datos";
 import { ordenTransito, posNum } from "@/modulos/transitos/orden";
+import { CopiarEntregas, IconoEntregas } from "../CopiarEntregas";
 
 /**
  * TRÁNSITOS · CARGAR LAS TRES TRANSACCIONES.
@@ -81,21 +82,9 @@ export function Cargar({ cargas, actuales, entregas, conAg40, puedeEditar }: {
   const [pedir, dialogo] = useConfirmar();
   const [avisar, avisos] = useAvisos();
   const entradas = { zltic: useRef<HTMLInputElement>(null), zcr1: useRef<HTMLInputElement>(null), zexi: useRef<HTMLInputElement>(null), mb51: useRef<HTMLInputElement>(null) };
-  const [copiado, setCopiado] = useState(false);
   const faltaSqlMb51 = actuales.mb51 == null;
-
-  /** Las entregas de la ZLTIC, una por renglón: se pegan tal cual en la selección múltiple de «Referencia» de la MB51. */
-  async function copiarEntregas() {
-    if (!entregas.length) return;
-    const texto = entregas.join("\r\n");
-    try { await navigator.clipboard.writeText(texto) }
-    catch {
-      const t = document.createElement("textarea"); t.value = texto; t.style.position = "fixed"; t.style.opacity = "0";
-      document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove();
-    }
-    setCopiado(true); setTimeout(() => setCopiado(false), 1800);
-    avisar.bien(`${nf0.format(entregas.length)} entregas copiadas: pégalas en la MB51, en «Referencia» › selección múltiple`);
-  }
+  /* El toolbox para copiar las entregas de la ZLTIC (todas o solo las que no tienen entrada al AG40). */
+  const [verEntregas, setVerEntregas] = useState(false);
   const [previa, setPrevia] = useState<Previa | null>(null);
   const [leyendo, setLeyendo] = useState<Tipo | null>(null);
   const [cargando, setCargando] = useState<string | null>(null);
@@ -208,6 +197,7 @@ export function Cargar({ cargas, actuales, entregas, conAg40, puedeEditar }: {
   return (
     <>
       {dialogo}{avisos}
+      {verEntregas && <CopiarEntregas entregas={entregas} conAg40={faltaSqlMb51 ? undefined : conAg40} cerrar={() => setVerEntregas(false)} avisar={avisar} />}
       <section className="cabeza"><div>
         <p className="ojo">INVENTARIO · TRÁNSITOS · CARGAR</p>
         <h1>Cargar transacciones</h1>
@@ -224,14 +214,7 @@ export function Cargar({ cargas, actuales, entregas, conAg40, puedeEditar }: {
               <div className="arriba">
                 <h2>{info.nombre}</h2>
                 <span className={"tr-etq " + (info.reemplaza ? "ojo" : "bien")}>{info.modo}</span>
-                {t === "zltic" && entregas.length > 0 && (
-                  <button type="button" className={"tr-ico fuerte tr-copia-ent" + (copiado ? " hecho" : "")} onClick={copiarEntregas}
-                          title={`Copiar las ${nf0.format(entregas.length)} entregas para la MB51`} aria-label={`Copiar las ${nf0.format(entregas.length)} entregas para la MB51`}>
-                    {copiado
-                      ? <svg viewBox="0 0 24 24" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-                      : <svg viewBox="0 0 24 24" aria-hidden><rect x="8" y="8" width="13" height="13" /><path d="M16 8V3H3v13h5" /><path d="M11 12h7M11 15h7M11 18h4" /></svg>}
-                  </button>
-                )}
+                {t === "zltic" && entregas.length > 0 && <IconoEntregas n={entregas.length} onClick={() => setVerEntregas(true)} />}
               </div>
               <p className="que">{info.que}</p>
               <p className="ultima">
