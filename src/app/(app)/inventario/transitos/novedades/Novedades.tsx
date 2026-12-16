@@ -44,6 +44,7 @@ const COLS: Col[] = [
   { id: "dif", titulo: "DIFERENCIA", n: true, valor: (f) => { const d = diferenciaReal(f); return d == null ? "" : nf.format(d) } },
   { id: "f_entrada", titulo: "FECHA ENTRADA", valor: (f) => dmy(f.f_entrada) },
   { id: "hora", titulo: "HORA", valor: (f) => horaCorta(f.h_entrada) },
+  { id: "estado", titulo: "ESTADO", valor: (f) => f.estado },
   { id: "tipo", titulo: "TIPO", valor: (f) => f.tipo ?? "" },
   { id: "causal", titulo: "CAUSAL", valor: (f) => f.causal ?? "" },
   { id: "obs", titulo: "OBSERVACIÓN", valor: (f) => f.observacion ?? "" },
@@ -52,6 +53,10 @@ const COLS: Col[] = [
 /* ---------- EL CORREO: mismo diseño que los de tránsitos (cabecera ámbar, letra negra, estilos en línea para Outlook) ---------- */
 const AMB = "#FFC300", NEG = "#111111";
 const FUENTE = "font-family:Calibri,'Segoe UI',Arial,sans-serif;font-size:10.5pt;line-height:1.35";
+/* El estado con el rojo o verde suave del correo de tránsitos. */
+const ESTILO_ESTADO: Record<string, string> = {
+  ATRASADO: "background:#FBDDE0;color:#B0001E", "A TIEMPO": "background:#DDF2E5;color:#0B6B3A", "SIN ETA": "background:#FFF1C7;color:#7A5B00",
+};
 function htmlCorreo(filas: Transito[], saludo: string, texto: string) {
   const th = (t: string, al = "center") => `<th bgcolor="${AMB}" style="background:${AMB};color:${NEG};padding:6px 11px;${FUENTE};font-size:9.5pt;font-weight:bold;text-align:${al};border:1px solid ${NEG};white-space:nowrap">${esc(t)}</th>`;
   const td = (v: unknown, al = "center", b = false, css = "") => `<td style="padding:5px 11px;${FUENTE};text-align:${al};border:1px solid #CFCFCF;white-space:nowrap;color:${NEG}${b ? ";font-weight:bold" : ""};${css}">${esc(v)}</td>`;
@@ -60,7 +65,7 @@ function htmlCorreo(filas: Transito[], saludo: string, texto: string) {
     const cssDif = d == null || d === 0 ? "" : "background:#FBDDE0;color:#B0001E";
     return `<tr>${td(f.entrega, "center", true)}${td(f.factura)}${td(f.alm_origen)}${td(f.cd, "left")}${td(f.material, "center", true)}${td(f.descripcion, "left")}${td(nf.format(f.cantidad), "right", true)}`
       + `${td(f.cantidad_real == null ? "" : nf.format(f.cantidad_real), "right", true)}${td(d == null ? "" : nf.format(d), "right", true, cssDif)}`
-      + `${td(dmy(f.f_entrada))}${td(horaCorta(f.h_entrada))}${td((f.tipo ?? "").toUpperCase(), "left", true)}${td((f.causal ?? "").toUpperCase(), "left", true)}${td(f.observacion, "left")}</tr>`;
+      + `${td(dmy(f.f_entrada))}${td(horaCorta(f.h_entrada))}${td(f.estado, "center", true, ESTILO_ESTADO[f.estado] ?? "")}${td((f.tipo ?? "").toUpperCase(), "left", true)}${td((f.causal ?? "").toUpperCase(), "left", true)}${td(f.observacion, "left")}</tr>`;
   }).join("");
   const titulo = `<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin:12px 0 6px"><tr>`
     + `<td bgcolor="${AMB}" style="background:${AMB};color:${NEG};${FUENTE};font-size:12pt;font-weight:bold;padding:4px 12px;white-space:nowrap">NOVEDADES DE RECIBO</td>`
@@ -68,7 +73,7 @@ function htmlCorreo(filas: Transito[], saludo: string, texto: string) {
   return (saludo.trim() ? `<p style="margin:0 0 6px;${FUENTE};font-size:11pt">${esc(saludo.trim())}</p>` : "")
     + titulo + (texto.trim() ? `<p style="margin:2px 0 8px;${FUENTE};font-size:11pt">${esc(texto.trim())}</p>` : "")
     + `<table style="border-collapse:collapse;border:1.5px solid ${NEG};margin:0 0 4px"><tr>${th("NoENTREGA")}${th("FACTURA")}${th("ALM ORIGEN")}${th("CD", "left")}${th("MATERIAL")}${th("DESCRIPCIÓN", "left")}${th("CANTIDAD", "right")}`
-    + `${th("CANTIDAD REAL", "right")}${th("DIFERENCIA", "right")}${th("FECHA ENTRADA")}${th("HORA")}${th("TIPO", "left")}${th("CAUSAL", "left")}${th("OBSERVACIÓN", "left")}</tr>${filasHtml}</table>`
+    + `${th("CANTIDAD REAL", "right")}${th("DIFERENCIA", "right")}${th("FECHA ENTRADA")}${th("HORA")}${th("ESTADO")}${th("TIPO", "left")}${th("CAUSAL", "left")}${th("OBSERVACIÓN", "left")}</tr>${filasHtml}</table>`
     + `<p style="font:11pt Calibri,Arial,sans-serif;margin:0">&nbsp;</p>`;
 }
 /** Copiar como tabla de verdad (Outlook y Excel la pegan con su diseño), igual que en el Resumen. */
@@ -263,15 +268,25 @@ export function Novedades({ filas: crudas, tipos, causales, correo, hoy, puedeEd
                       <td className="n"><b>{nf.format(f.cantidad)}</b></td>
                       <td className="n nv-real">
                         {puedeEditar ? (
-                          <input key={`${llave(f)}-${f.cantidad_real ?? ""}`} className="nv-in" inputMode="decimal" defaultValue={f.cantidad_real == null ? "" : nf.format(f.cantidad_real)}
+                          <input key={`${llave(f)}-${f.cantidad_real ?? ""}`} className="nv-in" inputMode="decimal" data-fila={i} defaultValue={f.cantidad_real == null ? "" : nf.format(f.cantidad_real)}
                                  placeholder="—" aria-label={`Cantidad real de la entrega ${f.entrega}, material ${f.material}`}
                                  onBlur={(e) => guardarReal(f, e.currentTarget.value)}
-                                 onKeyDown={(e) => { if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur(); if (e.key === "Escape") { e.currentTarget.value = f.cantidad_real == null ? "" : nf.format(f.cantidad_real); e.currentTarget.blur() } }} />
+                                 onKeyDown={(e) => {
+                                   /* Como en Excel: Enter o ↓ guarda y baja a la siguiente; Mayús+Enter o ↑ sube. */
+                                   const paso = e.key === "ArrowDown" || (e.key === "Enter" && !e.shiftKey) ? 1 : e.key === "ArrowUp" || (e.key === "Enter" && e.shiftKey) ? -1 : 0;
+                                   if (paso) {
+                                     e.preventDefault();
+                                     const sig = document.querySelector<HTMLInputElement>(`input.nv-in[data-fila="${i + paso}"]`);
+                                     if (sig) { sig.focus(); sig.select() } else e.currentTarget.blur();
+                                     return;
+                                   }
+                                   if (e.key === "Escape") { e.currentTarget.value = f.cantidad_real == null ? "" : nf.format(f.cantidad_real); e.currentTarget.blur() } }} />
                         ) : f.cantidad_real == null ? "" : <b>{nf.format(f.cantidad_real)}</b>}
                       </td>
                       <td className={"n" + (d ? " nv-mal" : d === 0 ? " nv-ok" : "")}>{d == null ? "" : <b>{d > 0 ? "+" : ""}{nf.format(d)}</b>}</td>
                       <td>{dmy(f.f_entrada)}</td>
                       <td>{horaCorta(f.h_entrada)}</td>
+                      <td><span className={"tr-etq " + (f.estado === "ATRASADO" ? "mal" : f.estado === "A TIEMPO" ? "bien" : "ojo")}>{f.estado}</span></td>
                       <td><b>{f.tipo}</b></td>
                       <td>{f.causal}</td>
                       <td className="nv-obs">{f.observacion}</td>
