@@ -37,13 +37,17 @@ export function sinMenciones(texto: string) {
   return texto.replace(/@\p{Lu}[\p{L}.]*(?:\s+\p{Lu}[\p{L}.]*)*/gu, "").replace(/\s{2,}/g, " ").trim();
 }
 
-export type SeccionCorreo = { id: string; tipo: TipoNov; filas: Transito[] };
+export type SeccionCorreo = { id: string; tipo: TipoNov; filas: Transito[]; fueraCorreo?: boolean };
 
 /** Las tablas en el orden del maestro, con las de causal propia justo después de su tipo. Sin renglones = no sale. */
-export function seccionesCorreo(tipos: TipoNov[], causales: CausalNov[], filas: Transito[]): SeccionCorreo[] {
+/** `conFueraCorreo`: también las de «Sale en el correo: No» (Cerrado, San Andrés…), marcadas `fueraCorreo` (el ojo abierto del Resumen). */
+export function seccionesCorreo(tipos: TipoNov[], causales: CausalNov[], filas: Transito[], conFueraCorreo = false): SeccionCorreo[] {
   const out: SeccionCorreo[] = [];
   for (const t of [...tipos].sort((a, b) => a.orden - b.orden)) {
-    if (t.en_correo === false) continue;                       // «Sale en el correo: No» (p. ej. San Andrés, Cerrado)
+    if (t.en_correo === false) {                               // «Sale en el correo: No» (p. ej. San Andrés, Cerrado)
+      if (conFueraCorreo) out.push({ id: t.id, tipo: { ...t, correos: t.correos ?? [], detalle: t.detalle ?? "entrega" }, filas: filas.filter((f) => f.tipo_id === t.id), fueraCorreo: true });
+      continue;
+    }
     const base: TipoNov = { ...t, correos: t.correos ?? [], detalle: t.detalle ?? "entrega" };
     const fs = filas.filter((f) => f.tipo_id === t.id);
     const propias = causales.filter((c) => c.tipo_id === t.id && (c.correos ?? []).length > 0).sort((a, b) => a.orden - b.orden);
