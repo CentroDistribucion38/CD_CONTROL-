@@ -17,6 +17,8 @@ export type Transito = {
   actualizado_por_nombre: string | null; actualizado_en: string | null;
   /** NOVEDADES: lo que en realidad llegó (sin el SQL de Novedades, no viene). */
   cantidad_real?: number | null; real_por_nombre?: string | null; real_en?: string | null;
+  /** AG40: la entrada al AG40 según la MB51 (mov. 101, fecha y hora de entrada; hora de Colombia) — sin el SQL, no viene. */
+  ag40_en?: string | null; ag40_doc?: string | null; ag40_cantidad?: number | null; ag40_almacen?: string | null;
 };
 export type TipoNov = { id: string; nombre: string; orden: number; activo: boolean; correos?: string[]; detalle?: "entrega" | "item"; texto?: string;
   /** false = esta novedad no sale en el correo (sí en Tránsitos y en las barras del Resumen). */ en_correo?: boolean;
@@ -25,10 +27,13 @@ export type TipoNov = { id: string; nombre: string; orden: number; activo: boole
 /** `*_zexi`: el 2.º correo, la relación ZLTIC contra ZEXI AG40 (sus Para, CC y texto). */
 export type CorreoTr = { para: string[]; cc: string[]; saludo: string; texto_pt: string; correos_pt: string[]; para_zexi: string[]; cc_zexi: string[]; texto_zexi: string;
   /** El correo de NOVEDADES (pendiente de ingreso y facturación con lo que en realidad llegó). */
-  para_nov: string[]; cc_nov: string[]; texto_nov: string };
+  para_nov: string[]; cc_nov: string[]; texto_nov: string;
+  /** El semáforo del tiempo en AG40: ámbar desde estas horas, rojo desde estas. */
+  ag40_alerta_h: number; ag40_rojo_h: number };
 export const CORREO_VACIO: CorreoTr = { para: [], cc: [], saludo: "Buen día,", texto_pt: "Producto en tránsito.", correos_pt: [], para_zexi: [], cc_zexi: [],
   texto_zexi: "Resultado de relación de materiales en tránsito contra ZEXI AG40 del día de hoy",
-  para_nov: [], cc_nov: [], texto_nov: "Novedades de recibo: pendientes de ingreso y de facturación, con lo que en realidad llegó." };
+  para_nov: [], cc_nov: [], texto_nov: "Novedades de recibo: pendientes de ingreso y de facturación, con lo que en realidad llegó.",
+  ag40_alerta_h: 24, ag40_rojo_h: 48 };
 /** Para y CC, saludo y texto del producto en tránsito del correo de «Tránsitos abiertos» (si no se ha corrido el SQL, vacío). */
 export async function leerCorreo(): Promise<CorreoTr> {
   const sb = await createClient();
@@ -37,12 +42,13 @@ export async function leerCorreo(): Promise<CorreoTr> {
   const d = (data ?? {}) as Partial<CorreoTr> & { id?: number };
   delete d.id;
   return data ? { ...CORREO_VACIO, ...d, correos_pt: d.correos_pt ?? [], para_zexi: d.para_zexi ?? [], cc_zexi: d.cc_zexi ?? [], texto_zexi: d.texto_zexi ?? CORREO_VACIO.texto_zexi,
-    para_nov: d.para_nov ?? [], cc_nov: d.cc_nov ?? [], texto_nov: d.texto_nov ?? CORREO_VACIO.texto_nov } : CORREO_VACIO;
+    para_nov: d.para_nov ?? [], cc_nov: d.cc_nov ?? [], texto_nov: d.texto_nov ?? CORREO_VACIO.texto_nov,
+    ag40_alerta_h: d.ag40_alerta_h ?? 24, ag40_rojo_h: d.ag40_rojo_h ?? 48 } : CORREO_VACIO;
 }
 /** `correos` y `texto`: si la causal tiene su propio «Avisar a», sus renglones salen en su propia tabla del correo. */
 export type CausalNov = { id: string; tipo_id: string; nombre: string; orden: number; activo: boolean; correos?: string[]; texto?: string | null;
   /** false = esta causal no sale en Novedades aunque su tipo sí (sin definir = sí). */ en_novedades?: boolean };
-export type CargaTr = { id: string; tipo: "zltic" | "zcr1" | "zexi"; archivo: string | null; filas: number; nuevas: number; creado_en: string; quien: string };
+export type CargaTr = { id: string; tipo: "zltic" | "zcr1" | "zexi" | "mb51"; archivo: string | null; filas: number; nuevas: number; creado_en: string; quien: string };
 export type CentroTr = { centro: string; cd: string; eta_dias: number };
 export type MaterialTr = { material: string; descripcion: string | null; unidades_estiba: number | null; familia: string | null; grupo: string | null };
 
@@ -63,7 +69,7 @@ export async function leerTransitos(): Promise<{ falta: boolean; error: string |
   const r = await todas<Transito>((d, h) => sb.from("v_tr_transitos").select("*").order("fecha_sm").order("placa").order("entrega").order("pos").order("id").range(d, h));
   if (r.error) return { falta: falta(r.error), error: falta(r.error) ? null : r.error, filas: [] };
   return { falta: false, error: null, filas: r.data.map((x) => ({ ...x, cantidad: Number(x.cantidad), estibas: x.estibas == null ? null : Number(x.estibas),
-    cantidad_real: x.cantidad_real == null ? null : Number(x.cantidad_real) })).sort(ordenTransito) };
+    cantidad_real: x.cantidad_real == null ? null : Number(x.cantidad_real), ag40_cantidad: x.ag40_cantidad == null ? null : Number(x.ag40_cantidad) })).sort(ordenTransito) };
 }
 
 export async function leerCargas(): Promise<CargaTr[]> {
@@ -121,13 +127,28 @@ export async function leerCruceZexi(): Promise<{ falta: boolean; error: string |
   return { falta: false, error: null, filas: r.data.map((x) => ({ ...x, libre: N(x.libre), control_cal: N(x.control_cal), bloqueado: N(x.bloqueado), zexi: N(x.zexi), transitos: N(x.transitos), diferencia: N(x.diferencia), manual_zexi: N(x.manual_zexi), manual_zltic: N(x.manual_zltic), manuales: N(x.manuales) })) };
 }
 
-/** Cuánto hay guardado hoy de cada transacción (para las tarjetas de «Cargar»). */
-export async function contarTr(): Promise<{ falta: boolean; zltic: number; zcr1: number; zexi: number; ultimaZcr1: string | null }> {
+/** Cuánto hay guardado hoy de cada transacción (para las tarjetas de «Cargar»). `mb51` es null si falta su SQL. */
+export async function contarTr(): Promise<{ falta: boolean; zltic: number; zcr1: number; zexi: number; mb51: number | null; ultimaZcr1: string | null }> {
   const sb = await createClient();
-  const [a, b, c] = await Promise.all([
+  const [a, b, c, d] = await Promise.all([
     sb.from("tr_zltic").select("id", { count: "exact", head: true }),
     contarZcr1(),
     sb.from("tr_zexi").select("id", { count: "exact", head: true }),
+    sb.from("tr_mb51").select("id", { count: "exact", head: true }),
   ]);
-  return { falta: falta(a.error?.message) || falta(c.error?.message), zltic: a.count ?? 0, zcr1: b.total, zexi: c.count ?? 0, ultimaZcr1: b.ultima };
+  return { falta: falta(a.error?.message) || falta(c.error?.message), zltic: a.count ?? 0, zcr1: b.total, zexi: c.count ?? 0,
+    mb51: d.error ? null : d.count ?? 0, ultimaZcr1: b.ultima };
+}
+
+/** Las entregas de la ZLTIC de hoy (una vez cada una, en orden), con cuáles ya tienen entrada al AG40 en la MB51:
+ *  para copiarlas y pegarlas en la «Referencia» de la MB51 en SAP. */
+export async function leerEntregasZltic(): Promise<{ entregas: string[]; conAg40: string[] }> {
+  const sb = await createClient();
+  const r = await todas<{ entrega: string; ag40_en?: string | null }>((d, h) => sb.from("v_tr_transitos").select("entrega, ag40_en").order("entrega").order("id").range(d, h));
+  let filas = r.data;
+  /* Sin el SQL de la MB51 la vista no trae ag40_en: se leen solo las entregas. */
+  if (r.error) filas = (await todas<{ entrega: string }>((d, h) => sb.from("tr_zltic").select("entrega").order("entrega").order("id").range(d, h))).data;
+  const entregas = [...new Set(filas.map((f) => f.entrega).filter(Boolean))];
+  const conAg40 = [...new Set(filas.filter((f) => (f as { ag40_en?: string | null }).ag40_en).map((f) => f.entrega))];
+  return { entregas, conAg40 };
 }
