@@ -22,7 +22,7 @@ type FilaEntrega = {
   entrega: string; factura: string | null; placa: string | null; fecha_sm: string | null; cd: string | null; dias: number | null;
   observacion: string; estado: Transito["estado"]; items: number; estibas: number;
 };
-type Seccion = { id: string; tipo: TipoNov; filas: Transito[]; entregas: FilaEntrega[]; atrasadas: number };
+type Seccion = { id: string; tipo: TipoNov; filas: Transito[]; entregas: FilaEntrega[]; atrasadas: number; fueraCorreo?: boolean };
 
 const nf0 = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 });
 const nf2 = new Intl.NumberFormat("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -221,20 +221,23 @@ export function Resumen({ filas: crudas, tipos, causales, cruce, hoy, ultima, co
     return { id: t.id, tipo: { ...t, correos: t.correos ?? [], detalle: t.detalle ?? "entrega" }, filas: fs, entregas, atrasadas: entregas.filter((e) => e.estado === "ATRASADO").length };
   }), [filas, tipos]);
   /* Las tablas del correo: una por tipo, y aparte las causales que tienen su propio «Avisar a» (Revisión › Maquila → Frideth). */
-  const conDatos: Seccion[] = useMemo(() => seccionesCorreo(tipos, causales, filas).map((s) => {
+  /* Con el ojo abierto también salen las tablas que no van en el correo (CERRADO, San Andrés…), al final de su orden. */
+  const conTodo: Seccion[] = useMemo(() => seccionesCorreo(tipos, causales, filas, true).map((s) => {
     const entregas = porEntrega(s.filas);
     return { ...s, entregas, atrasadas: entregas.filter((e) => e.estado === "ATRASADO").length };
   }), [tipos, causales, filas]);
+  const conDatos: Seccion[] = useMemo(() => conTodo.filter((s) => !s.fueraCorreo), [conTodo]);
 
   /* LO QUE VA A TIEMPO NO SE MUESTRA NI SE COPIA, salvo que se prenda el ícono del ojo: el correo es para lo atrasado.
      Una tabla que queda sin nada atrasado tampoco sale. */
   const [verATiempo, setVerATiempo] = useState(false);
-  const vista: Seccion[] = useMemo(() => verATiempo ? conDatos : conDatos.map((s) => {
+  const vista: Seccion[] = useMemo(() => verATiempo ? conTodo : conDatos.map((s) => {
     const entregas = s.entregas.filter((e) => e.estado !== "A TIEMPO");
     const quedan = new Set(entregas.map((e) => e.entrega));
     return { ...s, entregas, filas: s.filas.filter((f) => quedan.has(f.entrega)) };
-  }).filter((s) => s.entregas.length > 0), [conDatos, verATiempo]);
-  const ocultas = useMemo(() => conDatos.reduce((a, s) => a + s.entregas.filter((e) => e.estado === "A TIEMPO").length, 0), [conDatos]);
+  }).filter((s) => s.entregas.length > 0), [conTodo, conDatos, verATiempo]);
+  const ocultas = useMemo(() => conDatos.reduce((a, s) => a + s.entregas.filter((e) => e.estado === "A TIEMPO").length, 0)
+    + conTodo.filter((s) => s.fueraCorreo).reduce((a, s) => a + s.entregas.length, 0), [conDatos, conTodo]);
 
   const todas = useMemo(() => porEntrega(filas), [filas]);
   const atrasadas = todas.filter((e) => e.estado === "ATRASADO").length;
@@ -407,8 +410,8 @@ export function Resumen({ filas: crudas, tipos, causales, cruce, hoy, ultima, co
         </div>
         <div className="tr-rs-acciones">
           <button type="button" className={"tr-ico" + (verATiempo ? " hecho" : "")} aria-pressed={verATiempo} onClick={() => setVerATiempo((v) => !v)}
-                  title={verATiempo ? "Esconder las entregas a tiempo (no salen en las tablas ni en el correo)" : `Ver también las entregas a tiempo${ocultas ? ` (${ocultas} escondidas)` : ""}`}
-                  aria-label={verATiempo ? "Esconder las entregas a tiempo" : "Ver las entregas a tiempo"}>
+                  title={verATiempo ? "Esconder lo que va a tiempo y lo cerrado (no salen en las tablas ni en el correo)" : `Ver también lo que va a tiempo y lo cerrado${ocultas ? ` (${ocultas} escondidas)` : ""}`}
+                  aria-label={verATiempo ? "Esconder lo que va a tiempo y lo cerrado" : "Ver lo que va a tiempo y lo cerrado"}>
             {verATiempo
               ? <svg viewBox="0 0 24 24" aria-hidden><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
               : <svg viewBox="0 0 24 24" aria-hidden><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /><path d="M3 3l18 18" /></svg>}
@@ -454,7 +457,7 @@ export function Resumen({ filas: crudas, tipos, causales, cruce, hoy, ultima, co
       {vista.map((s) => (
         <section key={s.id} id={`tipo-${s.id}`} className="tr-caja tr-rs-sec">
           <div className="tr-rs-cab">
-            <div className="tr-rs-titulo" dangerouslySetInnerHTML={{ __html: tituloHtml(s.tipo.nombre.toUpperCase(), subSeccion(s)) }} />
+            <div className="tr-rs-titulo" dangerouslySetInnerHTML={{ __html: tituloHtml(s.tipo.nombre.toUpperCase(), subSeccion(s) + (s.fueraCorreo ? " · no sale en el correo" : "")) }} />
             <BotonCopiar hecho={copiado === s.id} onClick={() => copiarSeccion(s)} titulo={`Copiar la tabla de ${s.tipo.nombre}`} />
           </div>
           {textoSeccion(s.tipo) ? <p className="tr-rs-texto">{textoSeccion(s.tipo)}</p> : null}
