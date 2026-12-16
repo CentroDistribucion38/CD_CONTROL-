@@ -33,6 +33,14 @@ const NOVS: { k: keyof Novs; t: string }[] = [
 const famNombre = (f: string | null | undefined) => FAMILIAS.find((x) => x.k === f)?.nombre ?? f ?? "";
 /** El código que se ve: el BOOM si llegó como canasta con envase. */
 const codigoVisto = (items: Item[], codigo: string, boom: boolean) => (boom ? items.find((m) => m.codigo === codigo)?.boom ?? codigo : codigo);
+/* UN COLOR POR SKU en el camión: el mismo código, el mismo color; códigos distintos, colores distintos (en el orden en que van apareciendo).
+   Tonos claros de fondo con su borde y su letra oscura, para que el número se lea. */
+const COLORES_SKU: { f: string; b: string; t: string }[] = [
+  { f: "#DCEBFF", b: "#3B7DD8", t: "#0B3A7A" }, { f: "#DDF5E4", b: "#2E9E5B", t: "#0C4F2A" }, { f: "#FFE6CC", b: "#E07B12", t: "#6E3500" },
+  { f: "#EEDDFF", b: "#8A4FD6", t: "#43167F" }, { f: "#D6F4F4", b: "#1A9C9C", t: "#064E4E" }, { f: "#FFDDEB", b: "#D24C87", t: "#6E0E3B" },
+  { f: "#F2EFC8", b: "#9A8A12", t: "#4A4100" }, { f: "#E3E6EA", b: "#5C6773", t: "#232A31" }, { f: "#FFE1DA", b: "#C95A3B", t: "#5E200E" },
+  { f: "#DDE5FF", b: "#4A5FC9", t: "#18256E" }, { f: "#E2F6CF", b: "#5E9E1F", t: "#294B05" }, { f: "#F9DDF6", b: "#B043A6", t: "#561250" },
+];
 
 export function Camion({ tipo, viaje, estibasIniciales, items: materiales, origenNombre, destinoNombre, tipoNombre, puedeEditar, fotos, faltaFotos, maestro = [] }: {
   tipo: TipoVerif; viaje: Viaje; estibasIniciales: Estiba[]; items: Item[]; origenNombre: string; destinoNombre: string; tipoNombre: string; puedeEditar: boolean;
@@ -128,6 +136,18 @@ export function Camion({ tipo, viaje, estibasIniciales, items: materiales, orige
     avisar.bien(ks.length === 1 ? "Estiba vaciada." : `${ks.length} estibas vaciadas.`); router.refresh();
   });
 
+  /* El color de cada SKU del camión, en el orden de las estibas (1, 2, 3…): así no cambia mientras se va llenando. */
+  const colorSku = useMemo(() => {
+    const m = new Map<string, number>();
+    const ks = [...estibas.keys()].sort((a, b) => {
+      const [la, na, ca] = a.split("-"), [lb, nb, cb] = b.split("-");
+      return numero(la as Lado, na as Nivel, Number(ca), n) - numero(lb as Lado, nb as Nivel, Number(cb), n);
+    });
+    for (const k of ks) for (const e of estibas.get(k) ?? []) { const c = `${e.codigo}|${e.boom}`; if (!m.has(c)) m.set(c, m.size) }
+    return m;
+  }, [estibas, n]);
+  const colorDe = (e: Estiba) => COLORES_SKU[(colorSku.get(`${e.codigo}|${e.boom}`) ?? 0) % COLORES_SKU.length];
+
   const lado = (l: Lado) => {
     const cols = Array.from({ length: n }, (_, i) => i + 1);
     const orden = l === "conductor" ? cols : [...cols].reverse();   // la columna 1 siempre junto a la cabina
@@ -136,9 +156,26 @@ export function Camion({ tipo, viaje, estibasIniciales, items: materiales, orige
       const mal = !!ps?.some((e) => novedadDe(e) > 0), mixta = (ps?.length ?? 0) > 1;
       const cls = marcadas.has(k) ? "sel" : ps ? (mal ? "mal" : "ok") : "";
       const num = numero(l, nivel, c, n);
+      /* LLENA: el código del SKU en el centro, grande, con sus cajas debajo, y el color de ese SKU (mixta: los colores partidos). */
+      const cs = ps?.map(colorDe) ?? [];
+      const estilo = ps && !marcadas.has(k) ? {
+        background: cs.length > 1 ? `linear-gradient(135deg, ${cs.map((x, i) => `${x.f} ${(i * 100) / cs.length}% ${((i + 1) * 100) / cs.length}%`).join(", ")})` : cs[0].f,
+        ...(mal ? {} : { borderColor: cs[0].b }), color: cs[0].t,
+      } : undefined;
       return (
-        <button key={k} type="button" className={"rc-c " + cls + (mixta ? " mix" : "")} onClick={() => tocar(k)}
-          aria-label={`Estiba ${num}, ${nivel}${ps ? `: ${ps.map((e) => `${e.codigo} ${nf.format(e.cajas)} cajas`).join(" y ")}${mixta ? ", mixta" : ""}${mal ? ", con novedad" : ""}` : ", sin verificar"}`}>{num}</button>
+        <button key={k} type="button" className={"rc-c " + cls + (mixta ? " mix" : "") + (ps ? " llena" : "")} onClick={() => tocar(k)} style={estilo}
+          title={ps ? ps.map((e) => `${codigoVisto(materiales, e.codigo, e.boom)} · ${e.descripcion ?? ""} · ${nf.format(e.cajas)} cajas`).join("\n") : undefined}
+          aria-label={`Estiba ${num}, ${nivel}${ps ? `: ${ps.map((e) => `${e.codigo} ${nf.format(e.cajas)} cajas`).join(" y ")}${mixta ? ", mixta" : ""}${mal ? ", con novedad" : ""}` : ", sin verificar"}`}>
+          {ps ? (
+            <>
+              <small className="rc-c-n">{num}</small>
+              {ps.slice(0, 2).map((e, i) => (
+                <span key={i} className="rc-c-sku"><b>{codigoVisto(materiales, e.codigo, e.boom)}</b><em>{nf.format(e.cajas)}</em></span>
+              ))}
+              {ps.length > 2 && <small className="rc-c-mas">+{ps.length - 2}</small>}
+            </>
+          ) : num}
+        </button>
       );
     };
     return (
@@ -182,7 +219,7 @@ export function Camion({ tipo, viaje, estibasIniciales, items: materiales, orige
       {lado("ayudante")}
 
       <div className="rc-ley" aria-hidden>
-        <span><i style={{ border: "1px solid #c9b05a" }} />Verificada</span>
+        <span><i style={{ background: "linear-gradient(135deg, #DCEBFF 50%, #DDF5E4 50%)", border: "1px solid #3B7DD8" }} />Verificada (un color por SKU)</span>
         {tipo === "recibo" && <span><i style={{ background: "#fdf0f1", border: "1px solid #C8102E" }} />Novedad</span>}
         <span><i style={{ border: "1px dashed #999" }} />Falta</span>
         <span><i className="mixi" />Mixta (varios SKU)</span>
