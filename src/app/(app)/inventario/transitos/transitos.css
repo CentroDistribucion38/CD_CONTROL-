@@ -552,3 +552,8 @@
 .fe.tr button.kpi { border: 0; text-align: left; cursor: pointer; font: inherit }
 .fe.tr button.kpi:hover .pie { text-decoration: underline }
 @media (max-width: 700px) { .fe.tr .tr-kpis { flex-direction: column } }
+/* Toolbox · copiar las entregas */
+.tr-toolbox.tr-ce .tr-ce-ayuda { margin: 6px 0 12px; font-size: 13px; line-height: 1.45; color: var(--c-2c4361) }
+.tr-toolbox.tr-ce .tr-tb-lado { margin-bottom: 10px }
+.tr-toolbox.tr-ce .tr-tb-lado button:disabled { opacity: .5; cursor: not-allowed }
+.tr-toolbox .tr-campo.tr-ce-lista { min-height: 220px; padding: 10px 12px; resize: vertical; font: 600 14px/1.5 ui-monospace, "IBM Plex Mono", monospace; font-variant-numeric: tabular-nums }
