@@ -112,19 +112,27 @@ export function CuadreAg07({ fecha, hoy, filas, inventario, hojaDe, hojaGuardada
   }
 
   /* Paso 2: solo lo que NO da cero. SAP menos que la hoja → hay que sumar; SAP más que la hoja → hay que restar. */
-  const difs2 = inventario.filter((f) => Math.abs(f.dif) >= 0.5 || f.bloqueado > 0.5);
+  /* En bloqueado solo queda lo que la hoja manda bloquear (caja mala, casco, Atlántico, con su caja y su estiba).
+     difBloq > 0: SAP tiene de más en bloqueado → 343 (pasa a libre); difBloq < 0: falta bloquear → 344 (de libre a bloqueado). */
+  const difBloq = (f: FilaInv07) => Math.round(f.bloqueado - (f.bloqHoja ?? 0));
+  const difs2 = inventario.filter((f) => Math.abs(f.dif) >= 0.5 || Math.abs(difBloq(f)) >= 0.5);
   const grupos2 = useMemo(() => {
     const m = new Map<string, { codigo: string; descripcion: string; cantidad: number }[]>();
-    /* En AG07 nada debe quedar en bloqueado: primero todo el bloqueado pasa a libre (343); después se cuadra la diferencia con el 311. */
-    for (const f of difs2) if (f.bloqueado > 0.5) {
-      const t = "Mov 343 en AG07 (Bloqueado → Libre: nada debe quedar en bloqueado)";
-      m.set(t, [...(m.get(t) ?? []), { codigo: f.codigo, descripcion: f.descripcion, cantidad: Math.round(f.bloqueado) }]);
+    /* Orden en SAP: primero el 343 (lo que sobra en bloqueado pasa a libre), después el 311 (la diferencia de inventario) y al final el 344 (lo que hay que bloquear). */
+    for (const f of difs2) if (difBloq(f) > 0) {
+      const t = "Mov 343 en AG07 (Bloqueado → Libre: sobra en bloqueado)";
+      m.set(t, [...(m.get(t) ?? []), { codigo: f.codigo, descripcion: f.descripcion, cantidad: difBloq(f) }]);
     }
     for (const f of difs2) if (Math.abs(f.dif) >= 0.5) {
       const t = `${f.tipo === "ENVASE" ? "Envase" : "Caja plástica"} AG07 · ${f.dif < 0 ? "Mov 311 (AG22 → AG07 libre: SAP tiene menos que la hoja)" : "Mov 311 (AG07 libre → AG22: SAP tiene más que la hoja)"}`;
       m.set(t, [...(m.get(t) ?? []), { codigo: f.codigo, descripcion: f.descripcion, cantidad: Math.abs(f.dif) }]);
     }
+    for (const f of difs2) if (difBloq(f) < 0) {
+      const t = "Mov 344 en AG07 (Libre → Bloqueado: caja mala, casco y Atlántico, con su caja y su estiba)";
+      m.set(t, [...(m.get(t) ?? []), { codigo: f.codigo, descripcion: f.descripcion, cantidad: -difBloq(f) }]);
+    }
     return [...m];
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [difs2]);
 
   const sinFilas = filas.length === 0;
@@ -138,11 +146,12 @@ export function CuadreAg07({ fecha, hoy, filas, inventario, hojaDe, hojaGuardada
   const balanceado = !sinFilas && pend1 === 0;
   const todoOk = !!zexi && !sinFilas && pend1 + pend2 === 0;
   const hora = zexi ? new Date(zexi.actualizado_en).toLocaleString("es-CO", { timeZone: "America/Bogota", dateStyle: "short", timeStyle: "short" }) : "";
-  const bloqTotal = inventario.reduce((t, f) => t + f.bloqueado, 0) + filas.reduce((t, f) => t + f.bloqRestante, 0);
+  /* Bloqueado POR CUADRAR: lo que sobra o falta en bloqueado según la hoja, más lo que el paso 1 manda pasar a libre. */
+  const bloqTotal = inventario.reduce((t, f) => t + Math.abs(difBloq(f)), 0) + filas.reduce((t, f) => t + f.bloqRestante, 0);
   const movsPorHacer = grupos.reduce((t, [, xs]) => t + xs.length, 0) + (hayHoja ? grupos2.reduce((t, [, xs]) => t + xs.length, 0) : 0);
   const grupoDe = (f: FilaInv07) => (f.codigo === "3500163" ? "Estiba de madera" : f.tipo === "CAJA" ? "Cajas plásticas" : "Envase");
   const ORDEN = ["Envase", "Estiba de madera", "Cajas plásticas"];
-  const esCero2 = (f: FilaInv07) => f.unidades === 0 && f.sap === 0 && !f.bloqueado;
+  const esCero2 = (f: FilaInv07) => f.unidades === 0 && f.sap === 0 && !f.bloqueado && !f.bloqHoja;
   const ocultos2 = inventario.filter(esCero2).length;
   const visibles2 = inventario.filter((f) => verCeros || !esCero2(f));
   const IconoCaja = () => <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" aria-hidden="true"><path d="M3 8h18v12H3zM9 8V5h6v3M3 13h18" /></svg>;
@@ -189,7 +198,7 @@ export function CuadreAg07({ fecha, hoy, filas, inventario, hojaDe, hojaGuardada
               <div className="cv-card-b cv-res">
                 <div><span>Pallets · materiales</span><b>{filas.length - pend1} / {filas.length} <Marca ok={pend1 === 0} /></b></div>
                 <div><span>Inventario · renglones</span><b>{hayHoja ? `${inventario.length - pend2} / ${inventario.length}` : "—"} {hayHoja && <Marca ok={pend2 === 0} />}</b></div>
-                <div><span>Bloqueado en AG07</span><b>{ent.format(bloqTotal)} <Marca ok={bloqTotal < 0.5} /></b></div>
+                <div><span>Bloqueado por cuadrar</span><b>{ent.format(bloqTotal)} <Marca ok={bloqTotal < 0.5} /></b></div>
                 <div><span>Movimientos por hacer</span><b>{movsPorHacer} <Marca ok={movsPorHacer === 0} /></b></div>
                 <div><span>Partidas rápidas</span><b>{partidas.length}</b></div>
               </div>
@@ -297,27 +306,33 @@ export function CuadreAg07({ fecha, hoy, filas, inventario, hojaDe, hojaGuardada
                     <p className="cv-nota" style={{ margin: "0 0 8px" }}>{hojaGuardada ? `Hoja de Inventario del ${fecha}.` : `El ${fecha} no tiene hoja guardada: se usa la del ${hojaDe}.`}</p>
                     <div className="cs-scroll">
                       <table className="cs-t">
-                        <thead><tr><th>Código</th><th>Material</th><th className="n">Estibas</th><th className="n">Cajas</th><th className="n">Hoja (unid.)</th><th className="n">Libre</th><th className="n">Bloqueado</th><th className="n">SAP</th><th className="n">Diferencia</th><th>Estado</th></tr></thead>
+                        <thead><tr><th>Código</th><th>Material</th><th className="n">Estibas</th><th className="n">Cajas</th><th className="n">Hoja (unid.)</th><th className="n" title="De lo contado, lo que va en bloqueado: caja mala, casco y Atlántico, con su caja y su estiba">Va bloqueado</th><th className="n">Libre</th><th className="n">Bloqueado</th><th className="n">SAP</th><th className="n">Diferencia</th><th>Estado</th></tr></thead>
                         <tbody>
                           {ORDEN.flatMap((g) => {
                             const rs = visibles2.filter((f) => grupoDe(f) === g);
                             if (!rs.length) return [];
                             return [
-                              <tr key={"g-" + g} className="cv-grp"><td colSpan={10}>{g}</td></tr>,
+                              <tr key={"g-" + g} className="cv-grp"><td colSpan={11}>{g}</td></tr>,
                               ...rs.map((f) => {
-                                const cero = Math.abs(f.dif) < 0.5;
+                                const cero = Math.abs(f.dif) < 0.5, db = difBloq(f);
                                 return (
-                                  <tr key={f.codigo} className={cero && !f.bloqueado ? "" : "pend"}>
+                                  <tr key={f.codigo} className={cero && !db ? "" : "pend"}>
                                     <td className="mono">{f.codigo}</td>
                                     <td>{f.descripcion}{f.sinFactor && <span className="cv-neg"> · sin cajas por estiba en el maestro</span>}{f.nota && <small className="cs-ext">{f.nota}</small>}</td>
                                     <td className="n">{f.estibas ? nf.format(f.estibas) : ""}</td>
                                     <td className="n">{f.cajas ? nf.format(f.cajas) : ""}</td>
                                     <td className="n"><b>{ent.format(f.unidades)}</b></td>
+                                    <td className="n">{f.bloqHoja ? ent.format(f.bloqHoja) : ""}</td>
                                     <td className="n">{ent.format(f.libre)}</td>
-                                    <td className="n">{f.bloqueado ? <b className="cv-neg">{ent.format(f.bloqueado)}</b> : ""}</td>
+                                    <td className="n">{f.bloqueado ? (db ? <b className="cv-neg">{ent.format(f.bloqueado)}</b> : ent.format(f.bloqueado)) : ""}</td>
                                     <td className="n">{ent.format(f.sap)}</td>
                                     <td className="n">{cero ? "0" : <b>{conSigno(f.dif)}</b>}</td>
-                                    <td>{cero && !f.bloqueado ? <span className="cs-chip ok">Balanceado</span> : cero ? <span className="cs-chip in">Pasar {ent.format(f.bloqueado)} de bloqueado a libre (343)</span> : <span className="cs-chip in">{f.dif < 0 ? `Faltan ${ent.format(-f.dif)} en SAP` : `Sobran ${ent.format(f.dif)} en SAP`}</span>}</td>
+                                    <td>
+                                      {cero && !db && <span className="cs-chip ok">Balanceado</span>}
+                                      {!cero && <span className="cs-chip in">{f.dif < 0 ? `Faltan ${ent.format(-f.dif)} en SAP` : `Sobran ${ent.format(f.dif)} en SAP`}</span>}
+                                      {db > 0 && <span className="cs-chip in">Pasar {ent.format(db)} de bloqueado a libre (343)</span>}
+                                      {db < 0 && <span className="cs-chip in">Bloquear {ent.format(-db)} (344)</span>}
+                                    </td>
                                   </tr>
                                 );
                               }),
@@ -336,14 +351,16 @@ export function CuadreAg07({ fecha, hoy, filas, inventario, hojaDe, hojaGuardada
 
       {/* LAS REGLAS: cerradas, al final */}
       <details className="cv-reglas">
-        <summary>Reglas y avisos <span>cómo se arma el conteo · qué entra y qué no · el bloqueado pasa a libre con el 343</span></summary>
+        <summary>Reglas y avisos <span>cómo se arma el conteo · qué entra y qué no · qué va en bloqueado</span></summary>
         <p className="cv-nota">
           <b>Paso 1.</b> Conteo = pallets de Control sin los que no tienen entrada de mercancía, por las unidades de cada pallet. La diferencia es lo de SAP menos el conteo: el 3500005 se mide solo en el AG71 libre
           (lo que tenga el AG07 en control-cal no se mira ni se mueve: se ve en rojo y permanece). Una diferencia que coincide con los pallets «sin EM» se arregla sola cuando Peldar registre su entrada de mercancía.
         </p>
         <p className="cv-nota">
           <b>Paso 2.</b> Estibas y cajas pasan a unidades con los factores del maestro (unidades por caja, cajas por estiba). Entra toda la hoja menos PALLET (ya se cuadró en el paso 1); los dos casco de vidrio solo suman sus cajas y sus estibas (no el envase).
-          Se compara contra la libre utilización de AG07 en la ZEXI (el control de calidad ya quedó en el paso 1). En AG07 nada debe quedar en bloqueado: todo el bloqueado pasa a libre con el 343.
+          Se compara contra libre + bloqueado de AG07 en la ZEXI (el control de calidad ya quedó en el paso 1).
+          En bloqueado va solo lo que la hoja dice: CAJA MALA, los CASCO DE VIDRIO (B38 y Atlántico) y el ENVASE RETORNO de Atlántico, y con el envase bloqueado van también su caja plástica y su estiba de madera
+          (columna «Va bloqueado»). Lo que sobra en bloqueado pasa a libre con el 343 y lo que falta se bloquea con el 344; el paso 1 no toca ese bloqueado.
           Diferencia = SAP − hoja: lo que falta en SAP entra a AG07 desde AG22 y lo que sobra sale hacia AG22, ambos con el 311.
         </p>
       </details>

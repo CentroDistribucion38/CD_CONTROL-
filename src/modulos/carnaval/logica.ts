@@ -280,7 +280,8 @@ const conSignoN = (v: number) => (v > 0 ? "+" : "") + fmt(v);
 const listaPartidas = (ps: Partida[], paso: 1 | 2, codigo: string, lado: Partida["lado"]) =>
   ps.filter((x) => x.paso === paso && x.codigo === codigo && x.lado === lado && Math.abs(x.cantidad) > 0.5)
     .map((x) => `${x.nota?.trim() || "sin nota"} ${conSignoN(x.cantidad)}`).join(" · ");
-export function cuadrePallets07(productos: { codigo: string; descripcion: string; und_por_pallet: number }[], saldos: Map<string, number>, pend: Map<string, number>, zexi: ZexiAlm[], partidas: Partida[] = []): FilaCuadre07[] {
+/** `reservaBloq`: unidades de cada código que la hoja de inventario manda dejar en BLOQUEADO (caja mala, casco, Atlántico); el paso 1 no las toca. */
+export function cuadrePallets07(productos: { codigo: string; descripcion: string; und_por_pallet: number }[], saldos: Map<string, number>, pend: Map<string, number>, zexi: ZexiAlm[], partidas: Partida[] = [], reservaBloq: Map<string, number> = new Map()): FilaCuadre07[] {
   const z = (alm: string, c: string) => zexi.find((x) => x.almacen === alm && x.codigo === c);
   const out: FilaCuadre07[] = [];
   for (const p of productos) {
@@ -291,7 +292,8 @@ export function cuadrePallets07(productos: { codigo: string; descripcion: string
     const palletsSap = redondear(pallets - pendientes), conteo = palletsSap * p.und_por_pallet + pt.conteo;
     /* Un conteo negativo no se puede llevar a SAP: se cuadra contra 0 y la fila avisa que el registro de pallets tiene salidas de más. */
     const conteoEf = Math.max(0, conteo);
-    const libre = a7?.libre ?? 0, calidad = (a7?.calidad ?? 0) + (SKU_A_AG71.has(p.codigo) ? 0 : pt.sap), bloqueado = a7?.bloqueado ?? 0;
+    /* Lo bloqueado que pide la hoja (caja mala, casco, Atlántico) se queda en bloqueado: el paso 1 solo usa el resto. */
+    const libre = a7?.libre ?? 0, calidad = (a7?.calidad ?? 0) + (SKU_A_AG71.has(p.codigo) ? 0 : pt.sap), bloqueado = Math.max(0, (a7?.bloqueado ?? 0) - (reservaBloq.get(p.codigo) ?? 0));
     const movs: Mov07[] = []; let sinAlcanzar = 0, bloqUsado = 0, dif: number, destino: FilaCuadre07["destino"], libre71: number | null = null;
     let espera: FilaCuadre07["espera"];
     /* LA EXPLICACIÓN de un movimiento que hoy no se puede: qué tiene la ZEXI, qué sumaron las partidas, cómo da la cuenta y qué hace falta. */
@@ -361,11 +363,17 @@ export type FilaInv07 = {
   codigo: string; descripcion: string; tipo: "ENVASE" | "CAJA";
   estibas: number; cajas: number; unidades: number; sinFactor: boolean;
   libre: number; calidad: number; bloqueado: number; sap: number; dif: number;
+  /** De lo contado, lo que debe quedar en BLOQUEADO en SAP: caja mala, casco de vidrio y lo de Atlántico, con su caja y su estiba.
+   *  Sin definir (instantáneas viejas) = 0. */
+  bloqHoja?: number;
   /** Para la estiba de madera: cuántas van debajo de producto (se suman a las que se cuentan solas). */
   nota?: string;
 };
 /** Estiba de madera: la cantidad de la hoja ya son unidades. */
 const SKU_UNIDADES_DIRECTAS = new Set(["3500163"]);
+/** Las secciones de la hoja que en SAP van en BLOQUEADO: CAJA MALA, los CASCO DE VIDRIO (B38 y Atlántico) y todo lo de ATLÁNTICO
+ *  (envase retorno). Con el envase bloqueado van también su caja plástica y su estiba de madera. */
+export const esSeccionBloqueada = (titulo: string) => { const t = limpio(titulo); return t.includes("caja mala") || t.startsWith("casco") || t.includes("atlantico") };
 export function cuadreInventario07(secciones: SeccionHoja[], zexi: ZexiAlm[], factores: Map<string, FactorSku>, nombres: Map<string, string>, partidas: Partida[] = []): FilaInv07[] {
   /* TODA la hoja menos lo que ya se cuadró aparte: la sección PALLET (paso 1) y los casco de vidrio (salen del módulo de Casco). */
   const acc = new Map<string, { tipo: "ENVASE" | "CAJA"; estibas: number; cajas: number; unidades: number; concepto: string }>();
@@ -373,15 +381,24 @@ export function cuadreInventario07(secciones: SeccionHoja[], zexi: ZexiAlm[], fa
      (a la caja plástica de ese envase) y sus estibas (a la estiba de madera). */
   let cascoEstibas = 0;
   const cascoCajas = new Map<string, number>();
+  /* LO BLOQUEADO (unidades por código) y las estibas de madera que van debajo de lo bloqueado. */
+  const bq = new Map<string, number>();
+  const sumaBq = (c: string, n: number) => { if (n) bq.set(c, (bq.get(c) ?? 0) + n) };
+  let estibasBloq = 0;
   for (const s of secciones) {
     const t = limpio(s.titulo);
     if (t === "pallet") continue;
+    const bloq = esSeccionBloqueada(s.titulo);
     if (t in CENTRO_DE_CASCO || t.startsWith("casco")) {
       for (const f of s.filas) {
         const c = f.codigo && f.codigo !== SIN_SKU ? f.codigo : null; if (!c) continue;
         const fa = factores.get(c); const est = f.a ?? 0;
         cascoEstibas += est;
-        if (fa?.caja && fa.cpe && est > 0) cascoCajas.set(fa.caja, (cascoCajas.get(fa.caja) ?? 0) + est * fa.cpe);
+        if (bloq) estibasBloq += est;
+        if (fa?.caja && fa.cpe && est > 0) {
+          cascoCajas.set(fa.caja, (cascoCajas.get(fa.caja) ?? 0) + est * fa.cpe);
+          if (bloq) sumaBq(fa.caja, est * fa.cpe);
+        }
       }
       continue;
     }
@@ -393,6 +410,14 @@ export function cuadreInventario07(secciones: SeccionHoja[], zexi: ZexiAlm[], fa
       const u = SKU_UNIDADES_DIRECTAS.has(c) ? est + caj : tipo === "ENVASE" ? est * fa.cpe * fa.upc + caj * fa.upc : est * fa.cpe + caj;
       const x = acc.get(c) ?? { tipo, estibas: 0, cajas: 0, unidades: 0, concepto: f.concepto };
       x.estibas += est; x.cajas += caj; x.unidades += u; acc.set(c, x);
+      if (bloq) {
+        /* Bloqueado: el renglón, su estiba de madera y, si es envase, la caja plástica en la que va. */
+        sumaBq(c, u);
+        if (!SKU_UNIDADES_DIRECTAS.has(c)) {
+          estibasBloq += est + (caj > 0 ? 1 : 0);
+          if (tipo === "ENVASE" && fa.caja) sumaBq(fa.caja, est * fa.cpe + caj);
+        }
+      }
     }
   }
   /* LA ESTIBA DE MADERA (3500163): además de las que se cuentan solas, cada ESTIBA de producto (envase, cajas…) va montada sobre una estiba de madera, y también cuenta. */
@@ -414,6 +439,7 @@ export function cuadreInventario07(secciones: SeccionHoja[], zexi: ZexiAlm[], fa
   let sobre = cascoEstibas;
   /* Las cajas sueltas de un renglón (ej. 17 cajas del 3500005) también vienen sobre UNA estiba: cuenta una más. */
   for (const [c, x] of acc) if (!SKU_UNIDADES_DIRECTAS.has(c)) sobre += x.estibas + (x.cajas > 0 ? 1 : 0);
+  for (const c of SKU_UNIDADES_DIRECTAS) sumaBq(c, estibasBloq);
   for (const c of SKU_UNIDADES_DIRECTAS) {
     const x = acc.get(c);
     if (x) { x.unidades += sobre }
@@ -426,11 +452,12 @@ export function cuadreInventario07(secciones: SeccionHoja[], zexi: ZexiAlm[], fa
   for (const [codigo, x] of acc) {
     const fa = factores.get(codigo) ?? { upc: 1, cpe: 0 };
     const a = z(codigo), libre = a?.libre ?? 0, calidad = a?.calidad ?? 0, bloqueado = a?.bloqueado ?? 0;
-    /* Contra libre utilización: el control de calidad ya quedó cuadrado en el paso 1. El bloqueado primero pasa a libre (343): en AG07 nada queda bloqueado. */
+    /* Contra libre + bloqueado: el control de calidad ya quedó cuadrado en el paso 1. En bloqueado solo debe quedar lo que la hoja manda (bloqHoja). */
     const pt = sumaPartidas(partidas, 2, codigo);
     const sap = libre + bloqueado + pt.sap;
-    out.push({ codigo, descripcion: nombres.get(codigo) ?? a?.descripcion ?? x.concepto, tipo: x.tipo, estibas: x.estibas, cajas: x.cajas, unidades: Math.round(x.unidades), sinFactor: x.estibas > 0 && !fa.cpe && !SKU_UNIDADES_DIRECTAS.has(codigo),
-      nota: [enEnvase.get(codigo) ? `incluye ${Math.round(enEnvase.get(codigo)!)} cajas que van en envases${cascoCajas.get(codigo) ? ` (${Math.round(cascoCajas.get(codigo)!)} del casco)` : ""}` : "", pt.conteo || pt.sap ? `partidas: ${pt.conteo ? `${pt.conteo > 0 ? "+" : ""}${Math.round(pt.conteo)} al conteo` : ""}${pt.conteo && pt.sap ? " · " : ""}${pt.sap ? `${pt.sap > 0 ? "+" : ""}${Math.round(pt.sap)} a la ZEXI` : ""}` : "", SKU_UNIDADES_DIRECTAS.has(codigo) ? `${Math.round(x.unidades - sobre)} contadas solas + ${Math.round(sobre)} estibas que van debajo del producto (cada renglón con cajas sueltas cuenta una estiba más)` : ""].filter(Boolean).join(" · ") || undefined,
+    const bloqHoja = Math.round(bq.get(codigo) ?? 0);
+    out.push({ codigo, bloqHoja, descripcion: nombres.get(codigo) ?? a?.descripcion ?? x.concepto, tipo: x.tipo, estibas: x.estibas, cajas: x.cajas, unidades: Math.round(x.unidades), sinFactor: x.estibas > 0 && !fa.cpe && !SKU_UNIDADES_DIRECTAS.has(codigo),
+      nota: [bloqHoja ? `${bloqHoja} van en bloqueado (caja mala, casco o Atlántico)` : "", enEnvase.get(codigo) ? `incluye ${Math.round(enEnvase.get(codigo)!)} cajas que van en envases${cascoCajas.get(codigo) ? ` (${Math.round(cascoCajas.get(codigo)!)} del casco)` : ""}` : "", pt.conteo || pt.sap ? `partidas: ${pt.conteo ? `${pt.conteo > 0 ? "+" : ""}${Math.round(pt.conteo)} al conteo` : ""}${pt.conteo && pt.sap ? " · " : ""}${pt.sap ? `${pt.sap > 0 ? "+" : ""}${Math.round(pt.sap)} a la ZEXI` : ""}` : "", SKU_UNIDADES_DIRECTAS.has(codigo) ? `${Math.round(x.unidades - sobre)} contadas solas + ${Math.round(sobre)} estibas que van debajo del producto (cada renglón con cajas sueltas cuenta una estiba más)` : ""].filter(Boolean).join(" · ") || undefined,
       libre, calidad, bloqueado, sap, dif: Math.round(sap - x.unidades) });
   }
   return out.sort((a, b) => (a.tipo === b.tipo ? a.codigo.localeCompare(b.codigo) : a.tipo === "ENVASE" ? -1 : 1));
