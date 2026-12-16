@@ -36,7 +36,7 @@ const ESTADO: Record<string, [string, string]> = { ATRASADO: [ROJO_F, ROJO_L], "
 const obsDe = (f: Pick<Transito, "tipo" | "causal" | "observacion">) =>
   [`${f.tipo ?? ""} ${f.causal ?? ""}`.trim().toUpperCase(), f.observacion?.trim()].filter(Boolean).join(" · ");
 
-type Col = { t: string; w: number; f?: string; al?: "left" | "center" | "right" };
+export type Col = { t: string; w: number; f?: string; al?: "left" | "center" | "right" };
 /** Un número guardado como texto («2922», «4306896302») sale con el triangulito verde de Excel: se pasa a número.
  *  Lo que empieza en cero («0260») se deja como texto para no perder el cero. */
 const aNumero = (v: unknown) => typeof v === "string" && /^[1-9]\d{0,14}$/.test(v) ? Number(v) : v;
@@ -44,7 +44,7 @@ const aNumero = (v: unknown) => typeof v === "string" && /^[1-9]\d{0,14}$/.test(
 type Formula = { col: number; f: (r: number) => string; resultado?: (fila: unknown[]) => unknown };
 const letra = (n: number) => { let s = ""; for (n++; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s };
 /** Una hoja de datos como TABLA de Excel: cabecera ámbar, filtro, fila de títulos fija, formatos por columna. */
-function hojaTabla(libro: ExcelJS.Workbook, nombre: string, cols: Col[], filasEn: unknown[][],
+export function hojaTabla(libro: ExcelJS.Workbook, nombre: string, cols: Col[], filasEn: unknown[][],
   opciones: { estadoCol?: number; tabla?: string; pestaña?: string; formulas?: Formula[] } = {}) {
   /* SIN CUADRÍCULA: las líneas las ponen los bordes de la tabla, no la rejilla gris de Excel. */
   const ws = libro.addWorksheet(nombre, { views: [{ state: "frozen", ySplit: 1, showGridLines: false }], properties: { tabColor: { argb: opciones.pestaña ?? AMB } },

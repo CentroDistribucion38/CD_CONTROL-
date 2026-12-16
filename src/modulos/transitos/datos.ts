@@ -15,14 +15,20 @@ export type Transito = {
   estado: "A TIEMPO" | "ATRASADO" | "SIN ETA"; grupo: string | null; familia: string | null; estibas: number | null;
   tipo_id: string | null; tipo: string | null; causal_id: string | null; causal: string | null; observacion: string | null;
   actualizado_por_nombre: string | null; actualizado_en: string | null;
+  /** NOVEDADES: lo que en realidad llegó (sin el SQL de Novedades, no viene). */
+  cantidad_real?: number | null; real_por_nombre?: string | null; real_en?: string | null;
 };
 export type TipoNov = { id: string; nombre: string; orden: number; activo: boolean; correos?: string[]; detalle?: "entrega" | "item"; texto?: string;
-  /** false = esta novedad no sale en el correo (sí en Tránsitos y en las barras del Resumen). */ en_correo?: boolean };
+  /** false = esta novedad no sale en el correo (sí en Tránsitos y en las barras del Resumen). */ en_correo?: boolean;
+  /** true = sale en la pantalla Novedades (pendiente de ingreso, facturación…). */ en_novedades?: boolean };
 /** `correos_pt`: a quién se le asigna la tabla de producto en tránsito (sus @ en el correo y van al Para). */
 /** `*_zexi`: el 2.º correo, la relación ZLTIC contra ZEXI AG40 (sus Para, CC y texto). */
-export type CorreoTr = { para: string[]; cc: string[]; saludo: string; texto_pt: string; correos_pt: string[]; para_zexi: string[]; cc_zexi: string[]; texto_zexi: string };
+export type CorreoTr = { para: string[]; cc: string[]; saludo: string; texto_pt: string; correos_pt: string[]; para_zexi: string[]; cc_zexi: string[]; texto_zexi: string;
+  /** El correo de NOVEDADES (pendiente de ingreso y facturación con lo que en realidad llegó). */
+  para_nov: string[]; cc_nov: string[]; texto_nov: string };
 export const CORREO_VACIO: CorreoTr = { para: [], cc: [], saludo: "Buen día,", texto_pt: "Producto en tránsito.", correos_pt: [], para_zexi: [], cc_zexi: [],
-  texto_zexi: "Resultado de relación de materiales en tránsito contra ZEXI AG40 del día de hoy" };
+  texto_zexi: "Resultado de relación de materiales en tránsito contra ZEXI AG40 del día de hoy",
+  para_nov: [], cc_nov: [], texto_nov: "Novedades de recibo: pendientes de ingreso y de facturación, con lo que en realidad llegó." };
 /** Para y CC, saludo y texto del producto en tránsito del correo de «Tránsitos abiertos» (si no se ha corrido el SQL, vacío). */
 export async function leerCorreo(): Promise<CorreoTr> {
   const sb = await createClient();
@@ -30,10 +36,12 @@ export async function leerCorreo(): Promise<CorreoTr> {
   const { data } = await sb.from("tr_correo").select("*").eq("id", 1).maybeSingle();
   const d = (data ?? {}) as Partial<CorreoTr> & { id?: number };
   delete d.id;
-  return data ? { ...CORREO_VACIO, ...d, correos_pt: d.correos_pt ?? [], para_zexi: d.para_zexi ?? [], cc_zexi: d.cc_zexi ?? [], texto_zexi: d.texto_zexi ?? CORREO_VACIO.texto_zexi } : CORREO_VACIO;
+  return data ? { ...CORREO_VACIO, ...d, correos_pt: d.correos_pt ?? [], para_zexi: d.para_zexi ?? [], cc_zexi: d.cc_zexi ?? [], texto_zexi: d.texto_zexi ?? CORREO_VACIO.texto_zexi,
+    para_nov: d.para_nov ?? [], cc_nov: d.cc_nov ?? [], texto_nov: d.texto_nov ?? CORREO_VACIO.texto_nov } : CORREO_VACIO;
 }
 /** `correos` y `texto`: si la causal tiene su propio «Avisar a», sus renglones salen en su propia tabla del correo. */
-export type CausalNov = { id: string; tipo_id: string; nombre: string; orden: number; activo: boolean; correos?: string[]; texto?: string | null };
+export type CausalNov = { id: string; tipo_id: string; nombre: string; orden: number; activo: boolean; correos?: string[]; texto?: string | null;
+  /** false = esta causal no sale en Novedades aunque su tipo sí (sin definir = sí). */ en_novedades?: boolean };
 export type CargaTr = { id: string; tipo: "zltic" | "zcr1" | "zexi"; archivo: string | null; filas: number; nuevas: number; creado_en: string; quien: string };
 export type CentroTr = { centro: string; cd: string; eta_dias: number };
 export type MaterialTr = { material: string; descripcion: string | null; unidades_estiba: number | null; familia: string | null; grupo: string | null };
@@ -54,7 +62,8 @@ export async function leerTransitos(): Promise<{ falta: boolean; error: string |
   const sb = await createClient();
   const r = await todas<Transito>((d, h) => sb.from("v_tr_transitos").select("*").order("fecha_sm").order("placa").order("entrega").order("pos").order("id").range(d, h));
   if (r.error) return { falta: falta(r.error), error: falta(r.error) ? null : r.error, filas: [] };
-  return { falta: false, error: null, filas: r.data.map((x) => ({ ...x, cantidad: Number(x.cantidad), estibas: x.estibas == null ? null : Number(x.estibas) })).sort(ordenTransito) };
+  return { falta: false, error: null, filas: r.data.map((x) => ({ ...x, cantidad: Number(x.cantidad), estibas: x.estibas == null ? null : Number(x.estibas),
+    cantidad_real: x.cantidad_real == null ? null : Number(x.cantidad_real) })).sort(ordenTransito) };
 }
 
 export async function leerCargas(): Promise<CargaTr[]> {

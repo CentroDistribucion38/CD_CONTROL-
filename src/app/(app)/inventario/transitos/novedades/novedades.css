@@ -1,0 +1,34 @@
+/* TRÁNSITOS · NOVEDADES — la tabla con la columna de lo real; blanco con línea ámbar, recto, como el resto de Tránsitos. */
+.fe.tr .nv-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+.fe.tr .nv-caja { padding: 0 }
+.fe.tr .nv-barra { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; border-bottom: 1px solid var(--fe-linea) }
+.fe.tr .nv-buscar { flex: 1 1 280px; min-width: 0; height: 38px; padding: 0 12px; border: 1px solid var(--fe-linea); border-bottom: 2px solid var(--fe-acento); border-radius: 0; background: #fff; font: inherit; font-size: 13px; color: var(--fe-tinta) }
+.fe.tr .nv-buscar:focus { outline: none; border-color: var(--fe-tinta) }
+.fe.tr .nv-cuenta { margin-left: auto; font-size: 12px; color: var(--fe-gris); font-variant-numeric: tabular-nums }
+.fe.tr .nv-tabla { max-height: calc(100dvh - 330px) }
+.fe.tr .nv-tabla table { min-width: 1280px }
+.fe.tr .nv-tabla td { vertical-align: middle }
+.fe.tr .nv-tabla .nv-desc { white-space: normal; min-width: 220px; max-width: 320px; font-size: 12px; line-height: 1.3 }
+.fe.tr .nv-tabla .nv-obs { white-space: normal; min-width: 220px; max-width: 360px; font-size: 12px; line-height: 1.3; color: var(--fe-gris) }
+/* LA COLUMNA DE LO REAL: resaltada para que se vea dónde se escribe. */
+.fe.tr .nv-tabla th.nv-real { box-shadow: inset 0 -3px 0 var(--fe-acento) }
+.fe.tr .nv-tabla td.nv-real { background: color-mix(in srgb, var(--fe-acento) 9%, #fff); padding: 4px 6px }
+.fe.tr .nv-in { width: 110px; height: 32px; padding: 0 8px; border: 1px solid var(--fe-linea); border-bottom: 2px solid var(--fe-acento); border-radius: 0; background: #fff; font: 700 13px var(--fe-texto, inherit); text-align: right; font-variant-numeric: tabular-nums; color: var(--fe-tinta) }
+.fe.tr .nv-in:focus { outline: 2px solid var(--fe-acento); outline-offset: 0; border-color: var(--fe-tinta) }
+.fe.tr .nv-in::placeholder { color: var(--fe-gris); font-weight: 400 }
+.fe.tr .nv-tabla td.nv-mal { background: #FBDDE0; color: #B0001E }
+.fe.tr .nv-tabla td.nv-ok { color: #0B6B3A }
+/* QUÉ SALE AQUÍ: la ventana de tipos, causales y correo. */
+.cf-caja.nv-cfg { max-width: 620px; width: min(620px, calc(100vw - 24px)) }
+.nv-cfg-tipos { display: grid; gap: 6px; margin: 12px 0; max-height: 46vh; overflow: auto }
+.nv-cfg-tipo { padding: 8px 10px; border: 1px solid #d5dce5; background: #fff }
+.nv-cfg-tipo.on { border-left: 4px solid #FFC300; background: #FFFBEB }
+.nv-cfg-tipo label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer }
+.nv-cfg-tipo input { width: 17px; height: 17px; accent-color: #FFC300 }
+.nv-cfg-causales { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 6px 0 0 24px }
+.nv-cfg-causales label.apagada { opacity: .45 }
+.nv-cfg-correo { display: grid; gap: 8px; margin-bottom: 4px }
+.nv-cfg-correo label { display: grid; gap: 3px; font: 700 11px/1.2 inherit; letter-spacing: .08em; text-transform: uppercase; color: #5b6b7f }
+.nv-cfg-correo input, .nv-cfg-correo textarea { height: 36px; padding: 0 10px; border: 1px solid #d5dce5; border-bottom: 2px solid #FFC300; border-radius: 0; background: #fff; font: 400 13px inherit; letter-spacing: 0; text-transform: none; color: #141414 }
+.nv-cfg-correo textarea { height: auto; padding: 8px 10px; resize: vertical }
+@media (max-width: 700px) { .fe.tr .nv-kpis { grid-template-columns: 1fr } }
