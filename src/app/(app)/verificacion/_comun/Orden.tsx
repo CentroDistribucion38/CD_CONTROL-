@@ -11,7 +11,7 @@
 import { useMemo } from "react";
 import { Tractomula } from "./Tractomula";
 import { BarraHojas } from "./BarraHojas";
-import { llave, nf, novedadDe, numero, porPosicion, resumenRecibo, type Estiba, type FotoRecibo, type Lado, type Material, type Nivel, type Viaje } from "@/modulos/recibo/comun";
+import { coloresSku, estiloSku, llave, nf, novedadDe, numero, porPosicion, resumenRecibo, type Estiba, type FotoRecibo, type Lado, type Material, type Nivel, type Viaje } from "@/modulos/recibo/comun";
 
 type Suma = { cajas: number; estibas: number; rotura: number; falta: number; revision: number; sucio: number; vence: string | null };
 const vacio = (): Suma => ({ cajas: 0, estibas: 0, rotura: 0, falta: 0, revision: 0, sucio: 0, vence: null });
@@ -39,6 +39,8 @@ export function Orden({ viaje, estibas, materiales, origen, destino, verificador
   const n = viaje.columnas;
   const porLugar = porPosicion(estibas);
   const mixtas = [...porLugar.values()].filter((ps) => ps.length > 1).length;
+  /* El mismo color por SKU que en la pantalla del verificador: mismo código = mismo color. */
+  const colorDe = coloresSku(porLugar, n);
   const visto = (e: Estiba) => (e.boom ? materiales.find((m) => m.codigo === e.codigo)?.boom ?? e.codigo : e.codigo);
   const lado = (l: Lado) => {
     const cols = Array.from({ length: n }, (_, i) => i + 1);
@@ -47,7 +49,8 @@ export function Orden({ viaje, estibas, materiales, origen, destino, verificador
       const ps = porLugar.get(llave(l, nivel, c));
       const nov = ps?.reduce((a, x) => a + novedadDe(x), 0) ?? 0;
       return (
-        <div key={nivel + c} className={"or-c" + (ps ? (nov ? " mal" : " ok") : "") + ((ps?.length ?? 0) > 1 ? " mix" : "")}>
+        <div key={nivel + c} className={"or-c" + (ps ? (nov ? " mal" : " ok") + " llena" : "") + ((ps?.length ?? 0) > 1 ? " mix" : "")}
+             style={ps ? estiloSku(ps.map(colorDe), nov > 0) : undefined}>
           <i>{numero(l, nivel, c, n)}</i>
           {ps?.slice(0, 3).map((e) => <p key={e.parte ?? 1}><b>{visto(e)}</b><span>{nf.format(e.cajas)}</span></p>)}
           {ps && ps.length > 3 && <p className="mas">+{ps.length - 3} SKU</p>}
@@ -114,7 +117,7 @@ export function Orden({ viaje, estibas, materiales, origen, destino, verificador
         <div className="or-camion">
           {lado("conductor")}
           {lado("ayudante")}
-          <div className="or-ley"><span><i className="ok" />Verificada</span><span><i className="mal" />Con novedad</span><span><i className="mix" />Mixta (varios SKU)</span><span><i />Vacía</span></div>
+          <div className="or-ley"><span><i className="ok" style={{ background: "linear-gradient(135deg, #DCEBFF 50%, #DDF5E4 50%)", borderColor: "#3B7DD8" }} />Verificada (un color por SKU)</span><span><i className="mal" />Con novedad</span><span><i className="mix" />Mixta (varios SKU)</span><span><i />Vacía</span></div>
         </div>
 
         {resumen.length > 0 && (<>

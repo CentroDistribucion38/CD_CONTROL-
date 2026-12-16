@@ -132,3 +132,14 @@
 .or-h1 .tm .or-rem { border: 0; padding: 0; background: none }
 .or-h1 .tm .or-c:not(.ok) { background: rgba(255, 255, 255, .6) }
 .or-h1 .tm { --tm-cab: 1.75in; --tm-rueda: .38in }
+
+/* LA POSICIÓN LLENA en la orden impresa, como en la pantalla: el código del SKU centrado y grande, sus cajas debajo,
+   el número pequeño arriba a la izquierda y el color de su SKU (mismo código = mismo color). */
+.or-h1 .or-c.llena { justify-content: center; align-items: center; padding: 11px 2px 2px; border-style: solid; border-width: 1.2px; -webkit-print-color-adjust: exact; print-color-adjust: exact }
+.or-h1 .or-c.llena p { flex-direction: column; align-items: center; justify-content: center; flex-wrap: nowrap; line-height: 1.05 }
+.or-h1 .or-c.llena p b { font-size: 10.5px; letter-spacing: -.01em }
+.or-h1 .or-c.llena p span { margin-left: 0; font-size: 8.5px; font-weight: 600; opacity: .85 }
+.or-h1 .or-c.llena.mix p { flex-direction: row; gap: 3px; align-items: baseline }
+.or-h1 .or-c.llena.mix p b { font-size: 8.5px }
+.or-h1 .or-c.llena.mix p span { font-size: 7.5px }
+.or-h1 .or-c.llena.mal { border-color: #C8102E; border-width: 1.6px }
