@@ -395,8 +395,8 @@ export async function guardarBalanceoAg07(fecha: string): Promise<{ error?: stri
   if (!zx.zexi) return { error: "Sube primero la ZEXI de AG07 de ese día: sin ella no hay balanceo que guardar." };
   const hb = inv.fila ? null : await hojaBase(fecha);
   const hoja = inv.fila?.secciones ?? hb?.secciones ?? null;
-  const f1 = cuadrePallets07(pc.productos, s.saldos, em.pendientes, zx.zexi.filas, pt.partidas);
   const f2 = hoja ? cuadreInventario07(hoja, zx.zexi.filas, fac.factores, new Map(maestro.map((m) => [m.codigo, m.descripcion])), pt.partidas) : [];
+  const f1 = cuadrePallets07(pc.productos, s.saldos, em.pendientes, zx.zexi.filas, pt.partidas, new Map(f2.map((f) => [f.codigo, f.bloqHoja ?? 0])));
   const cero = (v: number) => Math.abs(v) < 0.5;
   const filas = [
     ...f1.map((f) => {
