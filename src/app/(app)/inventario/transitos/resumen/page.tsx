@@ -13,7 +13,7 @@ export default async function ResumenTransitosPage() {
   if (listas.falta || datos.falta) return <FaltaSql ojo="INVENTARIO · TRÁNSITOS · RESUMEN" />;
   return (
     <div className="fe tr">
-      <Resumen filas={datos.filas} tipos={listas.tipos} causales={listas.causales} cruce={cruce.filas} hoy={hoyBogota()} ultima={cargas.find((c) => c.tipo === "zltic") ?? null} correo={correo} />
+      <Resumen filas={datos.filas} tipos={listas.tipos} causales={listas.causales} cruce={cruce.filas} hoy={hoyBogota()} ultima={cargas.find((c) => c.tipo === "zltic") ?? null} correo={correo} ahora0={Date.now()} />
     </div>
   );
 }

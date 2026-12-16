@@ -222,3 +222,58 @@ export function leerZexi(buf: ArrayBuffer): Lectura<FilaZexi> {
   }
   return { filas, descartadas, aviso: filas.length ? null : "La ZEXI no trae materiales.", fechaArchivo: null };
 }
+
+/* ============================== MB51 ============================== */
+/** La MB51 (documentos de material) como baja de SAP a Excel: Fe.contabilización, Centro, Documento material,
+ *  Posición, Material, Texto breve de material, Ctd.en UM entrada, Un.medida de entrada, Almacén, Clase de movimiento,
+ *  Referencia (la ENTREGA), Nombre del usuario, Hora de entrada, Fecha de entrada, Lote. Se leen por el nombre de la
+ *  columna, así SAP las baje en otro orden. Las fechas y horas se leen como número de Excel (sin corrimiento de zona). */
+export type FilaMb51 = {
+  fecha_contab: string | null; centro: string; documento: string; posicion: string; material: string; texto: string;
+  cantidad: number; um: string; almacen: string; clase: string; referencia: string; usuario: string;
+  fecha_entrada: string | null; hora_entrada: string | null; lote: string;
+};
+export function leerMb51(buf: ArrayBuffer): Lectura<FilaMb51> {
+  const wb = XLSX.read(buf, { type: "array", cellDates: false });
+  const hoja = wb.Sheets[wb.SheetNames.find((n) => /MB51/i.test(n)) ?? wb.SheetNames[0]];
+  const m = XLSX.utils.sheet_to_json<unknown[]>(hoja, { header: 1, raw: true, defval: "" });
+  const iCab = m.findIndex((r) => r.some((x) => sinTilde(String(x)) === "MATERIAL") && r.some((x) => /REFERENCIA/.test(sinTilde(String(x)))));
+  if (iCab < 0) return { filas: [], descartadas: 0, aviso: "Este archivo no parece una MB51: no tiene las columnas Material y Referencia.", fechaArchivo: null };
+  const cab = m[iCab].map((x) => sinTilde(String(x)));
+  const col = (...pruebas: ((h: string) => boolean)[]) => { for (const p of pruebas) { const i = cab.findIndex(p); if (i >= 0) return i } return -1 };
+  const I = {
+    fc: col((h) => h.startsWith("FECONTAB"), (h) => h.includes("CONTABILIZ")),
+    centro: col((h) => h === "CENTRO"),
+    doc: col((h) => h === "DOCUMENTOMATERIAL", (h) => h.startsWith("DOCUMENTO") && !h.includes("CAB")),
+    pos: col((h) => h === "POSICION", (h) => h.startsWith("POS")),
+    material: col((h) => h === "MATERIAL"),
+    texto: col((h) => h.startsWith("TEXTOBREVE"), (h) => h.includes("DESCRIPCION")),
+    cantidad: col((h) => h.startsWith("CTDENUM"), (h) => h.startsWith("CANTIDAD"), (h) => h.startsWith("CTD")),
+    um: col((h) => h.startsWith("UNMEDIDA"), (h) => h === "UM" || h === "UMB"),
+    almacen: col((h) => h === "ALMACEN", (h) => h.startsWith("ALM")),
+    clase: col((h) => h.startsWith("CLASEDEMOV"), (h) => h === "CMV" || h === "CLMOV"),
+    ref: col((h) => h === "REFERENCIA", (h) => h.includes("REFERENCIA")),
+    usuario: col((h) => h.includes("USUARIO")),
+    hora: col((h) => h.startsWith("HORADEENTRADA"), (h) => h.startsWith("HORA")),
+    fecha: col((h) => h.startsWith("FECHADEENTRADA"), (h) => h.startsWith("FECHAENTRADA")),
+    lote: col((h) => h === "LOTE"),
+  };
+  if (I.fecha < 0 || I.clase < 0) return { filas: [], descartadas: 0, aviso: "A la MB51 le faltan columnas: necesita Clase de movimiento, Fecha de entrada y Hora de entrada (agrégalas en el diseño de SAP).", fechaArchivo: null };
+  const t = (r: unknown[], i: number) => i >= 0 ? limpio(r[i]) : "";
+  const filas: FilaMb51[] = [];
+  let descartadas = 0;
+  for (const r of m.slice(iCab + 1)) {
+    const mat = codigo(r[I.material]);
+    if (!/^\d+$/.test(mat)) continue;
+    const ref = I.ref >= 0 ? codigo(r[I.ref]) : "";
+    const fe = fecha(r[I.fecha]);
+    const cant = I.cantidad >= 0 ? (typeof r[I.cantidad] === "number" ? (r[I.cantidad] as number) : cantidadSap(r[I.cantidad])) : null;
+    if (!ref || !fe || cant == null) { descartadas++; continue }
+    filas.push({
+      fecha_contab: I.fc >= 0 ? fecha(r[I.fc]) : null, centro: t(r, I.centro), documento: I.doc >= 0 ? codigo(r[I.doc]) : "", posicion: I.pos >= 0 ? codigo(r[I.pos]) : "",
+      material: mat, texto: t(r, I.texto), cantidad: Math.abs(cant), um: t(r, I.um), almacen: t(r, I.almacen), clase: I.clase >= 0 ? codigo(r[I.clase]) : "",
+      referencia: ref, usuario: t(r, I.usuario), fecha_entrada: fe, hora_entrada: I.hora >= 0 ? hora(r[I.hora]) : null, lote: I.lote >= 0 ? codigo(r[I.lote]) : "",
+    });
+  }
+  return { filas, descartadas, aviso: filas.length ? null : "La MB51 no trae movimientos con referencia (entrega).", fechaArchivo: null };
+}

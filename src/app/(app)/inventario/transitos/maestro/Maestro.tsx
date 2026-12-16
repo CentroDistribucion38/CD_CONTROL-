@@ -380,12 +380,25 @@ function Correo({ correo, puedeEditar }: { correo: CorreoTr; puedeEditar: boolea
     setC((x) => ({ ...x, [campo]: [...x[campo], ...lista.filter((m) => !ya.has(m.toLowerCase()))] }));
     setNuevo((x) => ({ ...x, [campo]: "" }));
   }
+  /* El semáforo: rojo siempre después del ámbar. */
+  const semMal = !(c.ag40_alerta_h > 0) || !(c.ag40_rojo_h > c.ag40_alerta_h);
   async function guardar() {
+    if (semMal) { avisar.mal("En el semáforo del AG40, el rojo tiene que ser más horas que el ámbar."); return }
     setOcupado(true);
-    const { error } = await supabase.from("tr_correo").upsert({ id: 1, ...c });
+    let { error } = await supabase.from("tr_correo").upsert({ id: 1, ...c });
+    /* Si todavía no se corrió el SQL de la MB51, se guarda lo demás y se avisa del semáforo. */
+    let sinSemaforo = false;
+    if (error && /ag40_/.test(error.message)) {
+      const { ag40_alerta_h: _a, ag40_rojo_h: _r, ...resto } = c;
+      void _a; void _r;
+      ({ error } = await supabase.from("tr_correo").upsert({ id: 1, ...resto }));
+      sinSemaforo = !error;
+    }
     setOcupado(false);
     if (error) { avisar.mal(/tr_correo/.test(error.message) ? "Falta correr en Supabase el SQL 2026-12-transitos-correo.sql." : error.message); return }
-    avisar.bien("Correo guardado"); router.refresh();
+    if (sinSemaforo) avisar.info("Correo guardado. El semáforo del AG40 se guarda cuando se corra el SQL TR-mb51-ag40.sql.");
+    else avisar.bien("Correo guardado");
+    router.refresh();
   }
   const lista = (campo: Campo, titulo: string, ayuda?: string) => (
     <section className="tr-caja tr-correo-caja">
@@ -431,6 +444,27 @@ function Correo({ correo, puedeEditar }: { correo: CorreoTr; puedeEditar: boolea
       <section className="tr-caja tr-correo-caja">
         <label className="tr-correo-campo"><span>Texto de la relación (se le agrega solo «, sin novedades» o «, con N novedades»)</span>
           <input className="tr-campo" value={c.texto_zexi} disabled={!puedeEditar} onChange={(e) => setC((x) => ({ ...x, texto_zexi: e.target.value }))} /></label>
+      </section>
+      <h3 className="tr-correo-2">Tiempo en AG40 · semáforo</h3>
+      <p className="tr-ayuda">Cuánto lleva cada entrega desde que entró al AG40 (la MB51 que se sube en Cargar). Sale en Tránsitos, en las tablas del correo y en el Excel con este color.</p>
+      <section className="tr-caja tr-correo-caja">
+        <div className="tr-semaforo">
+          <label>Ámbar desde (horas)
+            <input className="tr-campo" type="number" min={1} step={1} inputMode="numeric" value={c.ag40_alerta_h || ""} disabled={!puedeEditar}
+                   onChange={(e) => setC((x) => ({ ...x, ag40_alerta_h: Math.max(0, Math.round(Number(e.target.value) || 0)) }))} /></label>
+          <label>Rojo desde (horas)
+            <input className="tr-campo" type="number" min={1} step={1} inputMode="numeric" value={c.ag40_rojo_h || ""} disabled={!puedeEditar}
+                   onChange={(e) => setC((x) => ({ ...x, ag40_rojo_h: Math.max(0, Math.round(Number(e.target.value) || 0)) }))} /></label>
+          {semMal
+            ? <p className="tr-ayuda" style={{ color: "var(--fe-mal)", margin: 0 }}>El rojo tiene que ser más horas que el ámbar.</p>
+            : (
+              <div className="vista" aria-label="Así se verá">
+                <span className="tr-etq bien">Menos de {c.ag40_alerta_h} h</span>
+                <span className="tr-etq ojo">De {c.ag40_alerta_h} a {c.ag40_rojo_h} h</span>
+                <span className="tr-etq mal">Más de {c.ag40_rojo_h} h</span>
+              </div>
+            )}
+        </div>
       </section>
       {puedeEditar && cambio && (
         <div className="tr-guardar-barra">

@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import Link from "next/link";
 import { useAvisos } from "@/components/Aviso";
 import type { CargaTr, CausalNov, CorreoTr, CruceZexi, TipoNov, Transito } from "@/modulos/transitos/datos";
 import { seccionesCorreo, textoSeccion } from "@/modulos/transitos/secciones";
 import { ordenTransito, posNum } from "@/modulos/transitos/orden";
+import { COLOR_AG40, SEMAFORO_BASE, horasAg40, nivelAg40, primeraAg40, semaforoDe, tiempoAg40, type Semaforo } from "@/modulos/transitos/ag40";
 
 /**
  * TRÁNSITOS · RESUMEN — el correo de «Tránsitos abiertos» armado solo.
@@ -21,6 +22,8 @@ import { ordenTransito, posNum } from "@/modulos/transitos/orden";
 type FilaEntrega = {
   entrega: string; factura: string | null; placa: string | null; fecha_sm: string | null; cd: string | null; dias: number | null;
   observacion: string; estado: Transito["estado"]; items: number; estibas: number;
+  /** La entrada más antigua de la entrega al AG40 (MB51): desde ahí cuenta su tiempo en AG40. */
+  ag40: string | null;
 };
 type Seccion = { id: string; tipo: TipoNov; filas: Transito[]; entregas: FilaEntrega[]; atrasadas: number; fueraCorreo?: boolean };
 
@@ -49,7 +52,7 @@ function porEntrega(filas: Transito[]): FilaEntrega[] {
       entrega, factura: p.factura, placa: p.placa, fecha_sm: p.fecha_sm, cd: p.cd, dias: p.dias_transito,
       observacion: obs + (cuenta.size > 1 ? ` (+${cuenta.size - 1} más)` : ""),
       estado: fs.some((f) => f.estado === "ATRASADO") ? "ATRASADO" : fs.some((f) => f.estado === "SIN ETA") ? "SIN ETA" : "A TIEMPO",
-      items: fs.length, estibas: fs.reduce((a, f) => a + (f.estibas ?? 0), 0),
+      items: fs.length, estibas: fs.reduce((a, f) => a + (f.estibas ?? 0), 0), ag40: primeraAg40(fs),
     });
   }
   return r.sort((a, b) => ordenTransito({ ...a, pos: "0" }, { ...b, pos: "0" }));
@@ -70,6 +73,15 @@ const C = (v: unknown, al: Celda["al"] = "center", b = false, css = "", span?: n
 const SUB = "background:#FFF1C2";
 const TOT = `background:#FFC300;border:1px solid #111111`;
 const NOV = (v: string): Celda => ({ v, al: "left", b: true });
+/* EL TIEMPO EN AG40 (columna «EN AG40»): con el reloj y el semáforo de la pantalla, que los pone al día en cada render.
+   Sin MB51 cargada (ninguna entrega con entrada), la columna no sale. */
+const RELOJ: { ahora: number; sem: Semaforo; hay: boolean } = { ahora: Date.now(), sem: SEMAFORO_BASE, hay: false };
+function AG(en: string | null | undefined): Celda {
+  const h = horasAg40(en, RELOJ.ahora), nv = nivelAg40(h, RELOJ.sem);
+  if (h == null || !nv) return C("—");
+  const c = COLOR_AG40[nv];
+  return C(tiempoAg40(h), "center", true, `background:${c.fondo};color:${c.tinta}`);
+}
 const EST = (e: string): Celda => ({ v: e, al: "center", b: true, css: ESTILO_ESTADO[e] ?? "" });
 
 /* EL TÍTULO ES UNA TABLITA DE DOS CELDAS y no texto con fondo: Outlook le quita el fondo a un texto suelto y lo parte
@@ -128,23 +140,24 @@ function tablaSeccion(s: Seccion) {
   if (s.tipo.detalle === "item") {
     /* Subtotal de cantidad por entrega y total general al final. */
     const filas: Celda[][] = [];
-    const suma = (t: string, n: number, css: string) => filas.push([C(t, "left", true, css, 7), C(nf0.format(n), "right", true, css), C("", "center", false, css, 3)]);
+    const suma = (t: string, n: number, css: string) => filas.push([C(t, "left", true, css, 7), C(nf0.format(n), "right", true, css), C("", "center", false, css, RELOJ.hay ? 4 : 3)]);
     let total = 0;
     for (let i = 0; i < s.filas.length;) {
       const ent = s.filas[i].entrega; let sub = 0;
       for (; i < s.filas.length && s.filas[i].entrega === ent; i++) {
         const f = s.filas[i]; sub += f.cantidad;
         filas.push([C(f.material, "center", true), C(f.descripcion, "left"), C(f.entrega, "center", true), C(posNum(f.pos)), C(f.factura), C(f.alm_origen), C(f.origen),
-          C(nf0.format(f.cantidad), "right", true), C(f.pedido), NOV(textoObs(f)), EST(f.estado)]);
+          C(nf0.format(f.cantidad), "right", true), C(f.pedido), ...(RELOJ.hay ? [AG(f.ag40_en)] : []), NOV(textoObs(f)), EST(f.estado)]);
       }
       suma(`SUBTOTAL ENTREGA ${ent}`, sub, SUB); total += sub;
     }
     suma("TOTAL GENERAL", total, TOT);
-    return tablaHtml([["MATERIAL"], ["DESCRIPCIÓN", "left"], ["NoENTREGA"], ["POS"], ["FACTURA"], ["ALM"], ["ORIGEN"], ["CANTIDAD", "right"], ["NoPEDIDO"], ["NOVEDAD", "left"], ["ESTADO"]], filas);
+    return tablaHtml([["MATERIAL"], ["DESCRIPCIÓN", "left"], ["NoENTREGA"], ["POS"], ["FACTURA"], ["ALM"], ["ORIGEN"], ["CANTIDAD", "right"], ["NoPEDIDO"],
+      ...(RELOJ.hay ? [["EN AG40"] as [string]] : []), ["NOVEDAD", "left"], ["ESTADO"]], filas);
   }
-  return tablaHtml([["S.M."], ["FACTURA"], ["NoENTREGA"], ["PLACA"], ["CD"], ["DÍAS"], ["NOVEDAD", "left"], ["ESTADO"]],
+  return tablaHtml([["S.M."], ["FACTURA"], ["NoENTREGA"], ["PLACA"], ["CD"], ["DÍAS"], ...(RELOJ.hay ? [["EN AG40"] as [string]] : []), ["NOVEDAD", "left"], ["ESTADO"]],
     s.entregas.map((e) => [C(dmy(e.fecha_sm), "center", true), C(e.factura), C(e.entrega, "center", true), C(e.placa || "(en blanco)"), C(e.cd, "center", true),
-      C(e.dias ?? "", "center", true), NOV(e.observacion), EST(e.estado)]));
+      C(e.dias ?? "", "center", true), ...(RELOJ.hay ? [AG(e.ag40)] : []), NOV(e.observacion), EST(e.estado)]));
 }
 /** El texto de la sección en el correo (con sus @menciones), como un párrafo normal justo encima de la tabla. */
 const textoHtml = (t?: string) => t?.trim() ? `<p style="margin:2px 0 8px;${FUENTE};font-size:11pt">${esc(t.trim())}</p>` : "";
@@ -211,9 +224,14 @@ function copiarHtml(html: string): boolean {
   return ok;
 }
 
-export function Resumen({ filas: crudas, tipos, causales, cruce, hoy, ultima, correo }: { filas: Transito[]; tipos: TipoNov[]; causales: CausalNov[]; cruce: CruceZexi[]; hoy: string; ultima: CargaTr | null; correo: CorreoTr }) {
+export function Resumen({ filas: crudas, tipos, causales, cruce, hoy, ultima, correo, ahora0 }: { filas: Transito[]; tipos: TipoNov[]; causales: CausalNov[]; cruce: CruceZexi[]; hoy: string; ultima: CargaTr | null; correo: CorreoTr;
+  /** La hora del servidor al armar la página: el tiempo en AG40 parte de ahí y el reloj sigue solo cada minuto. */
+  ahora0: number }) {
   const [avisar, avisos] = useAvisos();
   const filas = useMemo(() => [...crudas].sort(ordenTransito), [crudas]);
+  const [ahora, setAhora] = useState(ahora0);
+  useEffect(() => { const t = setInterval(() => setAhora(Date.now()), 60_000); return () => clearInterval(t) }, []);
+  RELOJ.ahora = ahora; RELOJ.sem = semaforoDe(correo); RELOJ.hay = filas.some((f) => f.ag40_en);
 
   const secciones: Seccion[] = useMemo(() => tipos.map((t) => {
     const fs = filas.filter((f) => f.tipo_id === t.id);

@@ -12,6 +12,7 @@ import ExcelJS from "exceljs";
 import type { CausalNov, CruceZexi, ManualTr, MaterialTr, CentroTr, TipoNov, Transito } from "./datos";
 import { seccionesCorreo, textoSeccion } from "./secciones";
 import { ordenTransito, posNum } from "./orden";
+import { horasAg40, msAg40, nivelAg40, primeraAg40, semaforoDe, tiempoAg40, type Semaforo } from "./ag40";
 
 export type FilaZcr1Base = {
   placa: string | null; f_entrada: string | null; doc_exter: string | null; documento: string | null; caj_ent: number | null; f_salida: string | null;
@@ -21,7 +22,8 @@ export type FilaZcr1Base = {
 export type FilaZexiBase = { material: string; descripcion: string | null; centro: string | null; almacen: string | null; libre: number; control_cal: number; bloqueado: number; total: number; umb: string | null };
 export type DatosLibro = {
   hoy: string; transitos: Transito[]; tipos: TipoNov[]; causales?: CausalNov[]; cruce: CruceZexi[]; zcr1: FilaZcr1Base[]; zexi: FilaZexiBase[];
-  centros: CentroTr[]; materiales: MaterialTr[]; manual: ManualTr[]; correo: { saludo: string; texto_pt: string };
+  centros: CentroTr[]; materiales: MaterialTr[]; manual: ManualTr[];
+  correo: { saludo: string; texto_pt: string; ag40_alerta_h?: number | null; ag40_rojo_h?: number | null };
 };
 
 /* ---------- estilo ---------- */
@@ -33,6 +35,13 @@ const borde = (argb: string): Partial<ExcelJS.Borders> => ({ top: { style: "thin
 const fecha = (iso: string | null | undefined) => iso ? new Date(`${iso.slice(0, 10)}T00:00:00Z`) : null;
 const dmy = (iso: string | null) => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "";
 const ESTADO: Record<string, [string, string]> = { ATRASADO: [ROJO_F, ROJO_L], "A TIEMPO": [VERDE_F, VERDE_L], "SIN ETA": [OCRE_F, OCRE_L], CUADRA: [VERDE_F, VERDE_L], DIFERENCIA: [ROJO_F, ROJO_L], "SOLO ZEXI": [OCRE_F, OCRE_L], "SOLO ZLTIC": [OCRE_F, OCRE_L] };
+/** «2026-10-19T12:31:33» (hora de Colombia) → la fecha y hora que Excel muestra tal cual (sin zona). */
+const fechaHoraAg40 = (en: string | null | undefined) => {
+  const t = msAg40(en);
+  return t == null ? null : new Date(t - 5 * 3_600_000);
+};
+/** Las horas desde esa fecha-hora de Excel hasta ahora (para el resultado ya calculado de la fórmula). */
+const horasDesde = (d: Date) => Math.round(((Date.now() - (d.getTime() + 5 * 3_600_000)) / 3_600_000) * 10) / 10;
 const obsDe = (f: Pick<Transito, "tipo" | "causal" | "observacion">) =>
   [`${f.tipo ?? ""} ${f.causal ?? ""}`.trim().toUpperCase(), f.observacion?.trim()].filter(Boolean).join(" · ");
 
@@ -104,7 +113,7 @@ export function hojaTabla(libro: ExcelJS.Workbook, nombre: string, cols: Col[], 
 
 /* ---------- RESUMEN y PT: como el correo ---------- */
 type Seccion = { tipo: TipoNov; filas: Transito[] };
-type Entrega = { entrega: string; factura: string | null; placa: string | null; fecha_sm: string | null; cd: string | null; dias: number | null; obs: string; estado: string; items: number };
+type Entrega = { entrega: string; factura: string | null; placa: string | null; fecha_sm: string | null; cd: string | null; dias: number | null; obs: string; estado: string; items: number; ag40: string | null };
 function porEntrega(fs: Transito[]): Entrega[] {
   const m = new Map<string, Transito[]>();
   for (const f of fs) { if (!m.has(f.entrega)) m.set(f.entrega, []); m.get(f.entrega)!.push(f) }
@@ -114,7 +123,7 @@ function porEntrega(fs: Transito[]): Entrega[] {
     for (const f of g) { const t = obsDe(f); cuenta.set(t, (cuenta.get(t) ?? 0) + 1) }
     const obs = [...cuenta.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
     return {
-      entrega: p.entrega, factura: p.factura, placa: p.placa, fecha_sm: p.fecha_sm, cd: p.cd, dias: p.dias_transito, items: g.length,
+      entrega: p.entrega, factura: p.factura, placa: p.placa, fecha_sm: p.fecha_sm, cd: p.cd, dias: p.dias_transito, items: g.length, ag40: primeraAg40(g),
       obs: obs + (cuenta.size > 1 ? ` (+${cuenta.size - 1} más)` : ""),
       estado: g.some((f) => f.estado === "ATRASADO") ? "ATRASADO" : g.some((f) => f.estado === "SIN ETA") ? "SIN ETA" : "A TIEMPO",
     };
@@ -197,31 +206,41 @@ function tablaPT(p: Pizarra, ts: Transito[], texto: string) {
   return pt.length;
 }
 
-function seccion(p: Pizarra, s: Seccion) {
+/* EL TIEMPO EN AG40 en el RESUMEN: al final de cada tabla (así no se corren los anchos de las demás columnas), con el
+   color del semáforo; es el tiempo al bajar el Excel. Sin MB51 cargada, no sale. */
+type RelojLibro = { ahora: number; sem: Semaforo; hay: boolean };
+const NIVEL_A_ESTADO = { bien: "A TIEMPO", ojo: "SIN ETA", mal: "ATRASADO" } as const;
+function celdaAg40(en: string | null | undefined, r: RelojLibro) {
+  const h = horasAg40(en, r.ahora), nv = nivelAg40(h, r.sem);
+  return h == null || !nv ? { v: "—" } : { v: tiempoAg40(h), b: true, estado: NIVEL_A_ESTADO[nv] };
+}
+
+function seccion(p: Pizarra, s: Seccion, r: RelojLibro) {
   const ents = porEntrega(s.filas);
   const atr = ents.filter((e) => e.estado === "ATRASADO").length;
   if (s.tipo.detalle === "item") {
     p.titulo(s.tipo.nombre.toUpperCase(), `${s.filas.length} ítems · ${ents.length} entregas`);
     p.texto(textoSeccion(s.tipo));
-    p.cabecera(["MATERIAL", "DESCRIPCIÓN", "NoENTREGA", "POS", "FACTURA", "ALM", "ORIGEN", "CANTIDAD", "NoPEDIDO", "NOVEDAD", "ESTADO"]);
+    p.cabecera(["MATERIAL", "DESCRIPCIÓN", "NoENTREGA", "POS", "FACTURA", "ALM", "ORIGEN", "CANTIDAD", "NoPEDIDO", "NOVEDAD", "ESTADO", ...(r.hay ? ["EN AG40"] : [])]);
     let total = 0;
     for (let i = 0; i < s.filas.length;) {
       const ent = s.filas[i].entrega; let sub = 0;
       for (; i < s.filas.length && s.filas[i].entrega === ent; i++) {
         const f = s.filas[i]; sub += f.cantidad;
         p.fila([{ v: Number(f.material) || f.material, b: true }, { v: f.descripcion, al: "left" }, { v: Number(f.entrega) || f.entrega, b: true }, { v: posNum(f.pos) }, { v: Number(f.factura) || f.factura },
-          { v: f.alm_origen }, { v: f.origen }, { v: f.cantidad, al: "right", b: true, f: "#,##0" }, { v: Number(f.pedido) || f.pedido }, { v: obsDe(f), al: "left", b: true }, { v: f.estado, estado: f.estado }]);
+          { v: f.alm_origen }, { v: f.origen }, { v: f.cantidad, al: "right", b: true, f: "#,##0" }, { v: Number(f.pedido) || f.pedido }, { v: obsDe(f), al: "left", b: true }, { v: f.estado, estado: f.estado },
+          ...(r.hay ? [celdaAg40(f.ag40_en, r)] : [])]);
       }
-      p.suma(`SUBTOTAL ENTREGA ${ent}`, sub, 7, 11, "#,##0", SUB); total += sub;
+      p.suma(`SUBTOTAL ENTREGA ${ent}`, sub, 7, r.hay ? 12 : 11, "#,##0", SUB); total += sub;
     }
-    p.suma("TOTAL GENERAL", total, 7, 11, "#,##0", AMB);
+    p.suma("TOTAL GENERAL", total, 7, r.hay ? 12 : 11, "#,##0", AMB);
     return;
   }
   p.titulo(s.tipo.nombre.toUpperCase(), `${ents.length} ${ents.length === 1 ? "entrega" : "entregas"}${atr ? ` · ${atr} ${atr === 1 ? "atrasada" : "atrasadas"}` : ""}`);
   p.texto(textoSeccion(s.tipo));
-  p.cabecera(["S.M.", "FACTURA", "NoENTREGA", "PLACA", "CD", "DÍAS", "NOVEDAD", "ESTADO"]);
+  p.cabecera(["S.M.", "FACTURA", "NoENTREGA", "PLACA", "CD", "DÍAS", "NOVEDAD", "ESTADO", ...(r.hay ? ["EN AG40"] : [])]);
   for (const e of ents) p.fila([{ v: fecha(e.fecha_sm), b: true, f: "dd/mm/yyyy" }, { v: Number(e.factura) || e.factura }, { v: Number(e.entrega) || e.entrega, b: true }, { v: e.placa || "(en blanco)" },
-    { v: e.cd, b: true }, { v: e.dias, b: true }, { v: e.obs, al: "left", b: true }, { v: e.estado, estado: e.estado }]);
+    { v: e.cd, b: true }, { v: e.dias, b: true }, { v: e.obs, al: "left", b: true }, { v: e.estado, estado: e.estado }, ...(r.hay ? [celdaAg40(e.ag40, r)] : [])]);
 }
 
 export async function armarLibroTransitos(d: DatosLibro): Promise<ArrayBuffer> {
@@ -230,20 +249,21 @@ export async function armarLibroTransitos(d: DatosLibro): Promise<ArrayBuffer> {
   const ts = [...d.transitos].sort(ordenTransito);
   /* Las mismas tablas del correo: una por tipo y aparte las causales con su propio «Avisar a». */
   const secciones = seccionesCorreo(d.tipos, d.causales ?? [], ts);
+  const reloj: RelojLibro = { ahora: Date.now(), sem: semaforoDe(d.correo), hay: ts.some((f) => f.ag40_en) };
 
   /* 1. RESUMEN — el correo */
   {
     const ws = libro.addWorksheet("RESUMEN", { properties: { tabColor: { argb: AMB } }, views: [{ showGridLines: false }] });
     /* Un solo juego de anchos para tablas distintas (por entrega, por ítem y el PT): cada columna con el ancho de lo
        más largo que le cae (la llegada y el título del PT en la A, descripciones en B y D, novedad en G y J). */
-    ws.columns = [26, 30, 14, 36, 16, 10, 44, 13, 13, 44, 12].map((w) => ({ width: w }));
+    ws.columns = [26, 30, 14, 36, 16, 10, 44, 13, 13, 44, 12, 12].map((w) => ({ width: w }));
     ws.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } };
     const p = new Pizarra(ws);
     const t = ws.getCell(1, 1); t.value = `TRÁNSITOS ABIERTOS ${dmy(d.hoy)}`; t.font = { name: FUENTE, size: 16, bold: true, color: { argb: NEG } };
     p.r = 2;
     p.texto(d.correo.saludo || "Buen día,");
     secciones.forEach((s, i) => {
-      seccion(p, s); p.aire();
+      seccion(p, s, reloj); p.aire();
       if (i === 0) { tablaPT(p, ts, d.correo.texto_pt); p.aire() }
     });
     if (!secciones.length) { tablaPT(p, ts, d.correo.texto_pt); p.aire() }
@@ -272,12 +292,16 @@ export async function armarLibroTransitos(d: DatosLibro): Promise<ArrayBuffer> {
     { t: "LOTE", w: 11 }, { t: "NoPEDIDO", w: 12, al: "center" }, { t: "ETA", w: 6, f: "0" }, { t: "ARRIBO ESTIMADO", w: 12, f: "dd/mm/yyyy" }, { t: "DÍAS EN TRÁNSITO", w: 10, f: "0" },
     { t: "FECHA ENTRADA", w: 12, f: "dd/mm/yyyy" }, { t: "HORA", w: 8, al: "center" }, { t: "FECHA SALIDA", w: 12, f: "dd/mm/yyyy" }, { t: "ESTADO", w: 12, al: "center" },
     { t: "TIPO", w: 18 }, { t: "CAUSAL", w: 20 }, { t: "OBSERVACIÓN", w: 36 }, { t: "GRUPO", w: 8, al: "center" }, { t: "FAMILIA", w: 10 }, { t: "ACTUALIZÓ", w: 18 },
+    { t: "ENTRADA AG40", w: 16, f: "dd/mm/yyyy hh:mm", al: "center" }, { t: "HORAS EN AG40", w: 12, f: "#,##0.0" },
   ], ts.map((f) => [
     f.placa ?? "", fecha(f.fecha_sm), Number(f.entrega) || f.entrega, posNum(f.pos), Number(f.factura) || f.factura || "", Number(f.material) || f.material, f.descripcion ?? "",
     f.cantidad, f.umb ?? "", f.estibas, f.alm_origen ?? "", f.cd ?? "", f.origen ?? "", f.alm_destino ?? "", f.centro_destino ?? "", f.lote ?? "", Number(f.pedido) || f.pedido || "",
     f.eta_dias, fecha(f.arribo), f.dias_transito, fecha(f.f_entrada), f.h_entrada?.slice(0, 5) ?? "", fecha(f.f_salida), f.estado,
     f.tipo ?? "", f.causal ?? "", f.observacion ?? "", f.grupo ?? "", f.familia ?? "", f.actualizado_por_nombre ?? "",
+    /* La entrada al AG40 con su hora, como la ve Excel (hora de Colombia), y las horas que lleva: fórmula, sigue corriendo. */
+    fechaHoraAg40(f.ag40_en), null,
   ]), { estadoCol: 23, tabla: "Transitos", formulas: [
+    { col: 31, f: (r) => `IF(AE${r}="","",ROUND((NOW()-AE${r})*24,1))`, resultado: (fila) => fila[30] instanceof Date ? horasDesde(fila[30]) : "" },
     /* Las mismas reglas del cruce de la app (v_tr_transitos): arribo = S.M. + ETA; días = hoy − S.M.;
        A TIEMPO mientras el arribo no haya pasado, ATRASADO después, SIN ETA si falta el CD o la S.M. */
     { col: 18, f: (r) => `IF(OR(B${r}="",R${r}=""),"",B${r}+R${r})` },

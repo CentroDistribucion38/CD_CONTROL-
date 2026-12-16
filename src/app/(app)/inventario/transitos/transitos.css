@@ -513,3 +513,42 @@
 .fe.tr .tr-ico.tr-ico-2 { position: relative }
 .fe.tr .tr-ico.tr-ico-2 b { position: absolute; right: 3px; bottom: 2px; min-width: 14px; height: 14px; padding: 0 2px; background: #111; color: #FFC300; font: 800 10px/14px "IBM Plex Sans", system-ui, sans-serif; text-align: center }
 .fe.tr h3.tr-correo-2 { margin: 26px 0 4px; font: 800 15px var(--fe-texto); color: var(--fe-tinta); padding-top: 18px; border-top: 2px solid var(--fe-linea) }
+
+/* ---------- MB51 · AG40 ---------- */
+/* Cargar: cuatro tarjetas (ZLTIC, MB51, ZCR1, ZEXI); de a dos en portátil pequeño, una en celular. */
+.fe.tr .tr-tres.cuatro { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+@media (max-width: 1280px) { .fe.tr .tr-tres.cuatro { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+@media (max-width: 700px) { .fe.tr .tr-tres.cuatro { grid-template-columns: 1fr } }
+.fe.tr .tr-trans .arriba h2 { margin-right: auto }
+.fe.tr .tr-trans .tr-copia-ent { min-width: 40px; height: 40px; padding: 0 }
+/* Cuántas entregas de la ZLTIC ya tienen entrada al AG40. */
+.fe.tr .tr-medidor { height: 6px; background: var(--fe-linea); overflow: hidden }
+.fe.tr .tr-medidor span { display: block; height: 100%; background: #FFC300 }
+
+/* Tránsitos: el tiempo en AG40 con su semáforo y una barrita que se llena hasta el rojo. */
+.fe.tr .tr-ag40 { display: inline-flex; flex-direction: column; gap: 3px; min-width: 104px }
+.fe.tr .tr-ag40 .t {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border: 1px solid;
+  font: 800 12px var(--fe-titulo); font-variant-numeric: tabular-nums; white-space: nowrap; width: max-content;
+}
+.fe.tr .tr-ag40 .t::before { content: ""; width: 6px; height: 6px; background: currentColor; flex: none }
+.fe.tr .tr-ag40.bien .t { background: #EAF6EF; border-color: #BFE3CE; color: var(--fe-bien) }
+.fe.tr .tr-ag40.ojo .t { background: #FFF8E6; border-color: #F0D89B; color: var(--fe-ojo) }
+.fe.tr .tr-ag40.mal .t { background: #FDF2F3; border-color: #F0B9C1; color: var(--fe-mal) }
+.fe.tr .tr-ag40 .barra { height: 3px; background: var(--fe-linea); width: 100% }
+.fe.tr .tr-ag40 .barra i { display: block; height: 100% }
+.fe.tr .tr-ag40.bien .barra i { background: var(--fe-bien) }
+.fe.tr .tr-ag40.ojo .barra i { background: #E0A800 }
+.fe.tr .tr-ag40.mal .barra i { background: var(--fe-mal) }
+.fe.tr .tr-ag40 small { margin-top: 0 !important }
+
+/* Maestro › Correo: el semáforo del AG40. */
+.fe.tr .tr-semaforo { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end }
+.fe.tr .tr-semaforo label { display: grid; gap: 4px; font-size: 12px; color: var(--fe-gris) }
+.fe.tr .tr-semaforo input { width: 110px }
+.fe.tr .tr-semaforo .vista { display: flex; gap: 8px; align-items: center; padding-bottom: 6px }
+/* Tránsitos: los dos números de arriba (atrasados sin novedad y lo que pasó el rojo en AG40). */
+.fe.tr .tr-kpis { display: flex; gap: 12px; align-items: stretch }
+.fe.tr button.kpi { border: 0; text-align: left; cursor: pointer; font: inherit }
+.fe.tr button.kpi:hover .pie { text-decoration: underline }
+@media (max-width: 700px) { .fe.tr .tr-kpis { flex-direction: column } }

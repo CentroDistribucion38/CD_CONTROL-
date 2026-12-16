@@ -35,6 +35,8 @@ type Col = { id: string; titulo: string; n?: boolean; valor: (f: Transito) => st
 const COLS: Col[] = [
   { id: "entrega", titulo: "NoENTREGA", valor: (f) => f.entrega },
   { id: "factura", titulo: "FACTURA", valor: (f) => f.factura ?? "" },
+  { id: "alm", titulo: "ALM ORIGEN", valor: (f) => f.alm_origen ?? "" },
+  { id: "cd", titulo: "CD", valor: (f) => f.cd ?? "" },
   { id: "material", titulo: "MATERIAL", valor: (f) => f.material },
   { id: "descripcion", titulo: "DESCRIPCIÓN", valor: (f) => f.descripcion ?? "" },
   { id: "cantidad", titulo: "CANTIDAD", n: true, valor: (f) => nf.format(f.cantidad) },
@@ -56,7 +58,7 @@ function htmlCorreo(filas: Transito[], saludo: string, texto: string) {
   const filasHtml = filas.map((f) => {
     const d = diferenciaReal(f);
     const cssDif = d == null || d === 0 ? "" : "background:#FBDDE0;color:#B0001E";
-    return `<tr>${td(f.entrega, "center", true)}${td(f.factura)}${td(f.material, "center", true)}${td(f.descripcion, "left")}${td(nf.format(f.cantidad), "right", true)}`
+    return `<tr>${td(f.entrega, "center", true)}${td(f.factura)}${td(f.alm_origen)}${td(f.cd, "left")}${td(f.material, "center", true)}${td(f.descripcion, "left")}${td(nf.format(f.cantidad), "right", true)}`
       + `${td(f.cantidad_real == null ? "" : nf.format(f.cantidad_real), "right", true)}${td(d == null ? "" : nf.format(d), "right", true, cssDif)}`
       + `${td(dmy(f.f_entrada))}${td(horaCorta(f.h_entrada))}${td((f.tipo ?? "").toUpperCase(), "left", true)}${td((f.causal ?? "").toUpperCase(), "left", true)}${td(f.observacion, "left")}</tr>`;
   }).join("");
@@ -65,7 +67,7 @@ function htmlCorreo(filas: Transito[], saludo: string, texto: string) {
     + `<td style="color:#333;${FUENTE};font-weight:bold;padding:4px 0 4px 10px;white-space:nowrap">${filas.length} ${filas.length === 1 ? "renglón" : "renglones"} · ${new Set(filas.map((f) => f.entrega)).size} entregas</td></tr></table>`;
   return (saludo.trim() ? `<p style="margin:0 0 6px;${FUENTE};font-size:11pt">${esc(saludo.trim())}</p>` : "")
     + titulo + (texto.trim() ? `<p style="margin:2px 0 8px;${FUENTE};font-size:11pt">${esc(texto.trim())}</p>` : "")
-    + `<table style="border-collapse:collapse;border:1.5px solid ${NEG};margin:0 0 4px"><tr>${th("NoENTREGA")}${th("FACTURA")}${th("MATERIAL")}${th("DESCRIPCIÓN", "left")}${th("CANTIDAD", "right")}`
+    + `<table style="border-collapse:collapse;border:1.5px solid ${NEG};margin:0 0 4px"><tr>${th("NoENTREGA")}${th("FACTURA")}${th("ALM ORIGEN")}${th("CD", "left")}${th("MATERIAL")}${th("DESCRIPCIÓN", "left")}${th("CANTIDAD", "right")}`
     + `${th("CANTIDAD REAL", "right")}${th("DIFERENCIA", "right")}${th("FECHA ENTRADA")}${th("HORA")}${th("TIPO", "left")}${th("CAUSAL", "left")}${th("OBSERVACIÓN", "left")}</tr>${filasHtml}</table>`
     + `<p style="font:11pt Calibri,Arial,sans-serif;margin:0">&nbsp;</p>`;
 }
@@ -110,7 +112,7 @@ export function Novedades({ filas: crudas, tipos, causales, correo, hoy, puedeEd
   const [filtroAbierto, setFiltroAbierto] = useState<{ col: string; ancla: HTMLElement } | null>(null);
   const pasaBusqueda = (f: Transito) => {
     const t = sinTilde(q.trim());
-    return !t || sinTilde(`${f.entrega} ${f.factura ?? ""} ${f.material} ${f.descripcion ?? ""} ${f.tipo ?? ""} ${f.causal ?? ""} ${f.observacion ?? ""}`).includes(t);
+    return !t || sinTilde(`${f.entrega} ${f.factura ?? ""} ${f.alm_origen ?? ""} ${f.cd ?? ""} ${f.material} ${f.descripcion ?? ""} ${f.tipo ?? ""} ${f.causal ?? ""} ${f.observacion ?? ""}`).includes(t);
   };
   const pasaColumnas = (f: Transito, menos?: string) =>
     Object.entries(colFiltros).every(([c, s]) => c === menos || s.has(COLS.find((x) => x.id === c)!.valor(f).trim()));
@@ -254,6 +256,8 @@ export function Novedades({ filas: crudas, tipos, causales, correo, hoy, puedeEd
                     <tr key={llave(f)} className={nueva && i > 0 ? "nueva" : ""}>
                       <td><b>{f.entrega}</b></td>
                       <td>{f.factura}</td>
+                      <td>{f.alm_origen}</td>
+                      <td>{f.cd}</td>
                       <td><b>{f.material}</b></td>
                       <td className="nv-desc">{f.descripcion}</td>
                       <td className="n"><b>{nf.format(f.cantidad)}</b></td>

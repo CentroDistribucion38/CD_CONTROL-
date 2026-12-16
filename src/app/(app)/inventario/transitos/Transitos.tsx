@@ -10,6 +10,7 @@ import { Selector, type OpcionSel } from "@/components/Selector";
 import type { CargaTr, CausalNov, TipoNov, Transito } from "@/modulos/transitos/datos";
 import { ordenTransito, posNum } from "@/modulos/transitos/orden";
 import { FiltroExcel, type ValorFiltro } from "./FiltroExcel";
+import { SEMAFORO_BASE, cuandoAg40, dmyHoraAg40, horasAg40, nivelAg40, tiempoAg40, tramoAg40, type Semaforo } from "@/modulos/transitos/ag40";
 
 /**
  * TRÁNSITOS · LA TABLA DE LA ZLTIC Y SUS NOVEDADES, QUE SE USA COMO EXCEL.
@@ -48,6 +49,11 @@ const norm = (t: string) => sinTilde(t.trim()).replace(/\s+/g, " ");
 const num = (n: number | null) => n == null ? "" : String(n).replace(".", ",");
 const novDe = (f: Transito): Nov => ({ tipo_id: f.tipo_id, tipo: f.tipo, causal_id: f.causal_id, causal: f.causal, observacion: f.observacion, actualizado_por_nombre: f.actualizado_por_nombre, actualizado_en: f.actualizado_en });
 const PASO = 400;
+/* EL TIEMPO EN AG40 corre con el reloj: el orden y el filtro de esa columna leen la hora y el semáforo de la pantalla
+   (la pantalla los pone al día en cada render, y el reloj avanza cada minuto). */
+let AHORA = Date.now();
+let SEM: Semaforo = SEMAFORO_BASE;
+const horasDe = (f: Transito) => horasAg40(f.ag40_en, AHORA);
 
 /* LAS COLUMNAS DE LA HOJA. `copia` es lo que va al portapapeles: el dato limpio, como lo espera Excel. */
 type Col = { id: string; titulo: string; n?: boolean; edita?: Campo; copia: (f: Transito) => string };
@@ -62,6 +68,7 @@ const COLS: Col[] = [
   { id: "arr", titulo: "Arribo", copia: (f) => dmy(f.arribo) },
   { id: "eta", titulo: "Estado", copia: (f) => f.estado },
   { id: "por", titulo: "Portería", copia: (f) => dmy(f.f_entrada) },
+  { id: "ag40", titulo: "En AG40", copia: (f) => dmyHoraAg40(f.ag40_en) },
   { id: "tipo", titulo: "Tipo", edita: "tipo", copia: (f) => f.tipo ?? "" },
   { id: "causal", titulo: "Causal", edita: "causal", copia: (f) => f.causal ?? "" },
   { id: "obs", titulo: "Observación", edita: "obs", copia: (f) => f.observacion ?? "" },
@@ -75,7 +82,7 @@ const GRAVEDAD: Record<string, number> = { ATRASADO: 0, "SIN ETA": 1, "A TIEMPO"
 const CLAVE: Record<string, (f: Transito) => string | number | null> = {
   pla: (f) => f.placa || null, ent: (f) => f.entrega, fac: (f) => f.factura || null, mat: (f) => f.material,
   can: (f) => f.cantidad, est: (f) => f.estibas, ori: (f) => f.alm_origen || null, arr: (f) => f.arribo,
-  eta: (f) => GRAVEDAD[f.estado] ?? 9, por: (f) => f.f_entrada,
+  eta: (f) => GRAVEDAD[f.estado] ?? 9, por: (f) => f.f_entrada, ag40: horasDe,
   tipo: (f) => f.tipo || null, causal: (f) => f.causal || null, obs: (f) => f.observacion || null,
 };
 function comparar(niveles: Nivel[]) {
@@ -96,7 +103,7 @@ const VALOR_FILTRO: Record<string, (f: Transito) => string> = {
   mat: (f) => `${f.material}${f.descripcion ? ` · ${f.descripcion}` : ""}`,
   can: (f) => f.cantidad == null ? "" : String(f.cantidad), est: (f) => f.estibas == null ? "" : String(f.estibas),
   ori: (f) => `${f.alm_origen ?? ""}${f.cd ? ` · ${f.cd}` : ""}`, arr: (f) => dmy(f.arribo), eta: (f) => f.estado,
-  por: (f) => dmy(f.f_entrada), tipo: (f) => f.tipo ?? "", causal: (f) => f.causal ?? "", obs: (f) => f.observacion ?? "",
+  por: (f) => dmy(f.f_entrada), ag40: (f) => tramoAg40(horasDe(f), SEM), tipo: (f) => f.tipo ?? "", causal: (f) => f.causal ?? "", obs: (f) => f.observacion ?? "",
 };
 const NOMBRE_COL = (id: string) => COLS.find((c) => c.id === id)?.titulo.replace(" · salida", "").replace(" · pos", "") ?? id;
 
@@ -124,9 +131,11 @@ function deTSV(t: string): string[][] {
   return filas;
 }
 
-export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ultima, puedeEditar, puedeCargar }: {
+export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ultima, puedeEditar, puedeCargar, semaforo, ahora0 }: {
   filasIniciales: Transito[]; error: string | null; tipos: TipoNov[]; causales: CausalNov[]; hoy: string; yo: string;
   ultima: CargaTr | null; puedeEditar: boolean; puedeCargar: boolean;
+  /** El semáforo del tiempo en AG40 (Maestro › Correo) y la hora del servidor al armar la página (el reloj sigue solo). */
+  semaforo: Semaforo; ahora0: number;
 }) {
   const supabase = useMemo(() => createClient(), []);
   const [pedir, dialogo] = useConfirmar();
@@ -143,6 +152,9 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
   const [tipo, setTipo] = useState("");
   const [causal, setCausal] = useState("");
   const [obs, setObs] = useState("");
+  const [ahora, setAhora] = useState(ahora0);
+  useEffect(() => { setAhora(Date.now()); const t = setInterval(() => setAhora(Date.now()), 60_000); return () => clearInterval(t) }, []);
+  AHORA = ahora; SEM = semaforo;
 
   useEffect(() => { if (error) avisar.mal(error) }, [error, avisar]);
 
@@ -181,7 +193,7 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
       return true;
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filas, estado, cd, nov, q, colFiltros]);
+  }, [filas, estado, cd, nov, q, colFiltros, ahora]);
   /** La lista del filtro de una columna: sus valores entre lo que dejan los demás filtros (como Excel), con cuántos hay. */
   const valoresDe = (col: string): ValorFiltro[] => {
     const t = sinTilde(q.trim());
@@ -669,7 +681,10 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
       PLACA: f.placa, "FECHA S.M.": f.fecha_sm, ENTREGA: f.entrega, POS: posNum(f.pos), FACTURA: f.factura, MATERIAL: f.material, DESCRIPCION: f.descripcion, CANTIDAD: f.cantidad, UMB: f.umb,
       ESTIBAS: f.estibas, ORIGEN: f.alm_origen, "ALM DESTINO": f.alm_destino, "CENTRO DESTINO": f.centro_destino, "CIUDAD ORIGEN": f.cd, "ETA (DÍAS)": f.eta_dias,
       ARRIBO: f.arribo, "DÍAS EN TRÁNSITO": f.dias_transito, ESTADO: f.estado, PEDIDO: f.pedido, LOTE: f.lote,
-      "F. ENTRADA": f.f_entrada, "H. ENTRADA": f.h_entrada, "F. SALIDA": f.f_salida, GRUPO: f.grupo, FAMILIA: f.familia,
+      "F. ENTRADA": f.f_entrada, "H. ENTRADA": f.h_entrada, "F. SALIDA": f.f_salida,
+      "ENTRADA AG40": dmyHoraAg40(f.ag40_en), "TIEMPO EN AG40": tiempoAg40(horasDe(f)),
+      "HORAS EN AG40": horasDe(f) == null ? null : Math.round(horasDe(f)! * 10) / 10, "DOC. MB51": f.ag40_doc ?? "",
+      GRUPO: f.grupo, FAMILIA: f.familia,
       "TIPO NOVEDAD": f.tipo, CAUSAL: f.causal, OBSERVACIONES: f.observacion, "ACTUALIZÓ": f.actualizado_por_nombre,
     }));
     const libro = XLSX.utils.book_new();
@@ -678,6 +693,17 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
   }
 
   const facturas = useMemo(() => new Set(filas.map((f) => f.factura)).size, [filas]);
+  /* Las ENTREGAS que ya pasaron el rojo en AG40 (y cuántas tienen entrada): el segundo número de arriba. */
+  const ag40 = useMemo(() => {
+    const con = new Set<string>(), rojas = new Set<string>();
+    for (const f of filas) {
+      const h = horasAg40(f.ag40_en, ahora);
+      if (h == null) continue;
+      con.add(f.entrega);
+      if (h >= semaforo.rojo) rojas.add(f.entrega);
+    }
+    return { con: con.size, rojas: rojas.size };
+  }, [filas, ahora, semaforo]);
   const sinNovedadAtrasados = useMemo(() => filas.filter((f) => f.estado === "ATRASADO" && !f.tipo_id).length, [filas]);
   const dlTipos = useMemo(() => tipos.filter((t) => t.activo), [tipos]);
 
@@ -730,6 +756,17 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
       case "arr": return <>{corto(f.arribo)}<small className={f.estado === "ATRASADO" ? "tarde" : ""}>{f.dias_transito == null ? "" : `${f.dias_transito} d en tránsito`}{f.eta_dias != null ? ` · ETA ${f.eta_dias} d` : ""}</small></>;
       case "eta": return <span className={"tr-etq " + (f.estado === "ATRASADO" ? "mal" : f.estado === "A TIEMPO" ? "bien" : "ojo")}>{f.estado}</span>;
       case "por": return f.f_entrada ? <>{corto(f.f_entrada)}<small>{f.h_entrada?.slice(0, 5) ?? ""}{f.placa_entrada ? ` · ${f.placa_entrada}` : ""}</small></> : <span className="sin">Sin entrada</span>;
+      case "ag40": {
+        const h = horasAg40(f.ag40_en, ahora), nv = nivelAg40(h, semaforo);
+        if (h == null || !nv) return <span className="sin">Sin entrada</span>;
+        return (
+          <span className={"tr-ag40 " + nv} title={`Entró al ${f.ag40_almacen ?? "AG40"} el ${cuandoAg40(f.ag40_en)}${f.ag40_doc ? ` · doc. ${f.ag40_doc}` : ""} · ámbar desde ${semaforo.alerta} h, rojo desde ${semaforo.rojo} h`}>
+            <span className="t">{tiempoAg40(h)}</span>
+            <span className="barra" aria-hidden><i style={{ width: `${Math.min(100, (h / semaforo.rojo) * 100)}%` }} /></span>
+            <small>{cuandoAg40(f.ag40_en)}</small>
+          </span>
+        );
+      }
       case "tipo": { const v = textoDe(f, "tipo"); return v ? <span className="t">{v}</span> : <span className="sin">—</span> }
       case "causal": return textoDe(f, "causal") || <span className="sin">—</span>;
       case "obs": {
@@ -760,11 +797,22 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
             {puedeEditar && " Tipo, Causal y Observación se escriben, copian y pegan como en Excel."}
           </p>
         </div>
-        <div className={"kpi" + (sinNovedadAtrasados ? " alarma" : "")}>
-          <div className="corte" />
-          <div className="rot">ATRASADOS SIN NOVEDAD</div>
-          <div className="num">{nf0.format(sinNovedadAtrasados)}</div>
-          <div className="pie">de {nf0.format(porEstado.ATRASADO)} atrasados</div>
+        <div className="tr-kpis">
+          <div className={"kpi" + (sinNovedadAtrasados ? " alarma" : "")}>
+            <div className="corte" />
+            <div className="rot">ATRASADOS SIN NOVEDAD</div>
+            <div className="num">{nf0.format(sinNovedadAtrasados)}</div>
+            <div className="pie">de {nf0.format(porEstado.ATRASADO)} atrasados</div>
+          </div>
+          {ag40.con > 0 && (
+            <button type="button" className={"kpi" + (ag40.rojas ? " alarma" : "")} title={`Ver solo lo que lleva más de ${semaforo.rojo} h en AG40`}
+                    onClick={() => setColFiltros((x) => ({ ...x, ag40: new Set([tramoAg40(semaforo.rojo, semaforo)]) }))}>
+              <div className="corte" />
+              <div className="rot">MÁS DE {semaforo.rojo} H EN AG40</div>
+              <div className="num">{nf0.format(ag40.rojas)}</div>
+              <div className="pie">de {nf0.format(ag40.con)} entregas con entrada · ver</div>
+            </button>
+          )}
         </div>
       </section>
 
