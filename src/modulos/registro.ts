@@ -964,6 +964,9 @@ export const MODULOS: Modulo[] = [
       { nombre: "Cargar", ruta: "/inventario/transitos/cargar", rama: "transitos" },
       { nombre: "Datos", ruta: "/inventario/transitos/datos", rama: "transitos" },
       { nombre: "Tránsitos", ruta: "/inventario/transitos", rama: "transitos" },
+      /* NOVEDADES: lo pendiente de ingreso y de facturación (troque, faltante, sobrante…) con lo que en realidad llegó;
+         se baja en Excel y se manda (a Jeremy). Qué tipos y causales salen se escoge ahí mismo. */
+      { nombre: "Novedades", ruta: "/inventario/transitos/novedades", rama: "transitos" },
       { nombre: "Resumen", ruta: "/inventario/transitos/resumen", rama: "transitos" },
       { nombre: "Cruce ZEXI", ruta: "/inventario/transitos/zexi", rama: "transitos" },
       { nombre: "Maestro", ruta: "/inventario/transitos/maestro", rama: "transitos" },
