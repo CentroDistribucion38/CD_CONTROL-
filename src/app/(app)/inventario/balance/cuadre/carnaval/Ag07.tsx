@@ -35,6 +35,8 @@ export async function Ag07({ sub, fecha: f, guardado: verGuardado = false }: { s
   const err = pc.error ?? s?.error ?? mv?.error ?? inv?.error ?? auto?.error ?? em?.error ?? (zx?.error && !/carnaval_zexi|schema cache|does not exist/i.test(zx.error) ? zx.error : null) ?? null;
   const error = err ? (faltaTabla(err) ? SQL_FALTA : err) : null;
   const filas = pc.productos.map((p) => ({ codigo: p.codigo, descripcion: p.descripcion, undPorPallet: p.und_por_pallet, cc: p.cc, pallets: s?.saldos.get(p.codigo) ?? 0 }));
+  /* Paso 2 primero: lo que la hoja manda dejar en BLOQUEADO (caja mala, casco, Atlántico) no lo toca el paso 1. */
+  const inv2 = sub === "cuadre" && (inv?.fila || base) && zx?.zexi ? cuadreInventario07((inv?.fila?.secciones ?? base!.secciones), zx.zexi.filas, fac?.factores ?? new Map(), new Map(maestro.map((m) => [m.codigo, m.descripcion])), pt?.partidas ?? []) : [];
   return (
     <div className="fe bal cs">
       <section className="cabeza"><div>
@@ -49,9 +51,9 @@ export async function Ag07({ sub, fecha: f, guardado: verGuardado = false }: { s
             filas={gb.snap.filas1} hojaDe={gb.snap.hojaDe} hojaGuardada={gb.snap.hojaGuardada} inventario={gb.snap.filas2}
             guardado={{ en: gb.en, nombre: gb.nombre }} partidas={gb.snap.partidas} faltaSqlPartidas={false} codigos={[]} />
         : sub === "cuadre" ? <CuadreAg07 fecha={fecha} hoy={hoy} puedeEditar={perm.puedeEditar(RUTA_CUADRE)} zexi={zx?.zexi ? { archivo: zx.zexi.archivo, actualizado_en: zx.zexi.actualizado_en } : null} faltaSql={!!em?.faltaSql}
-            filas={cuadrePallets07(pc.productos, s?.saldos ?? new Map(), em?.pendientes ?? new Map(), zx?.zexi?.filas ?? [], pt?.partidas ?? [])}
+            filas={cuadrePallets07(pc.productos, s?.saldos ?? new Map(), em?.pendientes ?? new Map(), zx?.zexi?.filas ?? [], pt?.partidas ?? [], new Map(inv2.map((f) => [f.codigo, f.bloqHoja ?? 0])))}
             hojaDe={inv?.fila ? inv.fila.fecha : base ? base.fecha : null} hojaGuardada={!!inv?.fila}
-            inventario={(inv?.fila || base) && zx?.zexi ? cuadreInventario07((inv?.fila?.secciones ?? base!.secciones), zx.zexi.filas, fac?.factores ?? new Map(), new Map(maestro.map((m) => [m.codigo, m.descripcion])), pt?.partidas ?? []) : []}
+            inventario={inv2}
             guardado={gb} partidas={pt?.partidas ?? []} faltaSqlPartidas={!!pt?.faltaSql} codigos={maestro} />
         : sub === "control" ? <Control fecha={fecha} hoy={hoy} filas={filas} pendientes={Object.fromEntries(em?.pendientes ?? [])} faltaSql={!!em?.faltaSql} superadmin={perm.manda} />
         : <Registro productos={pc.productos} corte={pc.corte} hoy={hoy} puedeEditar={perm.puedeEditar(RUTA_CUADRE)} movimientos={mv?.filas ?? []} saldos={Object.fromEntries(s?.saldos ?? [])} />}
