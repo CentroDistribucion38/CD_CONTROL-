@@ -69,8 +69,8 @@ const INFO: Record<Tipo, { nombre: string; modo: string; reemplaza: boolean; que
   zexi: { nombre: "ZEXI", modo: "Reemplaza", reemplaza: true, que: "Stock del almacén de tránsito por material, para el cruce contra la ZLTIC. Es una existencia nueva: borra lo agregado a mano en el cruce." },
   mb51: { nombre: "MB51", modo: "Reemplaza", reemplaza: true, que: "Entradas al AG40 (mov. 101) por entrega. Con ella se sabe el día y la hora en que cada entrega entró al AG40 y cuánto tiempo lleva. Copia las entregas con el ícono de la ZLTIC, pégalas en «Referencia» de la MB51 y sube lo que baje." },
 };
-/** Las tarjetas en el orden del proceso: la MB51 se pide con las entregas de la ZLTIC, por eso va justo después. */
-const ORDEN: Tipo[] = ["zltic", "mb51", "zcr1", "zexi"];
+/** Las tarjetas en el orden del proceso: la MB51 va de última (se pide en SAP con las entregas de la ZLTIC ya cargada). */
+const ORDEN: Tipo[] = ["zltic", "zcr1", "zexi", "mb51"];
 
 export function Cargar({ cargas, actuales, entregas, conAg40, puedeEditar }: {
   cargas: CargaTr[]; actuales: { zltic: number; zcr1: number; zexi: number; mb51: number | null; ultimaZcr1: string | null };
