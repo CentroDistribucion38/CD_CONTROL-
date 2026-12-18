@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useConfirmar } from "@/components/Confirmar";
 import { useAvisos } from "@/components/Aviso";
 import { Agregar } from "./Agregar";
+import { CopiarEntregas, IconoEntregas } from "../CopiarEntregas";
 import { Selector } from "@/components/Selector";
 import { leerCantidad } from "@/modulos/transitos/numero";
 
@@ -186,6 +187,8 @@ export function Datos({ hojaInicial, cuentas, puedeEditar }: {
   const [malos, setMalos] = useState<Map<string, string>>(new Map());
   const [guardado, setGuardado] = useState<"listo" | "espera" | "guardando" | "error">("listo");
   const [agregando, setAgregando] = useState(false);
+  /* El toolbox con todas las NoENTREGA de la ZLTIC, para copiarlas (MB51). */
+  const [verEntregas, setVerEntregas] = useState(false);
   /* SEGREGAR: agrupar la hoja por una columna (factura, entrega, placa…), con un renglón de título y subtotal por
      grupo. Se recuerda por hoja; en la ZLTIC arranca por factura. */
   const [agrupar, setAgrupar] = useState<string>("");
@@ -610,6 +613,9 @@ export function Datos({ hojaInicial, cuentas, puedeEditar }: {
                 <svg viewBox="0 0 24 24" aria-hidden><rect x="3" y="4" width="18" height="16" /><path d="M3 9h18M9 9v11M15 13v6M12 16h6" /></svg>
               </button>
             )}
+            {hojaId === "zltic" && !cargando && !errorCarga && (
+              <IconoEntregas n={new Set(filas.map((f) => String(f.entrega ?? ""))).size} onClick={() => setVerEntregas(true)} />
+            )}
             <button type="button" className="btn plano" onClick={exportar} disabled={!vista.length}>Exportar Excel</button>
           </div>
         </div>
@@ -730,6 +736,7 @@ export function Datos({ hojaInicial, cuentas, puedeEditar }: {
         </div>
       </div>
 
+      {verEntregas && <CopiarEntregas entregas={filas.map((f) => String(f.entrega ?? ""))} cerrar={() => setVerEntregas(false)} avisar={avisar} />}
       {agregando && <Agregar destinoComun={destinoComun} cerrar={() => setAgregando(false)} avisar={avisar} listo={() => void cargar("zltic")} />}
 
       {puedeEditar && sel.size > 0 && (
