@@ -645,7 +645,7 @@ async function armarCuadreAG22(pedida?: string | null) {
  * Simple, como se pidió: por material, lo contado en la calle (todo lo que se cuente allí) contra lo que SAP tiene en AG17 / AG16.
  *   · PRODUCTO       = cajas contadas.
  *   · ENVASE         = cajas contadas × unidades por caja (unidades).
- *   · CAJA PLÁSTICA  = cajas contadas.
+ *   · CAJA PLÁSTICA  = las sueltas contadas + la caja de cada envase contado (la caja sale del maestro de Pasivos), como AG18.
  *   · ESTIBA 3500163 = las sueltas + 1 por cada estiba contada debajo del material (y 1 por renglón con saldo o sueltas), como AG18.
  * DIFERENCIA = SAP − CONTEO = el 311 con AG22 (el mismo flujo de AG18): negativa → pasar de AG22 a este almacén; positiva → de este almacén a AG22.
  * Como AG18, el envase, las cajas plásticas y las estibas van BLOQUEADOS (el 311 los deja en libre: falta el 344 o el balance por estado de las cajas). No hay pasivos, casco, OTROS ni estibas de almacén. Con la ZEXI nueva: «SAP después» = SAP + lo movido y «queda» = SAP después − conteo.
@@ -678,11 +678,11 @@ async function armarCuadreSimple(pedida: string | null | undefined, almacen: Alm
   const nombre = (c: string, alt?: string | null) => M.get(c)?.descripcion ?? P.get(c)?.nombre ?? alt ?? c;
   const esCaja = (c: string, mat?: string | null) => (M.get(c)?.familia ?? "").toUpperCase() === "CAJA" || /CAJA\s+PL/i.test(mat ?? "");
 
-  type Ac = { codigo: string; material: string; grupo: Grupo; total: number; cajas: number; estibas: number };
+  type Ac = { codigo: string; material: string; grupo: Grupo; total: number; cajas: number; estibas: number; sueltas: number; conEnvase: number };
   const acc = new Map<string, Ac>();
   const de = (c: string, grupo: Grupo, alt?: string | null) => {
     let a = acc.get(c);
-    if (!a) { a = { codigo: c, material: nombre(c, alt), grupo, total: 0, cajas: 0, estibas: 0 }; acc.set(c, a) }
+    if (!a) { a = { codigo: c, material: nombre(c, alt), grupo, total: 0, cajas: 0, estibas: 0, sueltas: 0, conEnvase: 0 }; acc.set(c, a) }
     return a;
   };
   let estSueltas = 0, estBajo = 0;
@@ -694,7 +694,15 @@ async function armarCuadreSimple(pedida: string | null | undefined, almacen: Alm
     const grupo: Grupo = r.tipo_material === "PRODUCTO" ? "PRODUCTO" : esCaja(c, r.material) ? "CAJA" : "ENVASE";
     const a = de(c, grupo, r.material);
     a.cajas += cajas;
+    if (grupo === "CAJA") a.sueltas += cajas;
     a.total += grupo === "ENVASE" ? cajas * upc(c) : cajas;
+    /* LA CAJA DEL ENVASE: cada caja de envase contada lleva su caja plástica (la del maestro de Pasivos), y esa caja también está en
+       SAP. «Cuando subo la ZEXI debería tener en cuenta el envase, la caja y la estiba»: se suma a las cajas, como en AG18. */
+    const cajaDe = grupo === "ENVASE" ? M.get(c)?.caja : null;
+    if (cajaDe && String(cajaDe) !== c && !CAJA_FUERA_DEL_CUADRE.has(c)) {
+      const k = de(String(cajaDe), "CAJA");
+      k.conEnvase += cajas; k.total += cajas;
+    }
   }
   const sap = new Map((guardado?.zexi ?? []).map((z) => [String(z.codigo), z]));
   const mov = new Map((guardado?.movimientos ?? []).map((m) => [String(m.codigo), m]));
@@ -715,7 +723,8 @@ async function armarCuadreSimple(pedida: string | null | undefined, almacen: Alm
     const estadoFinal: Estados | null = meta && m0?.libre != null ? { libre: redondo(m0.libre ?? 0), calidad: redondo(m0.calidad ?? 0), bloqueado: redondo(m0.bloqueado ?? 0) } : null;
     const igual = (x: number, y: number) => Math.abs(x - y) < 0.005;
     return { grupo: a.grupo, codigo: a.codigo, material: a.material, conteo: total,
-      detalle: a.grupo === "ENVASE" ? `${nf.format(a.cajas)} cajas × ${nf.format(upc(a.codigo))} u` : `${nf.format(a.cajas)} cajas`,
+      detalle: a.grupo === "ENVASE" ? `${nf.format(a.cajas)} cajas × ${nf.format(upc(a.codigo))} u`
+        : a.grupo === "CAJA" && a.conEnvase ? `${nf.format(a.sueltas)} sueltas + ${nf.format(a.conEnvase)} con el envase` : `${nf.format(a.cajas)} cajas`,
       pendBaja: 0, andina: 0, almacen: 0, lavadoBaja: 0, otrosCajas: 0, upc: a.grupo === "ENVASE" ? upc(a.codigo) : 1, total, sap: sapV,
       libre: z?.libre ?? null, bloqueado: z?.bloqueado ?? null, calidad: z?.calidad ?? null,
       /* Como AG18: el envase va BLOQUEADO; si con la ZEXI nueva queda algo en libre, falta el 344. */
