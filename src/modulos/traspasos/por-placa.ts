@@ -73,14 +73,18 @@ export type MatrizPlaca = {
   max: number;
 };
 
-/** `orden`: los nombres de los tipos en el orden del plan (el mismo de «Por tipo de viaje»). */
-export function armarMatrizPlaca(grupos: GrupoPlaca[], orden: string[] = []): MatrizPlaca {
+/** `orden`: los nombres de los tipos en el orden del plan (el mismo de «Por tipo de viaje»).
+ *  `cuenta`: qué viajes entran en la matriz. «Ajustar el informe por placa para que excluya los de estibas que no son
+ *  para Arenosa y tolvas de vidrio»: el cierre pasa los que miden en el plan. Los saltos siguen saliendo de la ruta
+ *  completa (quitar un viaje de la ruta inventaría saltos), y una placa que solo hizo viajes que no cuentan no sale. */
+export function armarMatrizPlaca(grupos: GrupoPlaca[], orden: string[] = [], cuenta: (v: Viaje) => boolean = () => true): MatrizPlaca {
   const cols = new Map<string, ColMatriz>();
   const tot: MatrizPlaca["tot"] = { por: {}, vacios: 0, viajes: 0, carga: 0, saltos: 0 };
   let max = 0;
   const filas = grupos.map((g) => {
     const f: FilaMatriz = { clave: g.clave, placa: g.placa, por: {}, vacios: 0, viajes: 0, carga: 0, saltos: g.nSaltos };
     for (const v of g.vs) {
+      if (!cuenta(v)) continue;
       const n = Math.max(1, Number(v.viajes) || 1);
       if (v.vacio) { f.vacios += n; continue }
       const nombre = (v.tipo_nombre ?? v.tipo ?? "Sin tipo").trim() || "Sin tipo";
@@ -95,9 +99,9 @@ export function armarMatrizPlaca(grupos: GrupoPlaca[], orden: string[] = []): Ma
       t.viajes += c.viajes; t.carga += c.carga;
       max = Math.max(max, c.viajes);
     }
-    tot.vacios += f.vacios; tot.viajes += f.viajes; tot.carga += f.carga; tot.saltos += f.saltos;
     return f;
-  });
+  }).filter((f) => f.viajes + f.vacios > 0);
+  for (const f of filas) { tot.vacios += f.vacios; tot.viajes += f.viajes; tot.carga += f.carga; tot.saltos += f.saltos }
   const pos = (n: string) => { const i = orden.findIndex((o) => o.trim().toUpperCase() === n.toUpperCase()); return i < 0 ? 999 : i };
   const colsOrd = [...cols.values()].sort((a, b) => pos(a.nombre) - pos(b.nombre) || a.nombre.localeCompare(b.nombre, "es"));
   /* Primero la que más viajes hizo; si empatan, la que más carga movió. */

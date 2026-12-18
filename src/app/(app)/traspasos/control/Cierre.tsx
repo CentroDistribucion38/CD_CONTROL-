@@ -163,7 +163,9 @@ export function Cierre({ filas, fuera, desde, hasta, turnos, rotulo, cerrar }: P
 
   /* LA MATRIZ POR PLACA: cada placa contra cada tipo de viaje, de los mismos grupos de arriba.
      «Viajes» o «Carga» en las celdas; el color dice dónde se concentró el trabajo. */
-  const matriz = useMemo(() => armarMatrizPlaca(porPlaca, tipos.map((t) => t.nombre)), [porPlaca, tipos]);
+  /* Sin tolvas de vidrio ni estibas que no eran para Arenosa: el informe por placa cuenta lo que mide en el plan. */
+  const matriz = useMemo(() => armarMatrizPlaca(porPlaca, tipos.map((t) => t.nombre), (v) => !v.no_mide), [porPlaca, tipos]);
+  const fueraPlaca = useMemo(() => (viajes ?? []).filter((v) => v.estado === "registrado" && v.no_mide).reduce((a, v) => a + Math.max(1, Number(v.viajes) || 1), 0), [viajes]);
   const [verPlaca, setVerPlaca] = useState<"viajes" | "carga">("viajes");
   const tono = (n: number) => (n > 0 && matriz.max > 0 ? { background: `color-mix(in srgb, var(--tp-acento) ${Math.round(14 + 56 * (n / matriz.max))}%, transparent)` } : undefined);
   const celda = (c?: { viajes: number; carga: number }) =>
@@ -613,7 +615,8 @@ export function Cierre({ filas, fuera, desde, hasta, turnos, rotulo, cerrar }: P
               <div className="tp-ci-sec">
                 <b>Por placa</b>
                 <span>
-                  {porPlaca.length} placa{porPlaca.length === 1 ? "" : "s"} × tipo de viaje
+                  {matriz.filas.length} placa{matriz.filas.length === 1 ? "" : "s"} × tipo de viaje
+                  {fueraPlaca > 0 && <> · sin {nf.format(fueraPlaca)} viaje{fueraPlaca === 1 ? "" : "s"} que no mide{fueraPlaca === 1 ? "" : "n"} (tolvas, estibas no Arenosa)</>}
                   {nSaltos > 0 && <> · <em className="ci-salto-n">{nSaltos} salto{nSaltos === 1 ? "" : "s"} de ruta</em></>}
                 </span>
                 {botonesPlaca}

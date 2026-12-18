@@ -91,6 +91,9 @@ export type Viaje = {
   dias_adelante?: number;
   /** Cuántas veces lo corrigió un administrador. 0 = tal como se registró. */
   ediciones: number;
+  /** El viaje no mide en el plan: su tipo no cuenta (tolvas de vidrio) o es de estibas y no era para Arenosa.
+   *  Lo pone la ruta del cierre (no viene de la vista); sin él, el viaje cuenta. */
+  no_mide?: boolean;
   editado_en: string | null;
   editado_por: string | null;
   estado: "registrado" | "anulado";
