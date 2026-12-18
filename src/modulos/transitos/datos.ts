@@ -19,6 +19,8 @@ export type Transito = {
   cantidad_real?: number | null; real_por_nombre?: string | null; real_en?: string | null;
   /** AG40: la entrada al AG40 según la MB51 (mov. 101, fecha y hora de entrada; hora de Colombia) — sin el SQL, no viene. */
   ag40_en?: string | null; ag40_doc?: string | null; ag40_cantidad?: number | null; ag40_almacen?: string | null;
+  /** NOVEDADES: el renglón no viene de la ZLTIC, se agregó a mano (tr_nov_manual); `grupo` = el camión. */
+  manual?: { id: string; grupo: string };
 };
 export type TipoNov = { id: string; nombre: string; orden: number; activo: boolean; correos?: string[]; detalle?: "entrega" | "item"; texto?: string;
   /** false = esta novedad no sale en el correo (sí en Tránsitos y en las barras del Resumen). */ en_correo?: boolean;
@@ -70,6 +72,14 @@ export async function leerTransitos(): Promise<{ falta: boolean; error: string |
   if (r.error) return { falta: falta(r.error), error: falta(r.error) ? null : r.error, filas: [] };
   return { falta: false, error: null, filas: r.data.map((x) => ({ ...x, cantidad: Number(x.cantidad), estibas: x.estibas == null ? null : Number(x.estibas),
     cantidad_real: x.cantidad_real == null ? null : Number(x.cantidad_real), ag40_cantidad: x.ag40_cantidad == null ? null : Number(x.ag40_cantidad) })).sort(ordenTransito) };
+}
+
+/** Los camiones agregados a mano en Novedades. null = falta correr el SQL TR-novedades-a-mano.sql. */
+export async function leerNovManual(): Promise<import("./novedades").NovManual[] | null> {
+  const sb = await createClient();
+  const { data, error } = await sb.from("tr_nov_manual").select("*").order("creado_en").order("id").limit(5000);
+  if (error) return null;
+  return (data ?? []).map((x) => ({ ...x, cantidad: Number(x.cantidad) || 0, cantidad_real: x.cantidad_real == null ? null : Number(x.cantidad_real) })) as import("./novedades").NovManual[];
 }
 
 export async function leerCargas(): Promise<CargaTr[]> {

@@ -5,8 +5,9 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { useAvisos } from "@/components/Aviso";
-import type { CausalNov, CorreoTr, TipoNov, Transito } from "@/modulos/transitos/datos";
-import { diferenciaReal, enNovedades, horaCorta } from "@/modulos/transitos/novedades";
+import type { CausalNov, CentroTr, CorreoTr, MaterialTr, TipoNov, Transito } from "@/modulos/transitos/datos";
+import { diferenciaReal, enNovedades, estadoNov, horaCorta, manualAFila, type NovManual } from "@/modulos/transitos/novedades";
+import { CamionManual } from "./CamionManual";
 import { ordenTransito } from "@/modulos/transitos/orden";
 import { FiltroExcel, type ValorFiltro } from "../FiltroExcel";
 
@@ -44,7 +45,7 @@ const COLS: Col[] = [
   { id: "dif", titulo: "DIFERENCIA", n: true, valor: (f) => { const d = diferenciaReal(f); return d == null ? "" : nf.format(d) } },
   { id: "f_entrada", titulo: "FECHA ENTRADA", valor: (f) => dmy(f.f_entrada) },
   { id: "hora", titulo: "HORA", valor: (f) => horaCorta(f.h_entrada) },
-  { id: "estado", titulo: "ESTADO", valor: (f) => f.estado },
+  { id: "estado", titulo: "ESTADO", valor: (f) => estadoNov(f) },
   { id: "tipo", titulo: "TIPO", valor: (f) => f.tipo ?? "" },
   { id: "causal", titulo: "CAUSAL", valor: (f) => f.causal ?? "" },
   { id: "obs", titulo: "OBSERVACIÓN", valor: (f) => f.observacion ?? "" },
@@ -56,6 +57,7 @@ const FUENTE = "font-family:Calibri,'Segoe UI',Arial,sans-serif;font-size:10.5pt
 /* El estado con el rojo o verde suave del correo de tránsitos. */
 const ESTILO_ESTADO: Record<string, string> = {
   ATRASADO: "background:#FBDDE0;color:#B0001E", "A TIEMPO": "background:#DDF2E5;color:#0B6B3A", "SIN ETA": "background:#FFF1C7;color:#7A5B00",
+  "A MANO": "background:#FFF1C7;color:#7A5B00",
 };
 function htmlCorreo(filas: Transito[], saludo: string, texto: string) {
   const th = (t: string, al = "center") => `<th bgcolor="${AMB}" style="background:${AMB};color:${NEG};padding:6px 11px;${FUENTE};font-size:9.5pt;font-weight:bold;text-align:${al};border:1px solid ${NEG};white-space:nowrap">${esc(t)}</th>`;
@@ -65,7 +67,7 @@ function htmlCorreo(filas: Transito[], saludo: string, texto: string) {
     const cssDif = d == null || d === 0 ? "" : "background:#FBDDE0;color:#B0001E";
     return `<tr>${td(f.entrega, "center", true)}${td(f.factura)}${td(f.alm_origen)}${td(f.cd, "left")}${td(f.material, "center", true)}${td(f.descripcion, "left")}${td(nf.format(f.cantidad), "right", true)}`
       + `${td(f.cantidad_real == null ? "" : nf.format(f.cantidad_real), "right", true)}${td(d == null ? "" : nf.format(d), "right", true, cssDif)}`
-      + `${td(dmy(f.f_entrada))}${td(horaCorta(f.h_entrada))}${td(f.estado, "center", true, ESTILO_ESTADO[f.estado] ?? "")}${td((f.tipo ?? "").toUpperCase(), "left", true)}${td((f.causal ?? "").toUpperCase(), "left", true)}${td(f.observacion, "left")}</tr>`;
+      + `${td(dmy(f.f_entrada))}${td(horaCorta(f.h_entrada))}${td(estadoNov(f), "center", true, ESTILO_ESTADO[estadoNov(f)] ?? "")}${td((f.tipo ?? "").toUpperCase(), "left", true)}${td((f.causal ?? "").toUpperCase(), "left", true)}${td(f.observacion, "left")}</tr>`;
   }).join("");
   const titulo = `<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin:12px 0 6px"><tr>`
     + `<td bgcolor="${AMB}" style="background:${AMB};color:${NEG};${FUENTE};font-size:12pt;font-weight:bold;padding:4px 12px;white-space:nowrap">NOVEDADES DE RECIBO</td>`
@@ -100,16 +102,27 @@ function copiarHtml(html: string): boolean {
   return ok;
 }
 
-export function Novedades({ filas: crudas, tipos, causales, correo, hoy, puedeEditar, puedeConfigurar }: {
-  filas: Transito[]; tipos: TipoNov[]; causales: CausalNov[]; correo: CorreoTr; hoy: string; puedeEditar: boolean; puedeConfigurar: boolean;
+export function Novedades({ filas: crudas, manuales, centros, materiales, tipos, causales, correo, hoy, puedeEditar, puedeConfigurar }: {
+  filas: Transito[];
+  /** Los camiones agregados a mano (no salen en la ZLTIC). null = falta correr TR-novedades-a-mano.sql. */
+  manuales: NovManual[] | null; centros: CentroTr[]; materiales: MaterialTr[];
+  tipos: TipoNov[]; causales: CausalNov[]; correo: CorreoTr; hoy: string; puedeEditar: boolean; puedeConfigurar: boolean;
 }) {
   const [avisar, avisos] = useAvisos();
   const router = useRouter();
   /* Lo real que se va poniendo en esta pantalla (encima de lo que vino de la base). */
   const [reales, setReales] = useState<Map<string, number | null>>(new Map());
-  const filas = useMemo(() => crudas.filter((f) => enNovedades(f, tipos, causales))
-    .map((f) => reales.has(llave(f)) ? { ...f, cantidad_real: reales.get(llave(f)) ?? null } : f)
-    .sort(ordenTransito), [crudas, tipos, causales, reales]);
+  /* Lo de la ZLTIC (en su orden de siempre) y, al final, los camiones agregados a mano (en el orden en que se agregaron). */
+  const filas = useMemo(() => [
+    ...crudas.filter((f) => enNovedades(f, tipos, causales)).sort(ordenTransito),
+    ...(manuales ?? []).map((m) => manualAFila(m, tipos, causales)),
+  ].map((f) => reales.has(llave(f)) ? { ...f, cantidad_real: reales.get(llave(f)) ?? null } : f), [crudas, manuales, tipos, causales, reales]);
+  /* La ventana del camión a mano: nuevo (null) o el grupo que se corrige. */
+  const [camion, setCamion] = useState<{ grupo: string | null } | null>(null);
+  function abrirCamion(grupo: string | null) {
+    if (manuales === null) { avisar.mal("Falta correr en Supabase el SQL TR-novedades-a-mano.sql para agregar camiones a mano."); return }
+    setCamion({ grupo });
+  }
 
   /* FILTROS COMO EN EXCEL (por columna) y una búsqueda. */
   const [q, setQ] = useState("");
@@ -140,7 +153,9 @@ export function Novedades({ filas: crudas, tipos, causales, correo, hoy, puedeEd
     if (v === (f.cantidad_real ?? null)) return;
     const k = llave(f), antes = f.cantidad_real ?? null;
     setReales((m) => new Map(m).set(k, v));
-    const { error } = await createClient().rpc("tr_poner_real", { p_entrega: f.entrega, p_pos: f.pos, p_cantidad: v });
+    const { error } = f.manual
+      ? await createClient().from("tr_nov_manual").update({ cantidad_real: v, actualizado_en: new Date().toISOString() }).eq("id", f.manual.id)
+      : await createClient().rpc("tr_poner_real", { p_entrega: f.entrega, p_pos: f.pos, p_cantidad: v });
     if (error) {
       setReales((m) => new Map(m).set(k, antes));
       avisar.mal(/tr_poner_real|schema cache/i.test(error.message) ? "Falta correr TR-novedades.sql en Supabase para guardar lo real." : `No se guardó: ${error.message}`);
@@ -200,6 +215,12 @@ export function Novedades({ filas: crudas, tipos, causales, correo, hoy, puedeEd
           <p className="sub">Lo pendiente de ingreso y de facturación con lo que en realidad llegó. Filtra como en Excel, baja el Excel o copia el correo.</p>
         </div>
         <div className="tr-rs-acciones">
+          {puedeEditar && (
+            <button type="button" className="tr-ico" onClick={() => abrirCamion(null)}
+                    title="Agregar a mano un camión que no sale en tránsitos (p. ej. facturado para otro destino)" aria-label="Agregar a mano un camión que no sale en tránsitos">
+              <svg viewBox="0 0 24 24" aria-hidden><path d="M2 7h11v9H2zM13 10h4l3 3v3h-7" /><circle cx="6" cy="17.5" r="1.6" /><circle cx="16.5" cy="17.5" r="1.6" /><path d="M19 2v6M16 5h6" /></svg>
+            </button>
+          )}
           <button type="button" className="tr-ico" onClick={() => setConfig(true)} title="Qué sale aquí: tipos, causales y el correo" aria-label="Qué sale aquí: tipos, causales y el correo">
             <svg viewBox="0 0 24 24" aria-hidden><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><rect x="14" y="4" width="4" height="4" /><rect x="8" y="10" width="4" height="4" /><rect x="16" y="16" width="4" height="4" /></svg>
           </button>
@@ -234,7 +255,7 @@ export function Novedades({ filas: crudas, tipos, causales, correo, hoy, puedeEd
                        aplicar={(s) => { const col = filtroAbierto.col; setColFiltros((x) => { const n = { ...x }; if (s) n[col] = s; else delete n[col]; return n }) }} />
         )}
         {filas.length === 0 ? (
-          <p className="fe-vacio">No hay renglones con estas novedades. Pon la novedad en <Link href="/inventario/transitos">Tránsitos</Link> o cambia lo que sale aquí con el ícono de ajustes.</p>
+          <p className="fe-vacio">No hay renglones con estas novedades. Pon la novedad en <Link href="/inventario/transitos">Tránsitos</Link>, cambia lo que sale aquí con el ícono de ajustes o agrega a mano un camión que no sale en tránsitos.</p>
         ) : (
           <div className="tr-tabla nv-tabla">
             <table>
@@ -258,8 +279,14 @@ export function Novedades({ filas: crudas, tipos, causales, correo, hoy, puedeEd
                   const d = diferenciaReal(f);
                   const nueva = i === 0 || visibles[i - 1].entrega !== f.entrega;
                   return (
-                    <tr key={llave(f)} className={nueva && i > 0 ? "nueva" : ""}>
-                      <td><b>{f.entrega}</b></td>
+                    <tr key={llave(f)} className={(nueva && i > 0 ? "nueva " : "") + (f.manual ? "nv-mano" : "")}>
+                      <td>
+                        {f.manual && puedeEditar ? (
+                          <button type="button" className="nv-mano-bt" onClick={() => abrirCamion(f.manual!.grupo)} title="Corregir o quitar este camión agregado a mano">
+                            <b>{f.entrega}</b><small>A MANO · CORREGIR</small>
+                          </button>
+                        ) : <b>{f.entrega}</b>}
+                      </td>
                       <td>{f.factura}</td>
                       <td>{f.alm_origen}</td>
                       <td>{f.cd}</td>
@@ -286,7 +313,7 @@ export function Novedades({ filas: crudas, tipos, causales, correo, hoy, puedeEd
                       <td className={"n" + (d ? " nv-mal" : d === 0 ? " nv-ok" : "")}>{d == null ? "" : <b>{d > 0 ? "+" : ""}{nf.format(d)}</b>}</td>
                       <td>{dmy(f.f_entrada)}</td>
                       <td>{horaCorta(f.h_entrada)}</td>
-                      <td><span className={"tr-etq " + (f.estado === "ATRASADO" ? "mal" : f.estado === "A TIEMPO" ? "bien" : "ojo")}>{f.estado}</span></td>
+                      <td><span className={"tr-etq " + (f.manual ? "ojo" : f.estado === "ATRASADO" ? "mal" : f.estado === "A TIEMPO" ? "bien" : "ojo")}>{estadoNov(f)}</span></td>
                       <td><b>{f.tipo}</b></td>
                       <td>{f.causal}</td>
                       <td className="nv-obs">{f.observacion}</td>
@@ -299,6 +326,9 @@ export function Novedades({ filas: crudas, tipos, causales, correo, hoy, puedeEd
         )}
       </section>
 
+      {camion && <CamionManual tipos={tipos} causales={causales} centros={centros} materiales={materiales} hoy={hoy} avisar={avisar}
+                                inicial={camion.grupo ? (manuales ?? []).filter((m) => m.grupo === camion.grupo) : undefined}
+                                cerrar={(cambio) => { setCamion(null); if (cambio) router.refresh() }} />}
       {config && <Config tipos={tipos} causales={causales} correo={correo} puedeConfigurar={puedeConfigurar}
                          cerrar={(cambio) => { setConfig(false); if (cambio) router.refresh() }} avisar={avisar} />}
     </>
