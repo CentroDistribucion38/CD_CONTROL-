@@ -61,10 +61,20 @@ export function Evidencias() {
 
   const cargar = useCallback(async () => {
     setError(null); setNovs(null);
-    const [e, c] = await Promise.all([
-      supabase.rpc("conteo_evidencias", { p_desde: desde, p_hasta: hasta }),
-      supabase.rpc("conteo_cobertura", { p_desde: desde, p_hasta: hasta }),
-    ]);
+    /* POR PARTES: la base devuelve máximo 1.000 filas por consulta. La cobertura es una fila por ubicación y día (~370 al día), así que
+       con 3 días ya se llenaba y los días siguientes salían como si solo se hubieran contado las ubicaciones con novedad (las 11 del 15 al 18 dic).
+       Se pide de a 1.000 hasta que llegue todo (las funciones devuelven en orden fijo: día y ubicación). */
+    const todas = async (fn: "conteo_evidencias" | "conteo_cobertura") => {
+      const filas: unknown[] = [];
+      for (let d = 0; ; d += 1000) {
+        const r = await supabase.rpc(fn, { p_desde: desde, p_hasta: hasta }).range(d, d + 999);
+        if (r.error) return { data: null, error: r.error };
+        const lote = (r.data ?? []) as unknown[];
+        filas.push(...lote);
+        if (lote.length < 1000) return { data: filas, error: null };
+      }
+    };
+    const [e, c] = await Promise.all([todas("conteo_evidencias"), todas("conteo_cobertura")]);
     const err = e.error ?? c.error;
     if (err) {
       if (/does not exist|schema cache|Could not find/i.test(err.message)) setFalta(true); else setError(err.message);
