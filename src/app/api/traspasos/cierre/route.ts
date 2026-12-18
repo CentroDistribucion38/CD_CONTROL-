@@ -54,7 +54,22 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Falta preparar el módulo de traspasos en Supabase." }, { status: 503 });
   }
 
-  const viajes = vj.viajes.filter((v) => !turnos.length || turnos.includes(v.turno));
+  /* LO QUE NO MIDE EN EL PLAN, marcado viaje por viaje (la misma regla de v_traspasos_fuera_del_plan): el tipo no
+     cuenta (tolvas de vidrio) o pregunta si es de Arenosa y no lo era (estibas). El informe por placa los deja fuera. */
+  const [tiposR, arenosaR] = await Promise.all([
+    supabase.from("traspasos_tipos").select("clave, cuenta_plan, pregunta_arenosa"),
+    supabase.from("traspasos_viajes").select("id").gte("fecha", desde).lte("fecha", hasta).eq("arenosa", true).limit(20000),
+  ]);
+  type Regla = { clave: string; cuenta_plan: boolean | null; pregunta_arenosa: boolean | null };
+  const reglas = new Map<string, Regla>(((tiposR.data ?? []) as Regla[]).map((t): [string, Regla] => [t.clave, t]));
+  const deArenosa = new Set(((arenosaR.data ?? []) as { id: string | number }[]).map((x) => String(x.id)));
+  const sinRegla = !!tiposR.error || !!arenosaR.error;
+  const noMide = (v: { id: string; tipo: string | null; vacio: boolean }) => {
+    if (sinRegla || v.vacio || !v.tipo) return false;
+    const t = reglas.get(v.tipo);
+    return !!t && (t.cuenta_plan === false || (t.pregunta_arenosa === true && !deArenosa.has(String(v.id))));
+  };
+  const viajes = vj.viajes.filter((v) => !turnos.length || turnos.includes(v.turno)).map((v) => ({ ...v, no_mide: noMide(v) }));
   /* Los vacíos del turno se cuentan sobre los viajes ya filtrados; el
      total del rango solo sirve cuando el cierre es del día entero. */
   const vaciosTurno = turnos.length
