@@ -6,7 +6,7 @@
 import ExcelJS from "exceljs";
 import type { Transito } from "./datos";
 import { hojaTabla, type Col } from "./libro";
-import { horaCorta } from "./novedades";
+import { estadoNov, horaCorta } from "./novedades";
 
 const fecha = (iso: string | null | undefined) => iso ? new Date(`${iso.slice(0, 10)}T00:00:00Z`) : null;
 
@@ -23,7 +23,7 @@ export async function armarLibroNovedades(filas: Transito[]): Promise<ArrayBuffe
   ];
   const datos = filas.map((f) => [
     f.entrega, f.factura ?? "", f.alm_origen ?? "", f.cd ?? "", f.material, f.descripcion ?? "", f.cantidad, f.cantidad_real ?? null, null,
-    fecha(f.f_entrada), horaCorta(f.h_entrada), f.estado, f.tipo ?? "", f.causal ?? "", f.observacion ?? "",
+    fecha(f.f_entrada), horaCorta(f.h_entrada), estadoNov(f), f.tipo ?? "", f.causal ?? "", f.observacion ?? "",
   ]);
   hojaTabla(libro, "NOVEDADES", cols, datos, {
     tabla: "Novedades", estadoCol: 11,
