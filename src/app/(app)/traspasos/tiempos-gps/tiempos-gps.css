@@ -677,3 +677,8 @@
 .tg-det-lugar span { font-size: .78rem; color: var(--tg-gris); overflow-wrap: anywhere }
 .tg-det-lugar a { align-self: flex-start; margin-top: 4px; font-size: .74rem; font-weight: 700; color: var(--tg-tinta); text-decoration: underline; text-decoration-color: var(--tg-amarillo); text-underline-offset: 3px }
 .tg-det-lugar a:hover { text-decoration-thickness: 2px }
+/* La hora de la última ubicación de cada vehículo; en rojo cuando pasa el tiempo sin señal. */
+.tg-veh-b small.tg-ultima { color: var(--tg-tinta); font-variant-numeric: tabular-nums }
+.tg-veh-b small.tg-ultima b { font-weight: 800 }
+.tg-veh-b small.tg-ultima.mudo { color: #C8102E }
+.tg-veh-b small.tg-ultima.mudo .t-ic { stroke: #C8102E }

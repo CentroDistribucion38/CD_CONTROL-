@@ -95,7 +95,18 @@ const Ico = {
 };
 const D_RELOJ = "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2", D_PERSONA = "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-4 4-6 8-6s8 2 8 6",
   D_CAMION = "M1 6h13v10H1zM14 9h5l4 4v3h-9M5.5 15.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM18 15.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z", D_PAUSA = "M9 5v14M15 5v14", D_CONO = "M12 3v4M8 21l2-14h4l2 14z",
-  D_PIN = "M12 21s6.5-6.3 6.5-11a6.5 6.5 0 1 0-13 0c0 4.7 6.5 11 6.5 11zM12 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z", D_BANDERA = "M5 21V4M5 4h12l-2.5 4L17 12H5";
+  D_PIN = "M12 21s6.5-6.3 6.5-11a6.5 6.5 0 1 0-13 0c0 4.7 6.5 11 6.5 11zM12 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z", D_BANDERA = "M5 21V4M5 4h12l-2.5 4L17 12H5",
+  D_SENAL = "M12 20h0M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 14 0M2 9.5a15 15 0 0 1 20 0";
+/** Hace cuánto llegó la última ubicación: «hace 40 s», «hace 12 min», «hace 2 h 5 min», «hace 3 d». */
+const haceCuanto = (iso: string, ahora: number) => {
+  const s = Math.max(0, Math.round((ahora - Date.parse(iso)) / 1000));
+  if (s < 60) return `hace ${s} s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `hace ${m} min`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `hace ${h} h${m % 60 ? ` ${m % 60} min` : ""}`;
+  return `hace ${Math.floor(h / 24)} d`;
+};
 
 export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
   const supabase = useMemo(() => createClient(), []);
@@ -717,6 +728,8 @@ export function TiemposGps({ puedeEditar }: { puedeEditar: boolean }) {
                       <span><b>{x.nombre}</b><small>{Ico.t(D_RELOJ)}{x.texto}</small>
                         {textoDireccion(lugares.get(x.v.id)) && <small className="tg-lugar">{Ico.t(D_PIN)}{textoDireccion(lugares.get(x.v.id))}</small>}
                         {textoReferencia(lugares.get(x.v.id)) && <small className="tg-lugar ref">{Ico.t(D_BANDERA)}{textoReferencia(lugares.get(x.v.id))}</small>}
+                        {x.v.fixEn && <small className={"tg-ultima" + (mudoV ? " mudo" : "")} title={mudoV ? `Más de ${MUDO_S / 60} min sin ubicación` : undefined}>
+                          {Ico.t(D_SENAL)}Última ubicación: <b>{cuando(x.v.fixEn)}</b> · {haceCuanto(x.v.fixEn, ahoraMs)}</small>}
                         {x.v.quien && <small>{Ico.t(D_PERSONA)}Lo manda: {x.v.quien.split("@")[0]}</small>}</span>
                       {x.v.velocidad != null && x.v.velocidad > 3 && <em>{Math.round(x.v.velocidad)} km/h</em>}
                     </button>
