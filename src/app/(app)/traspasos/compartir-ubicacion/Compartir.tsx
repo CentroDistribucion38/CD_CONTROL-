@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useConfirmar } from "@/components/Confirmar";
 import type { ViajeConductor } from "@/modulos/traspasos/gps/recorridos";
-import { ajustesNativo, empezarNativo, enApp, mandarNativo, pararNativo, type LugarNativo } from "./nativo";
+import { ajustesArranque, ajustesNativo, empezarNativo, enApp, mandarNativo, olvidarArranque, pararNativo, pararRespaldoArranque, recordarArranque, type LugarNativo } from "./nativo";
 
 /* ===================================================================
    COMPARTIR UBICACIÓN — el celular del conductor manda su posición cada ~10 s.
@@ -83,6 +83,8 @@ export function Compartir({ conViajes = false, placaFija = null }: { conViajes?:
   /* DIAGNÓSTICO a la vista: qué dio cada fuente (para saber, con una foto de la pantalla, dónde está el problema). */
   const [diag, setDiag] = useState<{ app: string; nav: string }>({ app: "—", nav: "sin usar" });
   const [sinPermiso, setSinPermiso] = useState(false);
+  /* Sin «Permitir todo el tiempo», Android no deja retomar el GPS solo al prender el celular. */
+  const [sinTodoElTiempo, setSinTodoElTiempo] = useState(false);
   /* SIN SEÑAL: si a los 25 s de empezar el GPS no ha dado ni una lectura (ni error), se dice qué revisar. El GPS del
      celular a veces no avisa nada: ubicación apagada, permiso «aproximada» en vez de «precisa», o bajo techo. */
   const [sinSenal, setSinSenal] = useState(false);
@@ -129,7 +131,7 @@ export function Compartir({ conViajes = false, placaFija = null }: { conViajes?:
   const parar = useCallback((olvidar: boolean = true) => {
     if (respaldoRef.current) { clearTimeout(respaldoRef.current); respaldoRef.current = null }
     if (nativoRef.current.id) { void pararNativo(nativoRef.current.id); nativoRef.current.id = null }
-    if (olvidar) marcarActivo(false);
+    if (olvidar) { marcarActivo(false); void olvidarArranque() }
     if (watchRef.current != null) navigator.geolocation.clearWatch(watchRef.current);
     watchRef.current = null;
     if (timerRef.current) clearInterval(timerRef.current);
@@ -137,6 +139,17 @@ export function Compartir({ conViajes = false, placaFija = null }: { conViajes?:
     void lockRef.current?.release().catch(() => {}); lockRef.current = null;
     setActivo(false); setEsperando(false);
   }, []);
+
+  /* Al volver de Ajustes: se vuelve a mirar si ya quedó «Permitir todo el tiempo». */
+  useEffect(() => {
+    if (!sinTodoElTiempo) return;
+    const volver = () => {
+      if (document.visibilityState !== "visible" || !nativoRef.current.url) return;
+      void recordarArranque(nativoRef.current.url, placaRef.current).then((todo) => setSinTodoElTiempo(todo === false));
+    };
+    document.addEventListener("visibilitychange", volver);
+    return () => document.removeEventListener("visibilitychange", volver);
+  }, [sinTodoElTiempo]);
 
   /* EN LA APP: GPS de Android en segundo plano + envío nativo (sigue con el celular bloqueado). */
   const empezarApp = useCallback(async (p: string) => {
@@ -146,6 +159,10 @@ export function Compartir({ conViajes = false, placaFija = null }: { conViajes?:
     if (!c?.ok || !c.url) { setMal(c?.falta ?? "No se pudo preparar el envío. Revisa el internet y vuelve a intentar."); return }
     nativoRef.current = { id: null, url: c.url, ultimo: 0 };
     setActivo(true); setEsperando(true); marcarActivo(true);
+    /* ARRANQUE SOLO: si el celular se apaga, al prender el GPS se retoma sin abrir la app. La pantalla ya sigue: se apaga
+       el seguimiento que arrancó solo al prender (si lo hay) para no mandar dos veces. */
+    void pararRespaldoArranque();
+    void recordarArranque(c.url, p).then((todo) => setSinTodoElTiempo(todo === false));
     let fallo = "";
     recibioRef.current = false;
     const alLugar = (l?: LugarNativo, e?: { code?: string; message?: string }) => {
@@ -393,6 +410,7 @@ export function Compartir({ conViajes = false, placaFija = null }: { conViajes?:
         {mal && <p className="cu-aviso mal" role="alert">{mal}</p>}
         {aviso && !mal && <p className="cu-aviso" role="status">{aviso}</p>}
         {ayudaSenal && !mal && <p className="cu-aviso" role="status">{ayudaSenal}</p>}
+        {sinTodoElTiempo && !sinPermiso && <p className="cu-aviso" role="status">Para que el GPS <b>se retome solo cuando el celular se prenda</b>, en Ubicación escoge <b>«Permitir todo el tiempo»</b>. <button type="button" className="cu-mini fuerte" onClick={() => void ajustesArranque()}>Abrir ajustes</button></p>}
         {sinPermiso && <p className="cu-aviso mal" role="alert">Para seguir el viaje con el celular bloqueado, dale a CONTROL Conductor el permiso de ubicación <b>«Permitir todo el tiempo»</b> o «Mientras se usa la app». <button type="button" className="cu-mini fuerte" onClick={() => void ajustesNativo()}>Abrir ajustes</button></p>}
         {pausa && <p className="cu-aviso mal" role="alert">{pausa} <button type="button" className="cu-mini" onClick={() => setPausa(null)}>Entendido</button></p>}
         {llegada && <p className="cu-aviso bien" role="status">{llegada}</p>}
