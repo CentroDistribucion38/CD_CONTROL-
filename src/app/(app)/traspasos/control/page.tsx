@@ -133,6 +133,8 @@ export default async function ControlPage({ searchParams }: {
   const adicionales = sum(filas, "adicionales");
   const faltan = planeado - adheridos;
   const sinPlanear = filas.filter((f) => f.sin_planear).length;
+  /* Lo registrado que todavía no tiene la salida confirmada: sin plan, es lo único que dice que el día sí se trabajó. */
+  const porSalirTotal = sum(filas, "por_salir");
 
   /* ------------------------------------------------------------------
      LO QUE SE MOVIÓ Y NO MIDE — mismo filtro de turno y de tipo que
@@ -222,7 +224,11 @@ export default async function ControlPage({ searchParams }: {
             {diaVista > hoy
               ? <>Este día todavía no ha llegado: lo que se ve es <b>el plan</b>, sin nada
                 cumplido todavía. Sirve para revisarlo antes de que empiece el turno.</>
-              : <>Lo que se planeó contra lo que de verdad salió, turno por turno y tipo por tipo.</>}
+              : planeado === 0 && (cumplido > 0 || porSalirTotal > 0)
+                ? <>{unDia ? "Este día" : "Este período"} <b>no tiene plan publicado</b>: los viajes están, pero no hay contra
+                  qué medirlos. Salieron <b>{cumplido}</b>{porSalirTotal > 0 && <> y faltan <b>{porSalirTotal}</b> por
+                  confirmar la salida en Facturación</>}; todo cuenta como adicional y la tabla de abajo los muestra por tipo.</>
+                : <>Lo que se planeó contra lo que de verdad salió, turno por turno y tipo por tipo.</>}
           </p>
         </div>
         <div className="der-ctl">
