@@ -249,6 +249,18 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
     /* Si se quita de los revisados, sale también de los ítems donde estaba marcado. */
     if (quita) setResp((rs) => Object.fromEntries(Object.entries(rs).map(([k, x]) => [k, x.mods.includes(m) ? { ...x, mods: x.mods.filter((y) => y !== m) } : x])));
   }
+  /* TODO EN CUMPLE: con los módulos escogidos, lo normal es que casi todo cumpla. Un toque pone «Cumple» en los
+     ítems que faltan por responder; lo que ya se marcó (un «No cumple», un N/A) se respeta. Después solo se cambian
+     los que fallan. */
+  const porResponder = lista.filter((p) => !r(p.id).resultado);
+  function todoCumple() {
+    if (!porResponder.length) return;
+    setResp((m) => {
+      const n = { ...m };
+      for (const p of porResponder) n[p.id] = { ...(n[p.id] ?? VACIA), resultado: "cumple" };
+      return n;
+    });
+  }
   function todosModulos(si: boolean) {
     setModRev(si ? new Set(modulos) : new Set());
     if (!si) setResp((rs) => Object.fromEntries(Object.entries(rs).map(([k, x]) => [k, x.mods.length ? { ...x, mods: [] } : x])));
@@ -396,6 +408,12 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
         <div className="s5-mod-acc">
           <button type="button" className="s5-bt" disabled={guardando || revisados.length === modulos.length} onClick={() => todosModulos(true)}>Todos ({modulos.length})</button>
           <button type="button" className="s5-bt plano" disabled={guardando || !revisados.length} onClick={() => todosModulos(false)}>Ninguno</button>
+          {revisados.length > 0 && lista.length > 0 && (
+            <button type="button" className="s5-bt ok" disabled={guardando || !porResponder.length} onClick={todoCumple}
+                    title="Pone «Cumple» en los ítems que faltan por responder; lo ya marcado no cambia">
+              {porResponder.length ? `Todo en Cumple (${porResponder.length} ítems)` : "Todos los ítems respondidos"}
+            </button>
+          )}
         </div>
       </section>
     );
