@@ -172,6 +172,11 @@ export function Barra({ tipos, soloBotones, soloFiltros, hoy, dia, desde, hasta,
   const mañana = hoy
     ? new Date(Date.parse(hoy + "T12:00:00") + 86400_000).toISOString().slice(0, 10)
     : "";
+  /* AYER: es el día que más se revisa por la mañana (el cierre del día anterior), y con solo Hoy y Mañana había que
+     buscarlo en el calendario. */
+  const ayer = hoy
+    ? new Date(Date.parse(hoy + "T12:00:00") - 86400_000).toISOString().slice(0, 10)
+    : "";
   const rDesde = valorDe("desde") || desde || dia || hoy || "";
   const rHasta = valorDe("hasta") || hasta || dia || hoy || "";
 
@@ -282,6 +287,10 @@ export function Barra({ tipos, soloBotones, soloFiltros, hoy, dia, desde, hasta,
                          pendiente.current = nuevo; setLocal(nuevo); mandar(nuevo);
                        }} />
                 <div className="grupo-b">
+                  {ayer && (
+                    <button type="button" className={rDesde === ayer && rHasta === ayer ? "on" : ""}
+                            onClick={() => unDia(ayer)}>Ayer</button>
+                  )}
                   {hoy && (
                     <button type="button" className={rDesde === hoy && rHasta === hoy ? "on" : ""}
                             onClick={() => unDia(hoy)}>Hoy</button>

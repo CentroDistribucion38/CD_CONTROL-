@@ -78,7 +78,7 @@ export function Bandeja({ pendientes, salieron, nombres, cedulas = {}, bascula =
   const masViejo = pendientes[0] ?? null;
 
   return (
-    <div className="tp fc">
+    <div className="tp fc-bandeja">
       {avisos}
       <section className="fc-cabeza">
         <div>
