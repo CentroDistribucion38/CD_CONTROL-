@@ -30,6 +30,19 @@ export function aDia(v: Celda): string | null {
   return null;
 }
 
+/** EL AÑO MAL ESCRITO EN EL ARCHIVO. Peldar a veces escribe el año siguiente (20/12/2027 en diciembre de 2026):
+ *  con esa fecha el ingreso no cuenta hasta el otro año. Una fecha de más allá de mañana que, con un año menos,
+ *  queda en los últimos 45 días (lo que trae un archivo diario), se toma con un año menos. Lo demás se deja como viene. */
+export function corregirAnio(dia: string | null, hoy = new Date()): string | null {
+  if (!dia) return dia;
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const manana = iso(new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 1));
+  const desde = iso(new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 45));
+  if (dia <= manana) return dia;
+  const antes = `${Number(dia.slice(0, 4)) - 1}${dia.slice(4)}`;
+  return antes <= manana && antes >= desde ? antes : dia;
+}
+
 type Hoja = { nombre: string; i: number; t: string[]; filas: Celda[][] };
 function encabezado(nombre: string, filas: Celda[][]): Hoja | null {
   const i = filas.slice(0, 30).findIndex((f) => {
@@ -68,10 +81,10 @@ export async function leerPeldar(archivo: File): Promise<Lectura> {
     const cod = codigo(f[cCod]);
     if (!cod) continue; // renglón vacío o de totales
     if (cBod >= 0 && txt(f[cBod]) && !/carnaval/i.test(txt(f[cBod]))) { omitidas.otraBodega++; continue }
-    const fecha = aDia(f[cFec]), pallets = num(f[cPal]), und = num(f[cUnd]), remision = entero(f[cRem]);
+    const fecha = corregirAnio(aDia(f[cFec])), pallets = num(f[cPal]), und = num(f[cUnd]), remision = entero(f[cRem]);
     if (!fecha || !Number.isFinite(pallets) || pallets <= 0 || !remision) { omitidas.invalidas++; continue }
     filas.push({ fecha, codigo: cod, descripcion: cDes >= 0 ? txt(f[cDes]) : "", remision, placa: cPla >= 0 ? txt(f[cPla]).toUpperCase() : "", pallets, und: Number.isFinite(und) ? und : 0,
-      ...(conEM ? { ingreso: aDia(f[cIng]), em: txt(f[cEM]) || null } : {}) });
+      ...(conEM ? { ingreso: corregirAnio(aDia(f[cIng])), em: txt(f[cEM]) || null } : {}) });
   }
   if (!filas.length) return { filas, hoja: h.nombre, omitidas, error: "El archivo no trae filas con fecha de recibo, código, remisión y # PAL." };
   return { filas, hoja: h.nombre, omitidas };
