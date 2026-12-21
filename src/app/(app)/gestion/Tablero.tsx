@@ -288,7 +288,7 @@ export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, res
         />
       ) : (
         <>
-          <div className="gs-cifras c4">
+          <div className="gs-cifras c4 tb-cifras">
             <div className="gs-cif"><span>Indicadores (PI)</span><b>{medibles.length}</b></div>
             <div className="gs-cif bien"><span>Cumplen · último resultado</span><b>{cuenta("verde")}</b></div>
             <div className={"gs-cif" + (cuenta("rojo") ? " mal" : "")}><span>No cumplen</span><b>{cuenta("rojo")}</b></div>
