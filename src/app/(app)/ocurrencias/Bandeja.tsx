@@ -11,7 +11,7 @@ import {
 import { MiniRelevo } from "./comunes";
 
 type Disp = { id: string; fecha: string; indicador: string; area: string | null; valor: number; meta: string | null };
-type Filtro = "todas" | "metoca" | "investigacion" | "cerradas" | "anuladas";
+type Filtro = "todas" | "resolver" | "metoca" | "investigacion" | "cerradas" | "anuladas";
 
 const sinTilde = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
@@ -58,6 +58,7 @@ export function Bandeja(props: {
 
   const lista = useMemo(() => {
     const b = sinTilde(q.trim());
+    if (filtro === "resolver") return [];
     return ocurrencias.filter((o) => {
       if (filtro === "anuladas" ? o.etapa !== "anulada" : o.etapa === "anulada") return false;
       if (filtro === "metoca" && !meToca(o)) return false;
@@ -74,8 +75,13 @@ export function Bandeja(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ocurrencias, filtro, area, q, falla, an, misRoles, yo]);
 
+  /* LO QUE LLEGA DE GESTIÓN: disparadores que todavía no se resuelven (antes del 5W va la falla conocida). */
+  const porResolver = puede && (filtro === "todas" || filtro === "resolver")
+    ? disparadores.filter((d) => !q.trim() || sinTilde(`${d.indicador} ${d.area ?? ""}`).includes(sinTilde(q.trim())))
+    : [];
   const chips: { k: Filtro; n: string; c: number }[] = [
-    { k: "todas", n: "Todas", c: vivas.length },
+    { k: "todas", n: "Todas", c: vivas.length + (puede ? disparadores.length : 0) },
+    ...(puede ? [{ k: "resolver" as Filtro, n: "Por resolver", c: disparadores.length }] : []),
     { k: "metoca", n: "Me toca", c: mias.length },
     { k: "investigacion", n: "En 5W", c: enInv.length },
     { k: "cerradas", n: "Cerradas", c: vivas.filter((o) => o.etapa === "cerrada").length },
@@ -102,6 +108,11 @@ export function Bandeja(props: {
       {props.hecha && <p className="oc-aviso bien" role="status">Se guardó la ocurrencia <b>{props.hecha}</b>.</p>}
 
       <div className="oc-kpis">
+        {puede && (
+          <button type="button" className={"oc-kpi" + (disparadores.length ? " mal" : "") + (filtro === "resolver" ? " on" : "")} onClick={() => setFiltro("resolver")}>
+            <span>Por resolver</span><b>{disparadores.length}</b><small>disparadores de Gestión</small>
+          </button>
+        )}
         <button type="button" className={"oc-kpi" + (filtro === "metoca" ? " on" : "")} onClick={() => setFiltro("metoca")}>
           <span>Te toca</span><b>{mias.length}</b><small>5W en tu estación</small>
         </button>
@@ -124,7 +135,7 @@ export function Bandeja(props: {
         <input className="oc-buscar" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar código, falla o qué pasó" aria-label="Buscar" />
       </div>
 
-      {lista.length === 0 ? (
+      {lista.length === 0 && porResolver.length === 0 ? (
         <p className="oc-vacio">
           {ocurrencias.length === 0
             ? <>Todavía no hay ocurrencias. {puede && <>Toca <b>Nueva ocurrencia</b> para registrar la primera.</>}</>
@@ -140,6 +151,17 @@ export function Bandeja(props: {
               </tr>
             </thead>
             <tbody>
+              {porResolver.map((d) => (
+                <tr key={"d" + d.id} className="fila" onClick={() => router.push(`/ocurrencias/nueva?disparador=${d.id}`)}>
+                  <td><span className="cod">Disparador</span><span className="sub">{diaCorto(d.fecha)}</span></td>
+                  <td><span className="fallo">{d.indicador}</span><span className="sub">{d.valor}{d.meta ? ` · meta ${d.meta}` : ""}</span></td>
+                  <td className="ocultar-cel">{d.area ?? "—"}<span className="sub">Gestión</span></td>
+                  <td><span className="oc-tag mal">Por resolver</span></td>
+                  <td><Link className="oc-bt chico pri" href={`/ocurrencias/nueva?disparador=${d.id}`} onClick={(e) => e.stopPropagation()}>Resolver</Link></td>
+                  <td className="ocultar-cel num">—</td>
+                  <td className="ir" aria-hidden>›</td>
+                </tr>
+              ))}
               {lista.map((o) => {
                 const f = o.falla_id ? falla.get(o.falla_id) : null;
                 const acc = accDe.get(o.id) ?? [];
@@ -168,28 +190,6 @@ export function Bandeja(props: {
       )}
 
       {/* LO SECUNDARIO, AL FINAL Y CERRADO. */}
-      {puede && disparadores.length > 0 && (
-        <details className="oc-mas-info">
-          <summary>Disparadores de Gestión sin ocurrencia ({disparadores.length})</summary>
-          <div>
-            <p className="oc-nota" style={{ marginBottom: 10 }}>Indicadores que se salieron de la meta en Gestión y todavía no tienen su ocurrencia.</p>
-            <div className="oc-tabla-caja">
-              <table className="oc-tabla">
-                <thead><tr><th>Día</th><th>Indicador</th><th>Área</th><th className="num">Valor</th><th /></tr></thead>
-                <tbody>
-                  {disparadores.slice(0, 50).map((d) => (
-                    <tr key={d.id}>
-                      <td>{diaCorto(d.fecha)}</td><td>{d.indicador}</td><td>{d.area ?? "—"}</td>
-                      <td className="num">{d.valor}{d.meta ? <span className="sub">meta {d.meta}</span> : null}</td>
-                      <td><Link className="oc-bt chico" href={`/ocurrencias/nueva?disparador=${d.id}`}>Abrir ocurrencia</Link></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </details>
-      )}
       {props.verPlanes && porAprobar > 0 && (
         <details className="oc-mas-info">
           <summary>Cambios a planes de reacción por aprobar ({porAprobar})</summary>

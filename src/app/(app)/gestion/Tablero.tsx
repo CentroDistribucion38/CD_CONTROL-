@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   PESO, RELEVO, conUnidad, diaCorto, inicioPeriodo, sumarDias, textoMeta,
@@ -13,7 +14,6 @@ import { BolsaArea } from "./BolsaArea";
 import { Turnos } from "./Turnos";
 import { Hoja5W } from "./Hoja5W";
 import { PlanAccion } from "./PlanAccion";
-import { Flujo } from "./Flujo";
 
 import { CampoFecha } from "@/components/CampoFecha";
 /* ---------- pequeñas utilidades ---------- */
@@ -45,10 +45,12 @@ export function estado5w(d: Disparador, a?: Analisis | null): { t: string; c: st
 
 type Hoja = "tablero" | "plan";
 
-export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, resultados, disparadores, analisis, acciones, faltaSql, puedeIndicador, puedeCapturar, puede5w, areasRoturas }: {
+export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, resultados, disparadores, analisis, acciones, faltaSql, puedeIndicador, puedeCapturar, puede5w, areasRoturas, enOcurrencias = {}, puedeOc = false }: {
   d: string; h: string; hoy: string; maxDias: number;
   turnos: Turno[]; procesos: Proceso[]; indicadores: Indicador[]; resultados: Resultado[]; disparadores: Disparador[];
   analisis: Analisis[]; acciones: Accion[]; faltaSql: boolean; puedeIndicador: boolean; puedeCapturar: boolean; puede5w: boolean; areasRoturas: string[];
+  /** Los disparadores que ya tienen su ocurrencia en el módulo Ocurrencias (id, código y etapa). */
+  enOcurrencias?: Record<string, { id: string; codigo: string; etapa: string }>; puedeOc?: boolean;
 }) {
   const router = useRouter();
   const [hoja, setHoja] = useState<Hoja>("tablero");
@@ -204,7 +206,7 @@ export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, res
           <p className="sub">
             Todo se parametriza aquí: toca un indicador para abrir su ficha (meta, captura, turnos, disparador), una casilla para
             escribir su resultado, y <b>Parametrizar</b> para crear indicadores, áreas y turnos. Lo que no cumple salta abajo como
-            {" "}<b>ocurrencia</b> y desde ahí se hace el <b>5W</b> en relevo. Las acciones quedan en <b>Plan de acción</b>.
+            {" "}<b>ocurrencia</b> y se resuelve en el módulo <b>Ocurrencias</b>: falla conocida, plan de reacción y, si no funcionó, el <b>5W</b> en relevo. Las acciones quedan en <b>Plan de acción</b>.
           </p>
         </div>
       </section>
@@ -358,15 +360,8 @@ export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, res
             </div>
           )}
 
-          {/* EL FLUJO DEL ÁREA: al filtrar un área, cada indicador con su cadena hasta el plan de acción. */}
-          {area !== "todas" ? (
-            <Flujo areaNombre={opcionesArea.find((p) => p.id === area)?.nombre ?? "el área"} indicadores={medibles.filter((i) => i.activo)}
-              resultados={resultados} disparadores={disparadores} analisis={anPor} acciones={acciones} turnos={turnoPorId}
-              hoy={hoy} d={d} h={h} puede={puede5w && !faltaSql} abrir5w={(id) => setAbierto(id)} />
-          ) : (
-            <p className="fl-pista">Escoge un <b>área</b> arriba para ver su flujo: indicador → disparador → plan de reacción → causa → 5 porqués → plan de acción.</p>
-          )}
-
+          {/* EL FLUJO (plan de reacción → causa → 5 porqués → plan de acción) SE MUDÓ AL MÓDULO OCURRENCIAS: cada
+             disparador se resuelve allá con su falla conocida y su plan de reacción, y si no funcionó, con el 5W. */}
           <section className="tb-ocu" id="ocurrencias">
             <h2>Ocurrencias <b>{ocurrencias.length}</b><small>disparadores que saltaron en estas fechas, y los que siguen abiertos</small></h2>
             {!ocurrencias.length ? (
@@ -378,18 +373,27 @@ export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, res
                   <tbody>
                     {ocurrencias.map((o) => {
                       const i = indPorId.get(o.indicador_id), t = o.turno_id ? turnoPorId.get(o.turno_id) : undefined;
-                      const a = anPor.get(o.id), e = estado5w(o, a);
+                      const a = anPor.get(o.id), e = estado5w(o, a), oc = enOcurrencias[o.id];
                       return (
                         <tr key={o.id} className={o.estado}>
                           <td><b>{i?.codigo ?? "—"}</b> {i?.nombre ?? "Indicador eliminado"}</td>
                           <td className="nw">{ddmm(o.fecha)}{t ? ` · turno ${corto(t.nombre)}` : ""}</td>
                           <td className="nw mal">{i ? conUnidad(o.valor, i) : o.valor} · meta {o.meta ?? "—"}</td>
                           <td>{o.regla ?? "—"}</td>
-                          <td><span className={"tb-pill " + e.c}>{e.t}</span></td>
+                          <td>{oc
+                            ? <span className={"tb-pill " + (oc.etapa === "cerrada" ? "ok" : "va")}>{oc.etapa === "cerrada" ? "Cerrada" : oc.etapa === "anulada" ? "Anulada" : "En Ocurrencias"}</span>
+                            : <span className={"tb-pill " + e.c}>{e.t}</span>}</td>
                           <td className="nw">
-                            <button type="button" className={"btn" + (o.estado === "activo" && !a && puede5w ? "" : " plano")} onClick={() => setAbierto(o.id)}>
-                              {o.estado === "activo" && puede5w && !faltaSql ? (a ? "Seguir 5W" : "Hacer 5W") : "Ver 5W"}
-                            </button>
+                            {oc ? (
+                              <Link className="btn plano" href={`/ocurrencias/${oc.id}`}>Ver {oc.codigo}</Link>
+                            ) : o.estado === "activo" && !a && puedeOc ? (
+                              /* ANTES DEL 5W, LA FALLA CONOCIDA: se resuelve en Ocurrencias (falla → plan de reacción → ¿funcionó? → 5W). */
+                              <Link className="btn" href={`/ocurrencias/nueva?disparador=${o.id}`}>Resolver</Link>
+                            ) : (
+                              <button type="button" className={"btn" + (o.estado === "activo" && !a && puede5w ? "" : " plano")} onClick={() => setAbierto(o.id)}>
+                                {o.estado === "activo" && puede5w && !faltaSql ? (a ? "Seguir 5W" : "Hacer 5W") : "Ver 5W"}
+                              </button>
+                            )}
                           </td>
                         </tr>
                       );

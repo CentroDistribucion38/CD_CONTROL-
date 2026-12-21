@@ -508,3 +508,17 @@
 .gs .tb-cifras .gs-cif span { font-size: 9.5px; letter-spacing: .1em }
 .gs .tb-cifras .gs-cif b { font-size: 18px }
 @media (max-width: 900px) { .gs .gs-cifras.c4.tb-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+
+/* EL RENGLÓN DEL KPI, PEQUEÑO: una sola línea (KPI · nombre · n PI · + PI). Antes ocupaba tres renglones y empujaba
+   los PI hacia abajo. El rótulo KPI va en ámbar, no en negro: nada de bloques negros dentro del contenido. */
+.gs .tb-t tr.kpi-nom td.fijo { white-space: nowrap; padding: 0 }
+.gs .tb-t tr.kpi-nom .tb-ed { min-height: 30px; padding: 3px 10px; flex-wrap: nowrap; gap: 8px; vertical-align: middle }
+.gs .tb-t tr.kpi-nom .tb-ed .nom { flex-basis: auto; font: 800 13px var(--fe-titulo); color: var(--fe-tinta); white-space: nowrap }
+.gs .tb-t tr.kpi-nom .tb-tag.es-kpi { padding: 1px 5px; font-size: 9px; background: #F5B800; border-color: #F5B800; color: #1b1b1b }
+.gs .tb-t tr.kpi-nom .kpi-n { font-size: 10.5px }
+.gs .tb-t tr.kpi-nom .tb-mas { min-height: 22px; margin-left: 4px; padding: 0 8px; font-size: 10.5px; vertical-align: middle }
+.gs .tb-t tr.kpi-nom td { border-top-width: 1px }
+
+/* La tabla de ocurrencias: encabezado blanco con línea ámbar (no negro). */
+.gs .tb-o th { background: var(--fe-papel, #fff); color: var(--fe-gris); border-bottom: 2px solid #F5B800 }
+.gs .tb-o a.btn { text-decoration: none; display: inline-flex; align-items: center }
