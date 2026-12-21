@@ -500,3 +500,11 @@
   .gs .tb-areas-t { display: none }
   .gs .tb-areas-l button { min-width: 0; min-height: 52px; padding: 6px 14px }
 }
+
+/* LAS TARJETAS DE CIFRAS DEL TABLERO, PEQUEÑAS: el tablero es la tabla; las cifras son un resumen en una sola línea
+   que no debe empujarla hacia abajo. Ancho justo para el número y su rótulo, no todo el ancho de la pantalla. */
+.gs .gs-cifras.c4.tb-cifras { grid-template-columns: repeat(4, minmax(0, 190px)); gap: 8px }
+.gs .tb-cifras .gs-cif { padding: 6px 10px; border-bottom-width: 3px; flex-direction: row; align-items: baseline; justify-content: space-between; gap: 10px }
+.gs .tb-cifras .gs-cif span { font-size: 9.5px; letter-spacing: .1em }
+.gs .tb-cifras .gs-cif b { font-size: 18px }
+@media (max-width: 900px) { .gs .gs-cifras.c4.tb-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)) } }

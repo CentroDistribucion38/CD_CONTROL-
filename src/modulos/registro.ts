@@ -653,6 +653,30 @@ export const MODULOS: Modulo[] = [
     ],
   },
   {
+    id: "ocurrencias",
+    nombre: "Ocurrencias",
+    eyebrow: "FALLAS CONOCIDAS Y 5W",
+    descripcion:
+      "Cada falla con su plan de reacción: si funcionó se cierra, si no se investiga con el 5W en relevo (Líder OL → Coordinador OL → Interventor ABI) y sale el plan de acción.",
+    /* Naranja de alerta, no rojo: una ocurrencia no es una mala noticia, es algo que se atiende. */
+    acento: "#D97706",
+    fondo: "#FEF3E2",
+    etiquetas: ["Plan de reacción", "5W en relevo"],
+    imagen: "/modulos/ocurrencias.jpg",
+    ruta: "/ocurrencias",
+    entrada: "/ocurrencias",
+    activo: true,
+    /* EL ORDEN DEL PROCESO: se registra y se atiende la ocurrencia, se siguen las acciones, se mira la tendencia,
+       y el maestro de planes cierra porque no es un paso: es donde se parametriza. «Nueva ocurrencia» se abre
+       desde la bandeja (usa el permiso de Ocurrencias). */
+    secciones: [
+      { nombre: "Ocurrencias", ruta: "/ocurrencias" },
+      { nombre: "Acciones", ruta: "/ocurrencias/acciones" },
+      { nombre: "Tendencias", ruta: "/ocurrencias/tendencias" },
+      { nombre: "Planes de reacción", ruta: "/ocurrencias/planes" },
+    ],
+  },
+  {
     id: "seguridad",
     nombre: "Seguridad",
     eyebrow: "PERSONAS Y CERTIFICACIONES",

@@ -1,0 +1,276 @@
+/* =====================================================================
+   OCURRENCIAS — el estilo de CONTROL: papel blanco, línea ámbar, todo recto.
+   Cuelga de .fe.oc para no pisar nada. Nada de bloques negros dentro del contenido.
+   ===================================================================== */
+.fe.oc { --oc-amb: var(--fe-acento, #F2B705); --oc-amb-suave: color-mix(in srgb, var(--oc-amb) 16%, #fff);
+  --oc-ocre: #B7791F; --oc-crema: #FBF1DD; --oc-carbon: #2B2B2B; --oc-bien: #0F7A4A; --oc-bien-suave: #E8F5EE;
+  --oc-mal: #C8102E; --oc-mal-suave: #FDECEF; display: grid; gap: 18px; padding-bottom: 96px }
+.fe.oc * { border-radius: 0 }
+.fe.oc a { color: inherit }
+
+/* --- cabeza --- */
+.oc .cabeza { align-items: end }
+.oc .cabeza h1 em { font-style: normal; color: var(--oc-ocre) }
+.oc-acc { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end }
+
+/* --- botones --- */
+.oc-bt { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 16px;
+  border: 1.5px solid var(--fe-tinta); background: var(--fe-papel); color: var(--fe-tinta); font: 700 13px var(--fe-texto);
+  cursor: pointer; text-decoration: none; white-space: nowrap }
+.oc-bt:hover { background: var(--oc-amb-suave) }
+.oc-bt.pri { background: var(--oc-amb); border-color: var(--oc-amb); color: #1b1b1b; box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--oc-amb) 60%, #000) }
+.oc-bt.pri:hover { filter: brightness(1.04) }
+.oc-bt.plano { border-color: var(--fe-linea); color: var(--fe-gris) }
+.oc-bt.ok { border-color: var(--oc-bien); color: var(--oc-bien) }
+.oc-bt.mal { border-color: var(--oc-mal); color: var(--oc-mal) }
+.oc-bt.chico { min-height: 32px; padding: 0 10px; font-size: 12px }
+.oc-bt:disabled { opacity: .45; cursor: not-allowed }
+.oc-bt svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+.oc-link { background: none; border: 0; padding: 0; color: var(--oc-ocre); font: 700 12.5px var(--fe-texto); cursor: pointer; text-decoration: underline; text-underline-offset: 3px }
+
+/* --- KPI pequeños --- */
+.oc-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px }
+.oc-kpi { background: var(--fe-papel); border: 1px solid var(--fe-linea); border-top: 3px solid var(--oc-amb); padding: 8px 12px;
+  display: grid; gap: 2px; text-align: left; font: inherit; color: inherit }
+button.oc-kpi { cursor: pointer }
+button.oc-kpi:hover, button.oc-kpi.on { background: var(--oc-amb-suave) }
+.oc-kpi span { font: 700 10px var(--fe-texto); letter-spacing: .12em; text-transform: uppercase; color: var(--fe-gris) }
+.oc-kpi b { font: 800 22px/1.1 var(--fe-titulo); letter-spacing: -.02em; font-variant-numeric: tabular-nums }
+.oc-kpi small { font-size: 11px; color: var(--fe-gris) }
+.oc-kpi.mal { border-top-color: var(--oc-mal) } .oc-kpi.mal b { color: var(--oc-mal) }
+.oc-kpi.bien { border-top-color: var(--oc-bien) }
+
+/* --- tarjetas y paneles --- */
+.oc-panel { background: var(--fe-papel); border: 1px solid var(--fe-linea); border-left: 4px solid var(--oc-amb); padding: 18px 20px }
+.oc-panel > header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px }
+.oc-panel h2 { margin: 0; font: 800 18px var(--fe-titulo); letter-spacing: -.01em }
+.oc-panel h2 small, .oc-panel > header small { font: 500 12.5px var(--fe-texto); color: var(--fe-gris) }
+.oc-ojo { margin: 0; font: 700 10.5px var(--fe-texto); letter-spacing: .15em; text-transform: uppercase; color: var(--fe-gris) }
+.oc-vacio { padding: 28px 16px; text-align: center; color: var(--fe-gris); font-size: 13.5px; background: var(--fe-papel); border: 1px dashed var(--fe-linea) }
+.oc-nota { margin: 0; font-size: 12.5px; color: var(--fe-gris); line-height: 1.5 }
+.oc-aviso { padding: 10px 14px; background: var(--oc-crema); border-left: 4px solid var(--oc-ocre); font-size: 13px; line-height: 1.5 }
+.oc-aviso.bien { background: var(--oc-bien-suave); border-left-color: var(--oc-bien) }
+
+/* --- filtros --- */
+.oc-filtros { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.oc-chip { min-height: 34px; padding: 0 12px; border: 1px solid var(--fe-linea); background: var(--fe-papel); font: 600 12.5px var(--fe-texto);
+  color: var(--fe-tinta); cursor: pointer; display: inline-flex; align-items: center; gap: 6px }
+.oc-chip.on { border-color: var(--oc-amb); background: var(--oc-amb-suave); box-shadow: inset 0 -2px 0 var(--oc-amb) }
+.oc-chip i { font-style: normal; font-weight: 800; font-variant-numeric: tabular-nums }
+.oc-buscar { min-height: 34px; padding: 0 12px; border: 1px solid var(--fe-linea); border-bottom: 2px solid var(--oc-amb); font: 13px var(--fe-texto); min-width: 200px; background: #fff }
+.oc-filtros .sel-raiz, .oc-filtros > div[role="combobox"] { min-width: 180px }
+
+/* --- tabla --- */
+.oc-tabla-caja { background: var(--fe-papel); border: 1px solid var(--fe-linea); overflow-x: auto }
+.oc-tabla { width: 100%; border-collapse: collapse; font-size: 13px }
+.oc-tabla th { text-align: left; font: 700 10.5px var(--fe-texto); letter-spacing: .1em; text-transform: uppercase; color: var(--fe-gris);
+  padding: 10px 12px; border-bottom: 2px solid var(--oc-amb); background: var(--fe-papel); white-space: nowrap; position: sticky; top: 0 }
+.oc-tabla td { padding: 10px 12px; border-bottom: 1px solid var(--fe-linea); vertical-align: top }
+.oc-tabla tr.fila { cursor: pointer }
+.oc-tabla tr.fila:hover td { background: var(--oc-amb-suave) }
+.oc-tabla .num { text-align: right; font-variant-numeric: tabular-nums }
+.oc-tabla .cod { font: 800 12.5px var(--fe-titulo); white-space: nowrap }
+.oc-tabla .sub { display: block; color: var(--fe-gris); font-size: 11.5px; margin-top: 2px }
+.oc-tabla .fallo { font-weight: 600 }
+.oc-tabla td.ir { color: var(--fe-gris); width: 24px }
+
+/* --- etiquetas --- */
+.oc-tag { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; font: 700 11px var(--fe-texto); border: 1px solid var(--fe-linea); background: #fff; white-space: nowrap }
+.oc-tag.bien { color: var(--oc-bien); border-color: color-mix(in srgb, var(--oc-bien) 45%, #fff); background: var(--oc-bien-suave) }
+.oc-tag.mal { color: var(--oc-mal); border-color: color-mix(in srgb, var(--oc-mal) 40%, #fff); background: var(--oc-mal-suave) }
+.oc-tag.amb { color: #6b4a00; border-color: color-mix(in srgb, var(--oc-amb) 55%, #fff); background: var(--oc-amb-suave) }
+.oc-tag.gris { color: var(--fe-gris) }
+
+/* --- el relevo en pequeño (en la tabla) --- */
+.oc-mini { display: inline-flex; gap: 3px; align-items: center }
+.oc-mini i { width: 14px; height: 6px; background: var(--fe-linea) }
+.oc-mini i.hecho { background: var(--oc-bien) }
+.oc-mini i.aqui { background: var(--oc-amb) }
+.oc-mini + small { display: block; color: var(--fe-gris); font-size: 11.5px; margin-top: 3px }
+
+/* --- el paso a paso (wizard) --- */
+.oc-pasos { display: grid; grid-template-columns: repeat(var(--n, 4), 1fr); background: var(--fe-papel); border: 1px solid var(--fe-linea) }
+.oc-pasos button, .oc-pasos > div { display: flex; gap: 10px; align-items: center; padding: 12px 14px; background: none; border: 0;
+  border-bottom: 3px solid transparent; text-align: left; font: inherit; color: var(--fe-gris); cursor: pointer; min-width: 0 }
+.oc-pasos button:disabled { cursor: default }
+.oc-pasos .n { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: 2px solid var(--fe-linea); font: 800 12px var(--fe-titulo); background: #fff }
+.oc-pasos .t { display: grid; min-width: 0 }
+.oc-pasos .t b { font: 700 13px var(--fe-texto); color: var(--fe-tinta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.oc-pasos .t small { font-size: 11px }
+.oc-pasos .hecho .n { background: var(--oc-bien); border-color: var(--oc-bien); color: #fff }
+.oc-pasos .aqui { border-bottom-color: var(--oc-amb); background: var(--oc-amb-suave) }
+.oc-pasos .aqui .n { border-color: var(--oc-amb); background: var(--oc-amb); color: #1b1b1b }
+.oc-pasos .aqui .t b { color: var(--fe-tinta) }
+
+/* --- el relevo grande (5W) --- */
+.oc-relevo { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; background: var(--fe-papel); border: 1px solid var(--fe-linea) }
+.oc-relevo > div { padding: 12px 14px; display: grid; gap: 2px; position: relative; border-right: 1px solid var(--fe-linea) }
+.oc-relevo > div:last-child { border-right: 0 }
+.oc-relevo span { font: 700 10px var(--fe-texto); letter-spacing: .12em; text-transform: uppercase; color: var(--fe-gris) }
+.oc-relevo b { font: 800 14px var(--fe-titulo) }
+.oc-relevo small { font-size: 11.5px; color: var(--fe-gris) }
+.oc-relevo .hecho { box-shadow: inset 0 -3px 0 var(--oc-bien) }
+.oc-relevo .hecho b::after { content: " ✓"; color: var(--oc-bien) }
+.oc-relevo .aqui { background: var(--oc-amb-suave); box-shadow: inset 0 -3px 0 var(--oc-amb) }
+
+/* --- fallas conocidas (como SPLAN) --- */
+.oc-fallas { display: grid; gap: 6px }
+.oc-falla { display: grid; grid-template-columns: minmax(0, 1fr) 120px 110px 90px 24px; gap: 12px; align-items: center; padding: 14px 16px;
+  background: #fff; border: 1px solid var(--fe-linea); text-align: left; font: inherit; color: inherit; cursor: pointer; width: 100% }
+.oc-falla:hover { border-color: var(--oc-amb); background: var(--oc-amb-suave) }
+.oc-falla.on { border-color: var(--oc-amb); box-shadow: inset 4px 0 0 var(--oc-amb) }
+.oc-falla .q b { display: block; font: 600 14px var(--fe-texto) }
+.oc-falla .q small { color: var(--fe-gris); font-size: 12px }
+.oc-falla .barra { display: grid; gap: 3px; font: 700 12px var(--fe-texto); font-variant-numeric: tabular-nums }
+.oc-falla .barra i { display: block; height: 5px; background: var(--fe-linea); position: relative }
+.oc-falla .barra i::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--p, 0%); background: var(--oc-amb) }
+.oc-falla .c { font-variant-numeric: tabular-nums; font-size: 13px; text-align: center }
+.oc-falla .c small { display: block; font-size: 10px; color: var(--fe-gris); letter-spacing: .08em; text-transform: uppercase }
+.oc-falla .fl { color: var(--fe-gris) }
+.oc-fallas-cab { display: grid; grid-template-columns: minmax(0, 1fr) 120px 110px 90px 24px; gap: 12px; padding: 0 16px;
+  font: 700 10.5px var(--fe-texto); letter-spacing: .1em; text-transform: uppercase; color: var(--fe-gris) }
+
+/* --- plan de reacción --- */
+.oc-plan { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; counter-reset: p }
+.oc-plan li { counter-increment: p; display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: start; padding: 12px 14px;
+  background: #fff; border: 1px solid var(--fe-linea); font-size: 14px; line-height: 1.45 }
+.oc-plan li::before { content: counter(p); width: 30px; height: 30px; display: grid; place-items: center; background: var(--oc-amb); font: 800 13px var(--fe-titulo) }
+.oc-verif { font-size: 13px; color: var(--fe-gris); line-height: 1.5 }
+.oc-verif b { color: var(--fe-tinta) }
+
+.oc-decide { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px }
+.oc-decide button { display: grid; gap: 6px; padding: 16px; text-align: left; background: #fff; border: 1.5px solid var(--fe-linea); cursor: pointer; font: inherit; color: inherit; min-height: 120px; align-content: start }
+.oc-decide button:hover { border-color: var(--oc-amb) }
+.oc-decide button.on { border-color: var(--oc-amb); background: var(--oc-amb-suave); box-shadow: inset 0 -3px 0 var(--oc-amb) }
+.oc-decide b { font: 800 15px var(--fe-titulo) }
+.oc-decide small { font-size: 12.5px; color: var(--fe-gris); line-height: 1.45 }
+.oc-decide .ic { width: 34px; height: 34px; display: grid; place-items: center; border: 1.5px solid currentColor }
+.oc-decide .ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round }
+.oc-decide .si .ic { color: var(--oc-bien) } .oc-decide .aj .ic { color: var(--oc-ocre) } .oc-decide .no .ic { color: var(--oc-mal) }
+
+/* --- formularios --- */
+.oc-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px }
+.oc-campo { display: grid; gap: 6px; min-width: 0 }
+.oc-campo.ancho { grid-column: 1 / -1 }
+.oc-campo > span { font: 700 12px var(--fe-texto); color: var(--fe-tinta) }
+.oc-campo > span small { font-weight: 500; color: var(--fe-gris) }
+.oc-campo input, .oc-campo textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--fe-linea); border-bottom: 2px solid var(--oc-amb);
+  font: 14px var(--fe-texto); background: #fff; color: var(--fe-tinta) }
+.oc-campo textarea { min-height: 84px; resize: vertical; line-height: 1.45 }
+.oc-campo input:focus, .oc-campo textarea:focus { outline: 2px solid var(--oc-amb); outline-offset: 0 }
+.oc-campo .cuenta { justify-self: end; font-size: 11px; color: var(--fe-gris) }
+.oc-campo.falta input, .oc-campo.falta textarea { border-color: var(--oc-mal) }
+.oc-campo .err { font-size: 12px; color: var(--oc-mal) }
+.oc-solo { padding: 10px 12px; background: var(--fe-fondo); border: 1px solid var(--fe-linea); font-size: 14px; line-height: 1.45; white-space: pre-wrap }
+
+.oc-areas { display: flex; flex-wrap: wrap; gap: 6px }
+
+/* --- 5 porqués --- */
+.oc-porques { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px }
+.oc-porques li { display: grid; grid-template-columns: 44px 1fr auto; gap: 12px; align-items: start; position: relative }
+.oc-porques li:not(:last-child)::after { content: ""; position: absolute; left: 21px; top: 44px; bottom: -12px; width: 2px; background: var(--oc-amb) }
+.oc-porques .n { width: 44px; height: 44px; display: grid; place-items: center; background: var(--oc-amb); font: 900 13px var(--fe-titulo); line-height: 1 }
+.oc-porques .n small { display: block; font-size: 8px; letter-spacing: .1em }
+.oc-porques .pre { font-size: 12px; color: var(--fe-gris); margin-bottom: 4px }
+.oc-porques textarea { width: 100%; min-height: 58px; padding: 10px 12px; border: 1px solid var(--fe-linea); border-bottom: 2px solid var(--oc-amb); font: 14px var(--fe-texto); resize: vertical }
+.oc-mas { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 1.5px dashed var(--oc-amb); background: #fff; cursor: pointer; font: 700 13px var(--fe-texto); color: var(--fe-tinta) }
+.oc-mas:hover { background: var(--oc-amb-suave) }
+
+/* --- evidencias --- */
+.oc-fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px }
+.oc-foto { position: relative; border: 1px solid var(--fe-linea); background: #fff; aspect-ratio: 4 / 3; overflow: hidden; display: grid; place-items: center }
+.oc-foto img { width: 100%; height: 100%; object-fit: cover; display: block }
+.oc-foto .pdf { font: 800 13px var(--fe-titulo); color: var(--oc-mal) }
+.oc-foto button { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border: 1px solid var(--fe-linea); background: #fff; cursor: pointer; font-size: 14px }
+.oc-foto a { position: absolute; inset: 0 }
+.oc-subir { border: 1.5px dashed var(--oc-amb); background: #fff; display: grid; place-items: center; gap: 4px; aspect-ratio: 4 / 3; cursor: pointer; font: 700 12.5px var(--fe-texto); color: var(--fe-tinta); text-align: center; padding: 10px }
+.oc-subir:hover { background: var(--oc-amb-suave) }
+
+/* --- estrellas --- */
+.oc-estrellas { display: inline-flex; gap: 4px }
+.oc-estrellas button { width: 36px; height: 36px; border: 0; background: none; cursor: pointer; padding: 0; color: var(--fe-linea) }
+.oc-estrellas button.on { color: var(--oc-amb) }
+.oc-estrellas svg { width: 32px; height: 32px; fill: currentColor; stroke: color-mix(in srgb, var(--oc-amb) 70%, #000); stroke-width: 1 }
+.oc-estrellas.ver svg { width: 18px; height: 18px } .oc-estrellas.ver button { width: 18px; height: 18px; cursor: default }
+
+/* --- la barra de abajo (guardar) --- */
+.oc-barra { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+  padding: 12px 16px; background: var(--fe-papel); border: 1px solid var(--fe-linea); border-top: 3px solid var(--oc-amb); box-shadow: 0 -6px 18px rgba(0,0,0,.06) }
+.oc-barra .der { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto }
+.oc-barra small { color: var(--fe-gris); font-size: 12px }
+
+/* --- resumen (dl) --- */
+.oc-dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px 18px; margin: 0 }
+.oc-dl div { display: grid; gap: 2px; min-width: 0 }
+.oc-dl dt { font: 700 10px var(--fe-texto); letter-spacing: .12em; text-transform: uppercase; color: var(--fe-gris) }
+.oc-dl dd { margin: 0; font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere }
+.oc-dl .ancho { grid-column: 1 / -1 }
+
+/* --- historial --- */
+.oc-hist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
+.oc-hist li { display: grid; grid-template-columns: 110px 1fr; gap: 12px; font-size: 12.5px; padding-bottom: 8px; border-bottom: 1px solid var(--fe-linea) }
+.oc-hist li time { color: var(--fe-gris) }
+.oc-hist li p { margin: 2px 0 0; color: var(--fe-gris) }
+
+/* --- secundarios cerrados --- */
+.oc-mas-info { background: var(--fe-papel); border: 1px solid var(--fe-linea) }
+.oc-mas-info > summary { padding: 12px 16px; cursor: pointer; font: 700 13px var(--fe-texto); list-style: none; display: flex; justify-content: space-between; gap: 10px }
+.oc-mas-info > summary::-webkit-details-marker { display: none }
+.oc-mas-info > summary::after { content: "+"; font-weight: 800; color: var(--oc-ocre) }
+.oc-mas-info[open] > summary::after { content: "−" }
+.oc-mas-info > div { padding: 0 16px 16px }
+
+/* --- ventana propia --- */
+.oc-ventana { width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto }
+.oc-ventana .oc-campos { margin-top: 10px }
+.oc-pasos-ed { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none }
+.oc-pasos-ed li { display: grid; grid-template-columns: 30px 1fr auto; gap: 8px; align-items: start }
+.oc-pasos-ed li > b { width: 30px; height: 30px; display: grid; place-items: center; background: var(--oc-amb); font: 800 12px var(--fe-titulo) }
+.oc-pasos-ed textarea { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--fe-linea); border-bottom: 2px solid var(--oc-amb); font: 13.5px var(--fe-texto); resize: vertical }
+.oc-pasos-ed button { width: 30px; height: 30px; border: 1px solid var(--fe-linea); background: #fff; cursor: pointer }
+.oc-dif { display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
+.oc-dif > div { background: #fff; border: 1px solid var(--fe-linea); padding: 10px 12px }
+.oc-dif ol { margin: 6px 0 0; padding-left: 20px; font-size: 13px; line-height: 1.45 }
+.oc-dif .nuevo { border-color: var(--oc-amb); box-shadow: inset 0 3px 0 var(--oc-amb) }
+
+/* --- tendencias --- */
+.oc-graf { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 14px }
+.oc-graf .oc-panel { padding: 16px }
+.oc-svg { width: 100%; height: auto; display: block; font-family: var(--fe-texto) }
+.oc-svg text { font-size: 11px; fill: var(--fe-gris) }
+.oc-svg .v { fill: var(--fe-tinta); font-weight: 700 }
+.oc-leyenda { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--fe-gris); margin-top: 8px }
+.oc-leyenda i { display: inline-block; width: 12px; height: 12px; margin-right: 5px; vertical-align: -2px }
+.oc-util { display: grid; gap: 8px }
+.oc-util > div { display: grid; grid-template-columns: minmax(0, 1.4fr) 2fr 52px; gap: 10px; align-items: center; font-size: 12.5px }
+.oc-util .b { display: flex; height: 16px; background: var(--fe-linea) }
+.oc-util .b i { display: block; height: 100% }
+.oc-util .n { text-align: right; color: var(--fe-gris); font-variant-numeric: tabular-nums }
+
+/* --- personas --- */
+.oc-roles { display: flex; flex-wrap: wrap; gap: 6px }
+.oc-roles label { display: inline-flex; gap: 6px; align-items: center; min-height: 32px; padding: 0 10px; border: 1px solid var(--fe-linea); font-size: 12.5px; cursor: pointer; background: #fff }
+.oc-roles label.on { border-color: var(--oc-amb); background: var(--oc-amb-suave) }
+.oc-roles input { accent-color: var(--oc-ocre) }
+
+/* --- celular --- */
+@media (max-width: 760px) {
+  .fe.oc { padding-bottom: 120px }
+  .oc-pasos { grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)) }
+  .oc-pasos .t small { display: none }
+  .oc-pasos .t b { font-size: 11.5px }
+  .oc-pasos button, .oc-pasos > div { flex-direction: column; gap: 4px; padding: 10px 4px; text-align: center }
+  .oc-relevo { grid-template-columns: repeat(5, minmax(0, 1fr)) }
+  .oc-relevo > div { padding: 8px 6px }
+  .oc-relevo small { display: none }
+  .oc-relevo b { font-size: 11.5px }
+  .oc-falla, .oc-fallas-cab { grid-template-columns: minmax(0, 1fr) 70px 24px }
+  .oc-falla .c, .oc-fallas-cab .c { display: none }
+  .oc-decide { grid-template-columns: 1fr }
+  .oc-decide button { min-height: 0 }
+  .oc-graf { grid-template-columns: 1fr }
+  .oc-dif { grid-template-columns: 1fr }
+  .oc-barra { flex-direction: column; align-items: stretch }
+  .oc-barra .der { margin-left: 0 } .oc-barra .der .oc-bt { flex: 1 }
+  .oc-tabla .ocultar-cel { display: none }
+}

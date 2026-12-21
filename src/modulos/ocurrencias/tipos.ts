@@ -1,0 +1,129 @@
+/**
+ * OCURRENCIAS — los tipos y las reglas que comparten pantallas y acciones.
+ *
+ * El flujo (como SPLAN): ocurrencia → falla conocida → plan de reacción → ¿funcionó?
+ *   · funcionó → se finaliza o se investiga;
+ *   · funcionó con ajuste → la propuesta de cambio del plan va a aprobación;
+ *   · no funcionó o falla nueva → se investiga con el 5W.
+ * El 5W va en relevo: Líder OL → Coordinador OL → Interventor ABI (califica) → Líder (cierra).
+ */
+
+export const SQL_OCURRENCIAS = "supabase/migraciones/2026-12-ocurrencias.sql";
+
+export type Area = { id: string; nombre: string; orden: number; activo: boolean };
+export type Falla = {
+  id: string; area_id: string; fallo: string; causa: string; verificacion: string;
+  plan: string[]; version: number; orden: number; activo: boolean; actualizado_en: string;
+};
+export type Reunion = { id: string; nombre: string; orden: number; activo: boolean };
+export type RolOc = "lider" | "coordinador" | "interventor" | "aprobador";
+export const ROLES: { k: RolOc; nombre: string; que: string }[] = [
+  { k: "lider", nombre: "Líder OL", que: "Abre el 5W, escribe los porqués y cierra al final" },
+  { k: "coordinador", nombre: "Coordinador OL", que: "Revisa el 5W: lo pasa a ABI o lo devuelve" },
+  { k: "interventor", nombre: "Interventor ABI", que: "Valida y califica el 5W (1 a 5), o lo reversa" },
+  { k: "aprobador", nombre: "Aprueba planes", que: "Aprueba o rechaza los cambios a los planes de reacción" },
+];
+export type Persona = { id: string; nombre: string; usuario: string; roles: RolOc[] };
+
+export type Resultado = "funciono" | "ajustar" | "no_funciono" | "nueva";
+export const RESULTADO: Record<Resultado, string> = {
+  funciono: "El plan funcionó",
+  ajustar: "Funcionó con ajuste",
+  no_funciono: "El plan no funcionó",
+  nueva: "Falla nueva",
+};
+export type Etapa = "abierta" | "investigacion" | "cerrada" | "anulada";
+
+export type Ocurrencia = {
+  id: string; codigo: string; fecha: string; turno: string | null; area_id: string | null; proceso: string | null;
+  equipo: string | null; descripcion: string; disparador_id: string | null; falla_id: string | null;
+  falla_nueva: string | null; plan_version: number | null; plan_aplicado: string[] | null;
+  resultado: Resultado | null; investigar: boolean; etapa: Etapa;
+  creado_por: string | null; creado_nombre: string | null; creado_en: string; cerrado_en: string | null;
+  anulado_motivo: string | null;
+};
+
+export type Evidencia = { ruta: string; nombre: string; tipo: string; bytes: number; en: string };
+export type Relevo = { de: number; a: number; en: string; por: string | null; nombre: string | null; nota?: string | null; que: string };
+
+/** Las estaciones del relevo del 5W. */
+export const PASOS: { n: number; rol: RolOc | null; quien: string; que: string }[] = [
+  { n: 1, rol: "lider", quien: "Líder OL", que: "Arma el 5W" },
+  { n: 2, rol: "coordinador", quien: "Coordinador OL", que: "Revisa" },
+  { n: 3, rol: "interventor", quien: "Interventor ABI", que: "Valida y califica" },
+  { n: 4, rol: "lider", quien: "Líder OL", que: "Cierra" },
+  { n: 5, rol: null, quien: "Cerrado", que: "Ocurrencia cerrada" },
+];
+
+/** Las etapas del 5W, en el orden del proceso. */
+export const ETAPAS_5W = [
+  { n: 1, nombre: "Apertura", que: "Qué pasó, dónde y cuándo" },
+  { n: 2, nombre: "Análisis · 5 porqués", que: "De 3 a 5 porqués encadenados" },
+  { n: 3, nombre: "Causa raíz", que: "A dónde llevan los porqués" },
+  { n: 4, nombre: "Evidencias", que: "Fotos y soportes" },
+  { n: 5, nombre: "Acciones preventivas", que: "Para que no vuelva a pasar" },
+] as const;
+
+export type Analisis = {
+  ocurrencia_id: string; problema: string; porques: string[]; causa_raiz: string; evidencias: Evidencia[];
+  etapa: number; paso: number; relevos: Relevo[]; calificacion: number | null; calificado_nombre: string | null;
+  revision: string | null; lider_id: string | null; lider_nombre: string | null; actualizado_en: string;
+};
+
+export type EstadoAccion = "abierta" | "hecha" | "cancelada";
+export type Accion = {
+  id: string; ocurrencia_id: string; tipo: "correctiva" | "preventiva"; accion: string;
+  responsable_id: string | null; responsable: string; reunion: string | null;
+  fecha_inicio: string; fecha_limite: string; estado: EstadoAccion; hecha_en: string | null; cierre: string | null;
+  evidencias: Evidencia[]; historial: { en: string; nombre: string | null; cambio: string }[];
+  creado_en: string; editado_en: string | null;
+};
+
+export type Cambio = {
+  id: string; tipo: "modificar" | "nueva"; falla_id: string | null; ocurrencia_id: string | null; area_id: string | null;
+  fallo: string; causa: string; verificacion: string; plan_antes: string[] | null; plan_propuesto: string[];
+  motivo: string; estado: "pendiente" | "aprobado" | "rechazado";
+  solicitado_nombre: string | null; solicitado_en: string; revisado_nombre: string | null; revisado_en: string | null;
+  nota_revision: string | null;
+};
+
+/** Mínimo de porqués para poder enviar el 5W (se puede llegar a 5). */
+export const MIN_PORQUES = 3;
+export const MAX_PORQUES = 5;
+
+/** Hoy en Bogotá, AAAA-MM-DD. */
+export function hoyBogota(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" }).format(new Date());
+}
+export function sumarDias(d: string, n: number): string {
+  const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10);
+}
+
+/** El turno de una hora de Bogotá, con los turnos de Gestión (C cruza la medianoche). */
+export type TurnoDef = { nombre: string; hora_ini: string; hora_fin: string };
+export function turnoDeHora(turnos: TurnoDef[], ahora = new Date()): string | null {
+  const hm = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Bogota", hour: "2-digit", minute: "2-digit", hour12: false }).format(ahora);
+  const m = (t: string) => { const [h, mi] = t.slice(0, 5).split(":").map(Number); return h * 60 + (mi || 0) };
+  const x = m(hm);
+  for (const t of turnos) {
+    if (!t.hora_ini || !t.hora_fin) continue;
+    const a = m(t.hora_ini), b = m(t.hora_fin);
+    if (a < b ? x >= a && x < b : x >= a || x < b) return t.nombre;
+  }
+  return null;
+}
+
+/** Día corto en español: «21 dic». */
+export function diaCorto(d: string | null | undefined): string {
+  if (!d) return "—";
+  const x = new Date(d.length > 10 ? d : d + "T12:00:00Z");
+  return new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "short", timeZone: "America/Bogota" }).format(x).replace(".", "");
+}
+export function horaCorta(d: string | null | undefined): string {
+  if (!d) return "";
+  return new Intl.DateTimeFormat("es-CO", { hour: "numeric", minute: "2-digit", timeZone: "America/Bogota" }).format(new Date(d));
+}
+export const pct = (v: number | null) => (v == null ? "—" : `${String(Math.round(v * 10) / 10).replace(".", ",")} %`);
+
+/** Una acción vencida: abierta y con el plazo ya pasado. */
+export const vencida = (a: Pick<Accion, "estado" | "fecha_limite">, hoy: string) => a.estado === "abierta" && a.fecha_limite < hoy;
