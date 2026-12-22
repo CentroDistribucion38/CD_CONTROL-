@@ -45,8 +45,15 @@ export default async function PaginaNueva({ searchParams }: { searchParams: Prom
       const { data: ik } = await supabase.from("gestion_indicadores").select("id, tipo, padre_id").eq("id", d.indicador_id).maybeSingle();
       const kx = ik as { id: string; tipo: string | null; padre_id: string | null } | null;
       const kpi_id = kx ? (String(kx.tipo ?? "").toLowerCase() === "kpi" ? kx.id : kx.padre_id) : null;
+      /* EL ÁREA DEL PLAN DE REACCIÓN que ya se usó para este mismo indicador (en una ocurrencia anterior). */
+      const { data: otros } = await supabase.from("gestion_disparadores").select("id").eq("indicador_id", d.indicador_id).limit(500);
+      const ids = ((otros ?? []) as { id: string }[]).map((x) => x.id).filter((x) => x !== d.id);
+      const { data: prev } = ids.length
+        ? await supabase.from("oc_ocurrencias").select("area_id, creado_en").in("disparador_id", ids).neq("etapa", "anulada").order("creado_en", { ascending: false }).limit(1)
+        : { data: [] };
+      const area_id = ((prev ?? []) as { area_id: string | null }[])[0]?.area_id ?? null;
       disp = {
-        id: d.id as string, fecha: d.fecha as string, turno: (t.data as { nombre: string } | null)?.nombre ?? null, proceso, kpi_id,
+        id: d.id as string, area_id, fecha: d.fecha as string, turno: (t.data as { nombre: string } | null)?.nombre ?? null, proceso, kpi_id,
         texto: `${ind?.nombre ?? "Indicador"}: ${d.valor}${ind?.unidad ? " " + ind.unidad : ""}${d.meta ? ` (meta ${d.meta})` : ""}`,
       };
     }

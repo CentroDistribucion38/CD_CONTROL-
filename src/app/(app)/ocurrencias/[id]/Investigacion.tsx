@@ -136,7 +136,7 @@ export function Investigacion({ hoy, o, a, acciones, cambios, firmas, falla, are
   const cabeza = (
     <section className="cabeza">
       <div>
-        <p className="ojo">OCURRENCIA {o.codigo} · {diaCorto(o.fecha)}{o.turno ? ` · TURNO ${o.turno}` : ""}</p>
+        <p className="ojo">OCURRENCIA {o.codigo} · {diaCorto(o.fecha)}{o.turno ? ` · ${/^turno\b/i.test(o.turno) ? o.turno.toUpperCase() : `TURNO ${o.turno}`}` : ""}</p>
         <h1>{falla?.fallo ?? o.falla_nueva ?? "Ocurrencia"}</h1>
         <p className="sub">{[area, o.proceso, o.equipo].filter(Boolean).join(" · ")}{falla?.causa ? ` · causa: ${falla.causa}` : ""}</p>
       </div>
