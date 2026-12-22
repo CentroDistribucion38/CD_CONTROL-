@@ -5,17 +5,17 @@ import { useRouter } from "next/navigation";
 import { Selector } from "@/components/Selector";
 import { useAvisos } from "@/components/Aviso";
 import { usePedirTexto } from "@/components/PedirTexto";
-import { ROLES, SQL_INTERVENTOR_KPI, diaCorto, type Area, type Cambio, type Falla, type Kpi, type Persona, type Reunion, type RolOc } from "@/modulos/ocurrencias/tipos";
-import { guardarFalla, guardarKpiInterventor, guardarPersona, guardarReunion, proponerCambio, revisarCambio } from "../actions";
+import { ROLES, SQL_AREA_KPI, SQL_INTERVENTOR_KPI, diaCorto, type Area, type Cambio, type Falla, type Kpi, type Persona, type Reunion, type RolOc } from "@/modulos/ocurrencias/tipos";
+import { guardarFalla, guardarKpiArea, guardarKpiInterventor, guardarPersona, guardarReunion, proponerCambio, revisarCambio } from "../actions";
 
 type Tab = "planes" | "aprobar" | "personas" | "reuniones";
 const sinTilde = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-export function Planes({ inicial, areas, fallas, reuniones, personas, usuarios, cambios, edita, propone, aprueba, kpis, faltaKpi }: {
+export function Planes({ inicial, areas, fallas, reuniones, personas, usuarios, cambios, edita, propone, aprueba, kpis, faltaKpi, faltaAreaKpi }: {
   inicial: Tab; areas: Area[]; fallas: Falla[]; reuniones: Reunion[]; personas: Persona[]; usuarios: { id: string; nombre: string }[];
   cambios: Cambio[]; edita: boolean; propone: boolean; aprueba: boolean;
   /** Los KPI de Gestión con su Interventor ABI. */
-  kpis: Kpi[]; faltaKpi: boolean;
+  kpis: Kpi[]; faltaKpi: boolean; faltaAreaKpi?: boolean;
 }) {
   const router = useRouter();
   const [avisar, avisos] = useAvisos();
@@ -192,17 +192,27 @@ export function Planes({ inicial, areas, fallas, reuniones, personas, usuarios, 
           5W), solo le aparece a esa persona. Sin asignar, le llega a cualquiera con el rol. */}
       {tab === "personas" && (
         <section className="oc-panel">
-          <header><h2>Interventor ABI por KPI</h2><small>A quién le llega cada ocurrencia según su KPI.</small></header>
+          <header><h2>KPI: área del plan e interventor</h2><small>Con el área, la ocurrencia que viene de un disparador se llena sola; el interventor es a quien le llega.</small></header>
+          {!faltaKpi && faltaAreaKpi && <p className="oc-aviso">Para que el área del plan se llene sola falta correr <b>{SQL_AREA_KPI}</b> en Supabase.</p>}
           {faltaKpi ? (
             <p className="oc-aviso">Para asignar interventores falta correr <b>{SQL_INTERVENTOR_KPI}</b> en Supabase.</p>
           ) : (
             <div className="oc-tabla-caja">
               <table className="oc-tabla">
-                <thead><tr><th>KPI</th><th>Interventor ABI</th></tr></thead>
+                <thead><tr><th>KPI</th><th>Área del plan de reacción</th><th>Interventor ABI</th></tr></thead>
                 <tbody>
                   {kpis.map((k) => (
                     <tr key={k.id}>
                       <td><b>{k.codigo}</b><span className="sub">{k.nombre}</span></td>
+                      <td style={{ minWidth: 220 }}>
+                        {edita && !faltaAreaKpi ? (
+                          <Selector valor={k.area_id ?? ""} ariaLabel={`Área del plan de ${k.codigo}`} vacio="Sin área"
+                                    onCambiar={(v) => correr(() => guardarKpiArea(k.id, v || null), v ? "Área del KPI guardada" : "El KPI queda sin área")}
+                                    opciones={[{ valor: "", etiqueta: "Sin área (se escoge a mano)" },
+                                      ...areas.filter((a) => a.activo !== false).map((a) => ({ valor: a.id, etiqueta: a.nombre,
+                                        nota: `${fallas.filter((f) => f.area_id === a.id).length} fallas` }))]} />
+                        ) : (areas.find((a) => a.id === k.area_id)?.nombre ?? "Sin área")}
+                      </td>
                       <td style={{ minWidth: 240 }}>
                         {edita ? (
                           <Selector valor={k.interventor_id ?? ""} ariaLabel={`Interventor ABI de ${k.codigo}`} vacio="Cualquiera con el rol"
@@ -213,7 +223,7 @@ export function Planes({ inicial, areas, fallas, reuniones, personas, usuarios, 
                       </td>
                     </tr>
                   ))}
-                  {kpis.length === 0 && <tr><td colSpan={2} className="oc-nota">No hay KPI activos en el Maestro de Gestión.</td></tr>}
+                  {kpis.length === 0 && <tr><td colSpan={3} className="oc-nota">No hay KPI activos en el Maestro de Gestión.</td></tr>}
                 </tbody>
               </table>
             </div>

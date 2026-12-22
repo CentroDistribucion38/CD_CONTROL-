@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { misPermisos } from "@/lib/permisos";
-import { MAX_PORQUES, MIN_PORQUES, PASOS, type Evidencia, type Relevo, type Resultado, type RolOc } from "@/modulos/ocurrencias/tipos";
+import { MAX_PORQUES, MIN_PORQUES, PASOS, SQL_AREA_KPI, type Evidencia, type Relevo, type Resultado, type RolOc } from "@/modulos/ocurrencias/tipos";
 
 /**
  * OCURRENCIAS · lo que se guarda. Cada acción vuelve a preguntar el permiso y, en el 5W, la estación del relevo:
@@ -493,10 +493,21 @@ export async function guardarKpiInterventor(kpi_id: string, interventor_id: stri
     const rs = ((p as { roles?: RolOc[] } | null)?.roles ?? []) as RolOc[];
     if (!rs.includes("interventor")) return { error: "Esa persona no tiene el rol de Interventor ABI. Dáselo primero en Personas y roles." };
   }
-  const { error } = interventor_id
-    ? await c.supabase.from("oc_kpi_interventor").upsert({ kpi_id, interventor_id, actualizado_en: new Date().toISOString(), actualizado_por: c.uid })
-    : await c.supabase.from("oc_kpi_interventor").delete().eq("kpi_id", kpi_id);
+  /* Se actualiza solo el interventor: el área del plan del KPI se queda como está. Quitarlo deja la fila con su área
+     (si el SQL del área todavía no se corrió, el interventor es obligatorio y quitarlo borra la fila, como antes). */
+  let { error } = await c.supabase.from("oc_kpi_interventor").upsert({ kpi_id, interventor_id, actualizado_en: new Date().toISOString(), actualizado_por: c.uid });
+  if (error && !interventor_id && /null value|not-null/i.test(error.message)) ({ error } = await c.supabase.from("oc_kpi_interventor").delete().eq("kpi_id", kpi_id));
   if (error) return { error: faltaKpi(error.message) ? `Falta correr ${SQL_KPI} en Supabase.` : msj(error.message) };
+  refrescar();
+  return { ok: true };
+}
+
+/** EL ÁREA DEL PLAN DE REACCIÓN DE UN KPI: con ella, la ocurrencia que viene de un disparador de ese KPI se llena sola. */
+export async function guardarKpiArea(kpi_id: string, area_id: string | null): Promise<Resp> {
+  const c = await ctx("/ocurrencias/planes"); if ("error" in c) return c;
+  if (!kpi_id) return { error: "Falta el KPI." };
+  const { error } = await c.supabase.from("oc_kpi_interventor").upsert({ kpi_id, area_id, actualizado_en: new Date().toISOString(), actualizado_por: c.uid });
+  if (error) return { error: /area_id|null value|not-null|schema cache/i.test(error.message) ? `Falta correr ${SQL_AREA_KPI} en Supabase.` : msj(error.message) };
   refrescar();
   return { ok: true };
 }

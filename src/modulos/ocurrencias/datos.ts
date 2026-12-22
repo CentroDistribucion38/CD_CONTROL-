@@ -15,6 +15,8 @@ export type Maestro = {
   turnos: TurnoDef[];
   /** Los KPI de Gestión con su Interventor ABI. `faltaKpi`: todavía no se corrió el SQL del interventor por KPI. */
   kpis: Kpi[]; faltaKpi: boolean;
+  /** Todavía no se corrió el SQL del área del plan por KPI. */
+  faltaAreaKpi: boolean;
   /** Los roles de quien mira (quien manda los tiene todos). */
   misRoles: RolOc[]; yo: { id: string; nombre: string } | null;
 };
@@ -36,13 +38,16 @@ async function maestro(supabase: Awaited<ReturnType<typeof createClient>>, manda
     supabase.from("perfiles").select("id, nombre, usuario, activo").order("nombre").limit(2000),
     supabase.from("gestion_turnos").select("nombre, hora_ini, hora_fin, activo").order("orden"),
     supabase.from("gestion_indicadores").select("id, codigo, nombre, tipo, activo, orden").order("orden").order("codigo"),
-    supabase.from("oc_kpi_interventor").select("kpi_id, interventor_id"),
+    supabase.from("oc_kpi_interventor").select("*"),
   ]);
   /* El interventor por KPI es aparte: si su SQL no se ha corrido, el módulo sigue andando como antes. */
-  const asig = new Map(((ki.error ? [] : ki.data ?? []) as { kpi_id: string; interventor_id: string }[]).map((x) => [x.kpi_id, x.interventor_id]));
+  const filasKi = (ki.error ? [] : ki.data ?? []) as { kpi_id: string; interventor_id: string | null; area_id?: string | null }[];
+  const asig = new Map(filasKi.map((x) => [x.kpi_id, x]));
+  /* Sin filas no se puede saber si la columna existe: se da por corrida (guardar avisa si falta). */
+  const faltaAreaKpi = !ki.error && filasKi.length > 0 && !("area_id" in filasKi[0]);
   const kpis: Kpi[] = ((k.data ?? []) as { id: string; codigo: string; nombre: string; tipo: string; activo: boolean }[])
     .filter((x) => String(x.tipo).toLowerCase() === "kpi" && x.activo !== false)
-    .map((x) => ({ id: x.id, codigo: x.codigo, nombre: x.nombre, interventor_id: asig.get(x.id) ?? null }));
+    .map((x) => ({ id: x.id, codigo: x.codigo, nombre: x.nombre, interventor_id: asig.get(x.id)?.interventor_id ?? null, area_id: asig.get(x.id)?.area_id ?? null }));
   const err = a.error ?? f.error ?? r.error ?? p.error;
   const perfiles = (u.data ?? []) as { id: string; nombre: string | null; usuario: string | null; activo: boolean }[];
   const nombreDe = new Map(perfiles.map((x) => [x.id, (x.nombre || x.usuario || "").trim()]));
@@ -59,7 +64,7 @@ async function maestro(supabase: Awaited<ReturnType<typeof createClient>>, manda
       usuarios: perfiles.filter((x) => x.activo).map((x) => ({ id: x.id, nombre: (x.nombre || x.usuario || "").trim() }))
         .filter((x) => x.nombre),
       turnos: ((t.data ?? []) as (TurnoDef & { activo: boolean })[]).filter((x) => x.activo !== false),
-      kpis, faltaKpi: !!ki.error,
+      kpis, faltaKpi: !!ki.error, faltaAreaKpi,
       misRoles: manda ? todos : (yo ? roles.get(yo.id) ?? [] : []),
       yo: yo ? { id: yo.id, nombre: nombreDe.get(yo.id) || yo.email || "" } : null,
     } satisfies Maestro,

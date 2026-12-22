@@ -44,10 +44,12 @@ export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp, kpis,
     if (!disp) return "";
     if (disp.area_id && areas.some((a) => a.id === disp.area_id)) return disp.area_id;
     const k = kpis.find((x) => x.id === disp.kpi_id);
+    /* El área que tiene configurada su KPI (Fallas conocidas › Personas y roles). */
+    if (k?.area_id && areas.some((a) => a.id === k.area_id)) return k.area_id;
     const a = k ? areas.find((x) => norm(x.nombre) === norm(k.nombre) || norm(x.id) === norm(k.nombre)) : null;
     return a && fallas.some((f) => f.area_id === a.id) ? a.id : "";
   })();
-  const [paso, setPaso] = useState(disp && areaDisp ? 2 : 1);
+  const [paso, setPaso] = useState(disp && areaDisp && fallas.some((f) => f.area_id === areaDisp) ? 2 : 1);
   const [fecha, setFecha] = useState(disp?.fecha ?? hoy);
   const [turno, setTurno] = useState(disp?.turno ?? turnoDeHora(turnos) ?? "");
   const [area, setArea] = useState(areaDisp);
@@ -158,7 +160,7 @@ export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp, kpis,
         <div>
           <p className="ojo">OCURRENCIAS · NUEVA</p>
           <h1>Nueva ocurrencia</h1>
-          <p className="sub">{disp ? <>Viene de un disparador de Gestión del <b>{disp.fecha}</b>. Dónde y qué pasó se tomó del disparador{areaDisp ? "" : ": solo falta escoger el área del plan de reacción"}.</> : "Dónde pasó, cuál falla fue y si el plan de reacción funcionó."}</p>
+          <p className="sub">{disp ? <>Viene de un disparador de Gestión del <b>{disp.fecha}</b>. Dónde y qué pasó se tomó del disparador{areaDisp ? "" : ": solo falta escoger el área del plan de reacción (para que salga sola, ponle área a su KPI en Fallas conocidas › Personas y roles)"}.</> : "Dónde pasó, cuál falla fue y si el plan de reacción funcionó."}</p>
         </div>
         <div className="oc-acc"><Link href="/ocurrencias" className="oc-bt plano">Cancelar</Link></div>
       </section>
