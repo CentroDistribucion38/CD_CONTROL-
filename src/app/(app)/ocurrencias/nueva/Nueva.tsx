@@ -5,11 +5,11 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Selector } from "@/components/Selector";
 import { useAvisos } from "@/components/Aviso";
-import { turnoDeHora, type Area, type Falla, type Resultado, type TurnoDef } from "@/modulos/ocurrencias/tipos";
+import { turnoDeHora, type Area, type Falla, type Kpi, type Resultado, type TurnoDef } from "@/modulos/ocurrencias/tipos";
 import { crearOcurrencia } from "../actions";
 
 export type Estad = { veces: number; investigadas: number; cerradas: number };
-export type DeDisparador = { id: string; fecha: string; turno: string | null; proceso: string | null; texto: string };
+export type DeDisparador = { id: string; fecha: string; turno: string | null; proceso: string | null; texto: string; kpi_id: string | null };
 
 const sinTilde = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const P = (v: number) => `${String(Math.round(v * 10) / 10).replace(".", ",")} %`;
@@ -20,9 +20,11 @@ const PASOS = [
   { n: 3, t: "Plan de reacción", s: "¿Funcionó?" },
 ];
 
-export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp }: {
+export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp, kpis, personas }: {
   hoy: string; areas: Area[]; fallas: Falla[]; procesos: string[]; turnos: TurnoDef[];
   estad: Record<string, Estad>; disp: DeDisparador | null;
+  /** Los KPI con su Interventor ABI y los nombres de las personas, para decir a quién le llega el visto bueno. */
+  kpis: Kpi[]; personas: { id: string; nombre: string }[];
 }) {
   const router = useRouter();
   const [avisar, avisos] = useAvisos();
@@ -34,6 +36,10 @@ export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp }: {
   const [area, setArea] = useState("");
   const [proceso, setProceso] = useState(disp?.proceso ?? "");
   const [equipo, setEquipo] = useState("");
+  /* EL KPI: del disparador sale solo (el PI → su KPI); a mano se escoge. De él sale el Interventor ABI. */
+  const [kpi, setKpi] = useState(disp?.kpi_id ?? "");
+  const kpiSel = kpis.find((k) => k.id === kpi) ?? null;
+  const interventor = kpiSel?.interventor_id ? personas.find((x) => x.id === kpiSel.interventor_id)?.nombre ?? "su interventor" : null;
   const [descripcion, setDescripcion] = useState(disp ? `Disparador de Gestión · ${disp.texto}` : "");
   const [verFaltas, setVerFaltas] = useState(false);
 
@@ -80,12 +86,12 @@ export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp }: {
         fecha, turno: turno || null, area_id: area, proceso: proceso || null, equipo: equipo || null,
         descripcion, disparador_id: disp?.id ?? null,
         falla_id: nueva ? null : fallaId, falla_nueva: nueva ? fallaNueva : null,
-        resultado, investigar,
+        resultado, investigar, kpi_id: kpi || null,
         propuesta: resultado === "ajustar" || (nueva && planEd.some((x) => x.trim()))
           ? { plan: planEd, verificacion: verif, motivo, causa: causaNueva } : null,
       });
       if (r.error) { avisar.mal(r.error); return }
-      if (r.id && (investigar || resultado === "no_funciono" || resultado === "nueva")) router.push(`/ocurrencias/${r.id}`);
+      if (r.id && (investigar || resultado === "no_funciono" || resultado === "ajustar" || resultado === "nueva")) router.push(`/ocurrencias/${r.id}`);
       else router.push(`/ocurrencias?hecha=${encodeURIComponent(r.codigo ?? "")}`);
     });
   }
@@ -100,7 +106,8 @@ export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp }: {
       if (!planEd.some((x) => x.trim())) { avisar.mal("Escribe cómo debe quedar el plan."); return }
       if (motivo.trim().length < 5) { avisar.mal("Escribe por qué hay que ajustar el plan."); return }
     }
-    setPregunta(decision === "no_funciono" ? "abrir5w" : "investigar");
+    /* Lo que funcionó pero hay que mejorar queda abierto para investigar, igual que lo que no funcionó. */
+    setPregunta(decision === "funciono" ? "investigar" : "abrir5w");
   }
 
   const editorPlan = (
@@ -161,6 +168,10 @@ export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp }: {
             <div className="oc-campo"><span>Proceso <small>(dónde pasó)</small></span>
               <Selector valor={proceso} onCambiar={setProceso} vacio="Escoge el proceso" ariaLabel="Proceso"
                         opciones={procesos.map((p) => ({ valor: p, etiqueta: p }))} /></div>
+            <div className="oc-campo"><span>KPI <small>{disp?.kpi_id ? "(del disparador)" : "(define el Interventor ABI)"}</small></span>
+              <Selector valor={kpi} onCambiar={setKpi} vacio="Sin KPI" ariaLabel="KPI"
+                        opciones={[{ valor: "", etiqueta: "Sin KPI" }, ...kpis.map((k) => ({ valor: k.id, etiqueta: `${k.codigo} · ${k.nombre}`,
+                          nota: k.interventor_id ? personas.find((x) => x.id === k.interventor_id)?.nombre ?? undefined : "sin interventor" }))]} /></div>
             <label className="oc-campo"><span>Equipo <small>(opcional)</small></span>
               <input value={equipo} onChange={(e) => setEquipo(e.target.value)} placeholder="Ej. montacargas 12, bahía 3" maxLength={120} /></label>
             <div className={"oc-campo ancho" + (verFaltas && !area ? " falta" : "")}><span>Área del plan de reacción</span>
@@ -250,11 +261,11 @@ export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp }: {
                 <div className="oc-decide" role="radiogroup" aria-label="¿Funcionó?">
                   <button type="button" role="radio" aria-checked={decision === "funciono"} className={"si" + (decision === "funciono" ? " on" : "")} onClick={() => setDecision("funciono")}>
                     <span className="ic"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>
-                    <b>Sí, funcionó</b><small>Se aplicó tal como está y resolvió. Se finaliza o se investiga.</small>
+                    <b>Sí, funcionó</b><small>Se aplicó tal como está y resolvió. El Interventor ABI le da el visto bueno y se cierra.</small>
                   </button>
                   <button type="button" role="radio" aria-checked={decision === "ajustar"} className={"aj" + (decision === "ajustar" ? " on" : "")} onClick={() => setDecision("ajustar")}>
                     <span className="ic"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z" /></svg></span>
-                    <b>Funcionó, pero hay que ajustar el plan</b><small>El plan no corresponde del todo. Propones el cambio y va a aprobación.</small>
+                    <b>Funcionó, pero hay que mejorar el plan</b><small>Propones el cambio (va a aprobación) y la ocurrencia queda abierta para investigar.</small>
                   </button>
                   <button type="button" role="radio" aria-checked={decision === "no_funciono"} className={"no" + (decision === "no_funciono" ? " on" : "")} onClick={() => setDecision("no_funciono")}>
                     <span className="ic"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /></svg></span>
@@ -285,18 +296,19 @@ export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp }: {
               <>
                 <h2 id="oc-preg">Etapa completa</h2>
                 <div className="cf-dice">
-                  <p>Ya identificaste la falla y {decision === "ajustar" ? "propusiste el ajuste del plan de reacción" : "el plan de reacción funcionó"}.</p>
-                  <p><b>¿Investigar con el 5W?</b> Hazlo si la falla se repite o si quieres llegar a la causa raíz.</p>
+                  <p>Ya identificaste la falla y el plan de reacción funcionó.</p>
+                  <p>Pasa al <b>Interventor ABI</b>{interventor ? <> del KPI (<b>{interventor}</b>)</> : kpiSel ? " (el KPI no tiene interventor asignado: le llega a cualquiera con el rol)" : ""} para su visto bueno: él la cierra o la manda a investigar.</p>
+                  <p>Si la falla se repite o quieres llegar a la causa raíz, investígala ya con el 5W.</p>
                 </div>
                 <div className="cf-botones">
-                  <button type="button" className="cf-btn plano" onClick={() => guardar(false)} disabled={guardando}>Finalizar sin investigar</button>
+                  <button type="button" className="cf-btn plano" onClick={() => guardar(false)} disabled={guardando}>Enviar al Interventor ABI</button>
                   <button type="button" className="cf-btn" onClick={() => guardar(true)} disabled={guardando}>Sí, investigar</button>
                 </div>
               </>
             ) : (
               <>
                 <h2 id="oc-preg">Se abre el 5W</h2>
-                <div className="cf-dice"><p>{nueva ? "Una falla nueva" : "Un plan que no funcionó"} se investiga: queda guardada la ocurrencia y sigues con los porqués.</p></div>
+                <div className="cf-dice"><p>{nueva ? "Una falla nueva" : decision === "ajustar" ? "Un plan que hay que mejorar" : "Un plan que no funcionó"} se investiga: queda guardada la ocurrencia{decision === "ajustar" ? ", el cambio del plan va a aprobación" : ""} y sigues con los porqués.</p></div>
                 <div className="cf-botones">
                   <button type="button" className="cf-btn plano" onClick={() => setPregunta(null)} disabled={guardando}>Volver</button>
                   <button type="button" className="cf-btn" onClick={() => guardar(true)} disabled={guardando}>Guardar y continuar</button>

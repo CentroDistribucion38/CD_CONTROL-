@@ -9,17 +9,18 @@ import { useAvisos } from "@/components/Aviso";
 import { useConfirmar } from "@/components/Confirmar";
 import { usePedirTexto } from "@/components/PedirTexto";
 import {
-  ETAPAS_5W, MAX_PORQUES, MIN_PORQUES, PASOS, RESULTADO, diaCorto, horaCorta, vencida,
-  type Accion, type Analisis, type Cambio, type Evidencia, type Falla, type Ocurrencia, type RolOc,
+  ETAPAS_5W, MAX_PORQUES, MIN_PORQUES, PASOS, RESULTADO, diaCorto, esSuInterventor, horaCorta, vencida,
+  type Accion, type Analisis, type Cambio, type Evidencia, type Falla, type Kpi, type Ocurrencia, type RolOc,
 } from "@/modulos/ocurrencias/tipos";
-import { anularOcurrencia, borrarAccion, evidencias5w, guardar5w, investigarDespues, relevo } from "../actions";
+import { anularOcurrencia, borrarAccion, evidencias5w, guardar5w, investigarDespues, relevo, vistoBueno } from "../actions";
 import { Estrellas } from "../comunes";
 import { FormAccion } from "../FormAccion";
 
-export function Investigacion({ hoy, o, a, acciones, cambios, firmas, falla, area, usuarios, reuniones, misRoles, puede, manda }: {
+export function Investigacion({ hoy, o, a, acciones, cambios, firmas, falla, area, usuarios, reuniones, misRoles, yo, puede, manda, kpis }: {
   hoy: string; o: Ocurrencia; a: Analisis | null; acciones: Accion[]; cambios: Cambio[]; firmas: Record<string, string>;
   falla: Falla | null; area: string | null; usuarios: { id: string; nombre: string }[]; reuniones: string[];
   misRoles: RolOc[]; yo: { id: string; nombre: string } | null; puede: boolean; manda: boolean;
+  kpis: Kpi[];
 }) {
   const router = useRouter();
   const [avisar, avisos] = useAvisos();
@@ -28,6 +29,10 @@ export function Investigacion({ hoy, o, a, acciones, cambios, firmas, falla, are
   const [ocupado, iniciar] = useTransition();
 
   const tiene = (r: RolOc) => misRoles.includes(r);
+  /* EL INTERVENTOR ABI DE ESTA OCURRENCIA: el asignado a su KPI; sin asignar, cualquiera con el rol. */
+  const kpi = o.kpi_id ? kpis.find((k) => k.id === o.kpi_id) ?? null : null;
+  const nomInterventor = kpi?.interventor_id ? usuarios.find((u) => u.id === kpi.interventor_id)?.nombre ?? "el interventor asignado" : null;
+  const esInterv = esSuInterventor(o.kpi_id ?? null, kpis, yo?.id ?? null, misRoles, manda);
   const paso = a?.paso ?? 0;
   const escribe = !!a && puede && paso === 1 && tiene("lider");
 
@@ -137,7 +142,7 @@ export function Investigacion({ hoy, o, a, acciones, cambios, firmas, falla, are
       </div>
       <div className="oc-acc">
         <span className={"oc-tag " + (o.etapa === "cerrada" ? "bien" : o.etapa === "anulada" ? "gris" : "amb")}>
-          {o.etapa === "cerrada" ? "Cerrada" : o.etapa === "anulada" ? "Anulada" : "En investigación"}
+          {o.etapa === "cerrada" ? "Cerrada" : o.etapa === "anulada" ? "Anulada" : o.etapa === "abierta" ? "Visto bueno ABI" : "En investigación"}
         </span>
         <Link href="/ocurrencias" className="oc-bt plano">Volver</Link>
       </div>
@@ -149,6 +154,7 @@ export function Investigacion({ hoy, o, a, acciones, cambios, firmas, falla, are
       <dl className="oc-dl">
         <div className="ancho"><dt>Qué pasó</dt><dd>{o.descripcion}</dd></div>
         <div><dt>Plan de reacción</dt><dd>{o.resultado ? <span className={"oc-tag " + (o.resultado === "funciono" ? "bien" : o.resultado === "ajustar" ? "amb" : "mal")}>{RESULTADO[o.resultado]}</span> : "—"}</dd></div>
+        <div><dt>KPI</dt><dd>{kpi ? `${kpi.codigo} · ${kpi.nombre}` : "—"}<br /><small style={{ fontWeight: 400 }}>Interventor ABI: {nomInterventor ?? "cualquiera con el rol"}</small></dd></div>
         <div><dt>Registró</dt><dd>{o.creado_nombre ?? "—"}<br /><small style={{ fontWeight: 400 }}>{diaCorto(o.creado_en)} {horaCorta(o.creado_en)}</small></dd></div>
         {o.cerrado_en && <div><dt>Cerrada</dt><dd>{diaCorto(o.cerrado_en)} {horaCorta(o.cerrado_en)}</dd></div>}
         {o.anulado_motivo && <div className="ancho"><dt>Anulada</dt><dd>{o.anulado_motivo}</dd></div>}
@@ -176,10 +182,28 @@ export function Investigacion({ hoy, o, a, acciones, cambios, firmas, falla, are
         {avisos}{confirmar}{pidiendo}
         {cabeza}
         {resumen}
-        {o.etapa !== "anulada" && (
-          <p className="oc-aviso">Se finalizó sin investigar. {puede && "Si la falla se repite o quieres llegar a la causa raíz, ábrele el 5W."}</p>
+        {o.etapa === "abierta" && (
+          <p className="oc-aviso">El plan de reacción funcionó. Espera el <b>visto bueno del Interventor ABI</b>{nomInterventor ? <> (<b>{nomInterventor}</b>)</> : ""}: lo cierra, o la manda a investigar si hay que mejorar el plan.</p>
         )}
-        {puede && o.etapa !== "anulada" && (
+        {o.etapa === "abierta" && puede && esInterv && (
+          <div className="oc-barra">
+            <small>Te toca el visto bueno</small>
+            <div className="der">
+              <button type="button" className="oc-bt mal" disabled={ocupado} onClick={async () => {
+                const m = await pedirTexto({ titulo: `Mandar ${o.codigo} a investigar`, dice: "Se abre el 5W y queda en manos de quien registró la ocurrencia.", rotulo: "Qué hay que mejorar", minimo: 5, confirmar: "Mandar a investigar" });
+                if (m) correr(() => vistoBueno({ id: o.id, que: "investigar", nota: m }), "Quedó abierta para investigar");
+              }}>Mandar a investigar</button>
+              <button type="button" className="oc-bt pri" disabled={ocupado} onClick={async () => {
+                if (await pedir({ titulo: `¿Cerrar ${o.codigo}?`, dice: "El plan de reacción funcionó: la ocurrencia queda cerrada con tu visto bueno.", confirmar: "Dar visto bueno y cerrar" }))
+                  correr(() => vistoBueno({ id: o.id, que: "cerrar" }), "Ocurrencia cerrada");
+              }}>Dar visto bueno y cerrar</button>
+            </div>
+          </div>
+        )}
+        {o.etapa === "cerrada" && (
+          <p className="oc-aviso">Se cerró sin investigar. {puede && "Si la falla se repite o quieres llegar a la causa raíz, ábrele el 5W."}</p>
+        )}
+        {puede && o.etapa === "cerrada" && (
           <div className="oc-barra">
             <small>Ocurrencia sin 5W</small>
             <div className="der">
@@ -196,7 +220,7 @@ export function Investigacion({ hoy, o, a, acciones, cambios, firmas, falla, are
   }
 
   const estacion = PASOS.find((x) => x.n === paso);
-  const leToca = estacion?.rol ? `Le toca al ${estacion.quien}` : "";
+  const leToca = estacion?.rol ? `Le toca al ${estacion.quien}${paso === 3 && nomInterventor ? ` (${nomInterventor})` : ""}` : "";
   const devuelto = paso === 1 && a.revision;
 
   return (
@@ -386,7 +410,7 @@ export function Investigacion({ hoy, o, a, acciones, cambios, firmas, falla, are
                 <button type="button" className="oc-bt pri" disabled={ocupado} onClick={() => correr(() => relevo({ id: o.id, que: "aprobar" }), "Pasó al Interventor ABI")}>Aprobar y pasar a ABI</button>
               </>
             )}
-            {puede && paso === 3 && tiene("interventor") && (
+            {puede && paso === 3 && esInterv && (
               <>
                 <Estrellas n={estrellas} alCambiar={setEstrellas} />
                 <button type="button" className="oc-bt mal" disabled={ocupado} onClick={() => conNota("reversar")}>Reversar</button>

@@ -5,8 +5,8 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Selector } from "@/components/Selector";
 import {
-  RESULTADO, diaCorto, pct, vencida,
-  type Accion, type Analisis, type Area, type Cambio, type Falla, type Ocurrencia, type RolOc,
+  RESULTADO, diaCorto, esSuInterventor, pct, vencida,
+  type Accion, type Analisis, type Area, type Cambio, type Falla, type Kpi, type Ocurrencia, type RolOc,
 } from "@/modulos/ocurrencias/tipos";
 import { MiniRelevo } from "./comunes";
 
@@ -18,10 +18,10 @@ const sinTilde = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLow
 export function Bandeja(props: {
   hoy: string; hecha: string | null;
   ocurrencias: Ocurrencia[]; analisis: Analisis[]; acciones: Accion[]; cambios: Cambio[];
-  areas: Area[]; fallas: Falla[]; misRoles: RolOc[]; yo: string | null; disparadores: Disp[];
+  areas: Area[]; fallas: Falla[]; misRoles: RolOc[]; yo: string | null; disparadores: Disp[]; kpis: Kpi[];
   puede: boolean; verPlanes: boolean;
 }) {
-  const { hoy, ocurrencias, analisis, acciones, cambios, areas, fallas, misRoles, yo, disparadores, puede } = props;
+  const { hoy, ocurrencias, analisis, acciones, cambios, areas, fallas, misRoles, yo, disparadores, puede, kpis } = props;
   const router = useRouter();
   const [filtro, setFiltro] = useState<Filtro>("todas");
   const [area, setArea] = useState("");
@@ -36,13 +36,15 @@ export function Bandeja(props: {
     return m;
   }, [acciones]);
 
-  /* LO QUE ME TOCA: el 5W que está en mi estación del relevo. */
+  /* LO QUE ME TOCA: el 5W que está en mi estación del relevo, y el visto bueno de lo que funcionó. Lo del
+     Interventor ABI solo le aparece al interventor del KPI de la ocurrencia (sin asignar: a cualquiera con el rol). */
   const meToca = (o: Ocurrencia) => {
+    if (o.etapa === "abierta") return esSuInterventor(o.kpi_id ?? null, kpis, yo, misRoles);
     const a = an.get(o.id);
     if (!a || o.etapa !== "investigacion") return false;
     if ((a.paso === 1 || a.paso === 4) && misRoles.includes("lider")) return !a.lider_id || a.lider_id === yo || misRoles.length === 4;
     if (a.paso === 2) return misRoles.includes("coordinador");
-    if (a.paso === 3) return misRoles.includes("interventor");
+    if (a.paso === 3) return esSuInterventor(o.kpi_id ?? null, kpis, yo, misRoles);
     return false;
   };
 
@@ -94,7 +96,7 @@ export function Bandeja(props: {
         <div>
           <p className="ojo">OCURRENCIAS · FALLAS CONOCIDAS Y 5W</p>
           <h1>Ocurrencias</h1>
-          <p className="sub">Cada falla con su plan de reacción: si funcionó se cierra, si no, se investiga con el 5W y sale el plan de acción.</p>
+          <p className="sub">Cada falla con su plan de reacción: si funcionó, el Interventor ABI de su KPI da el visto bueno y se cierra; si hay que mejorar el plan o no funcionó, se investiga con el 5W.</p>
         </div>
         {puede && (
           <div className="oc-acc">
@@ -114,7 +116,7 @@ export function Bandeja(props: {
           </button>
         )}
         <button type="button" className={"oc-kpi" + (filtro === "metoca" ? " on" : "")} onClick={() => setFiltro("metoca")}>
-          <span>Te toca</span><b>{mias.length}</b><small>5W en tu estación</small>
+          <span>Te toca</span><b>{mias.length}</b><small>5W o visto bueno en tu estación</small>
         </button>
         <button type="button" className={"oc-kpi" + (filtro === "investigacion" ? " on" : "")} onClick={() => setFiltro("investigacion")}>
           <span>En 5W</span><b>{enInv.length}</b><small>investigaciones abiertas</small>

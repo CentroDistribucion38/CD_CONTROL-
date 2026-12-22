@@ -5,15 +5,17 @@ import { useRouter } from "next/navigation";
 import { Selector } from "@/components/Selector";
 import { useAvisos } from "@/components/Aviso";
 import { usePedirTexto } from "@/components/PedirTexto";
-import { ROLES, diaCorto, type Area, type Cambio, type Falla, type Persona, type Reunion, type RolOc } from "@/modulos/ocurrencias/tipos";
-import { guardarFalla, guardarPersona, guardarReunion, proponerCambio, revisarCambio } from "../actions";
+import { ROLES, SQL_INTERVENTOR_KPI, diaCorto, type Area, type Cambio, type Falla, type Kpi, type Persona, type Reunion, type RolOc } from "@/modulos/ocurrencias/tipos";
+import { guardarFalla, guardarKpiInterventor, guardarPersona, guardarReunion, proponerCambio, revisarCambio } from "../actions";
 
 type Tab = "planes" | "aprobar" | "personas" | "reuniones";
 const sinTilde = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-export function Planes({ inicial, areas, fallas, reuniones, personas, usuarios, cambios, edita, propone, aprueba }: {
+export function Planes({ inicial, areas, fallas, reuniones, personas, usuarios, cambios, edita, propone, aprueba, kpis, faltaKpi }: {
   inicial: Tab; areas: Area[]; fallas: Falla[]; reuniones: Reunion[]; personas: Persona[]; usuarios: { id: string; nombre: string }[];
   cambios: Cambio[]; edita: boolean; propone: boolean; aprueba: boolean;
+  /** Los KPI de Gestión con su Interventor ABI. */
+  kpis: Kpi[]; faltaKpi: boolean;
 }) {
   const router = useRouter();
   const [avisar, avisos] = useAvisos();
@@ -183,6 +185,42 @@ export function Planes({ inicial, areas, fallas, reuniones, personas, usuarios, 
           <ul className="oc-nota" style={{ marginTop: 12, paddingLeft: 18 }}>
             {ROLES.map((r) => <li key={r.k}><b>{r.nombre}:</b> {r.que}.</li>)}
           </ul>
+        </section>
+      )}
+
+      {/* EL INTERVENTOR ABI DE CADA KPI: cuando una ocurrencia de ese KPI llega a su estación (visto bueno o validar el
+          5W), solo le aparece a esa persona. Sin asignar, le llega a cualquiera con el rol. */}
+      {tab === "personas" && (
+        <section className="oc-panel">
+          <header><h2>Interventor ABI por KPI</h2><small>A quién le llega cada ocurrencia según su KPI.</small></header>
+          {faltaKpi ? (
+            <p className="oc-aviso">Para asignar interventores falta correr <b>{SQL_INTERVENTOR_KPI}</b> en Supabase.</p>
+          ) : (
+            <div className="oc-tabla-caja">
+              <table className="oc-tabla">
+                <thead><tr><th>KPI</th><th>Interventor ABI</th></tr></thead>
+                <tbody>
+                  {kpis.map((k) => (
+                    <tr key={k.id}>
+                      <td><b>{k.codigo}</b><span className="sub">{k.nombre}</span></td>
+                      <td style={{ minWidth: 240 }}>
+                        {edita ? (
+                          <Selector valor={k.interventor_id ?? ""} ariaLabel={`Interventor ABI de ${k.codigo}`} vacio="Cualquiera con el rol"
+                                    onCambiar={(v) => correr(() => guardarKpiInterventor(k.id, v || null), v ? "Interventor asignado" : "El KPI queda para cualquier interventor")}
+                                    opciones={[{ valor: "", etiqueta: "Cualquiera con el rol" },
+                                      ...personas.filter((p) => p.roles.includes("interventor")).map((p) => ({ valor: p.id, etiqueta: p.nombre || p.usuario }))]} />
+                        ) : (personas.find((p) => p.id === k.interventor_id)?.nombre ?? "Cualquiera con el rol")}
+                      </td>
+                    </tr>
+                  ))}
+                  {kpis.length === 0 && <tr><td colSpan={2} className="oc-nota">No hay KPI activos en el Maestro de Gestión.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {!faltaKpi && !personas.some((p) => p.roles.includes("interventor")) && (
+            <p className="oc-nota" style={{ marginTop: 10 }}>Primero dale a alguien el rol <b>Interventor ABI</b> en la tabla de arriba; luego aparece aquí para escogerlo.</p>
+          )}
         </section>
       )}
 

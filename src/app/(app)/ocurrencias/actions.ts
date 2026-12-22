@@ -16,6 +16,8 @@ const msj = (m: string) => /does not exist|schema cache|Could not find/i.test(m)
   ? "Falta crear Ocurrencias en Supabase: corre supabase/migraciones/2026-12-ocurrencias.sql."
   : m;
 const limpio = (t: unknown, max = 2000) => String(t ?? "").replace(/\s+\n/g, "\n").trim().slice(0, max);
+const SQL_KPI = "supabase/migraciones/2026-12-ocurrencias-interventor-kpi.sql";
+const faltaKpi = (m: string) => /kpi_id|oc_kpi_interventor/.test(m) && /does not exist|schema cache|Could not find/i.test(m);
 const pasos = (p: unknown) => (Array.isArray(p) ? p : []).map((x) => limpio(x, 600)).filter(Boolean).slice(0, 15);
 
 type Resp = { ok?: boolean; error?: string };
@@ -40,6 +42,33 @@ async function ctx(ruta: string | null = RUTA): Promise<{ error: string } | Ctx>
   return { supabase, uid: user.id, nombre, manda: permisos.manda, roles, puede: permisos.puedeEditar };
 }
 
+/** EL KPI DE UN INDICADOR DE GESTIÓN: si ya es KPI, él mismo; si es un PI, su padre. */
+async function kpiDeIndicador(c: Ctx, indicadorId: string | null): Promise<string | null> {
+  if (!indicadorId) return null;
+  const { data } = await c.supabase.from("gestion_indicadores").select("id, tipo, padre_id").eq("id", indicadorId).maybeSingle();
+  if (!data) return null;
+  const x = data as { id: string; tipo: string | null; padre_id: string | null };
+  return String(x.tipo ?? "").toLowerCase() === "kpi" ? x.id : x.padre_id;
+}
+
+/** ¿Puede esta persona hacer lo del Interventor ABI en esta ocurrencia? Con KPI asignado, solo SU interventor. */
+async function puedeInterventor(c: Ctx, ocurrenciaId: string): Promise<string | null> {
+  if (c.manda) return null;
+  const { data: o, error } = await c.supabase.from("oc_ocurrencias").select("kpi_id").eq("id", ocurrenciaId).maybeSingle();
+  const kpi = error ? null : ((o as { kpi_id?: string | null } | null)?.kpi_id ?? null);
+  if (kpi) {
+    const { data: a, error: e2 } = await c.supabase.from("oc_kpi_interventor").select("interventor_id").eq("kpi_id", kpi).maybeSingle();
+    const asignado = e2 ? null : ((a as { interventor_id?: string } | null)?.interventor_id ?? null);
+    if (asignado) {
+      if (asignado === c.uid) return null;
+      const { data: p } = await c.supabase.from("perfiles").select("nombre, usuario").eq("id", asignado).maybeSingle();
+      const n = ((p as { nombre?: string; usuario?: string } | null)?.nombre || (p as { usuario?: string } | null)?.usuario || "el interventor asignado").trim();
+      return `Esta ocurrencia es del KPI que tiene asignado ${n}: solo esa persona la puede mover.`;
+    }
+  }
+  return c.roles.includes("interventor") ? null : "Este paso le toca al Interventor ABI.";
+}
+
 /* =====================================================================
    1. ABRIR LA OCURRENCIA (todo el paso de SPLAN en una sola llamada)
    ===================================================================== */
@@ -48,6 +77,8 @@ export async function crearOcurrencia(f: {
   descripcion: string; disparador_id: string | null;
   falla_id: string | null; falla_nueva: string | null;
   resultado: Resultado; investigar: boolean;
+  /** El KPI escogido a mano; si viene de un disparador, se saca solo de su indicador. */
+  kpi_id?: string | null;
   /** Cuando el plan se debe ajustar (o la falla es nueva): lo que se propone, que va a aprobación. */
   propuesta?: { plan: string[]; verificacion?: string; motivo: string; causa?: string } | null;
 }): Promise<Resp & { id?: string; codigo?: string }> {
@@ -59,8 +90,14 @@ export async function crearOcurrencia(f: {
   const nueva = f.resultado === "nueva";
   if (!nueva && !f.falla_id) return { error: "Escoge la falla conocida." };
   if (nueva && limpio(f.falla_nueva, 300).length < 4) return { error: "Escribe cuál es la falla nueva." };
-  /* Lo que no funcionó, o una falla nueva, se investiga siempre. */
-  const investigar = f.resultado === "no_funciono" || nueva ? true : !!f.investigar;
+  /* Lo que no funcionó, una falla nueva o un plan que hay que mejorar se investiga siempre. Lo que funcionó tal cual
+     no se cierra solo: va al visto bueno del Interventor ABI (etapa «abierta»), salvo que se pida investigarlo. */
+  const investigar = f.resultado === "no_funciono" || f.resultado === "ajustar" || nueva ? true : !!f.investigar;
+  let kpi_id: string | null = f.kpi_id || null;
+  if (f.disparador_id) {
+    const { data: d } = await c.supabase.from("gestion_disparadores").select("indicador_id").eq("id", f.disparador_id).maybeSingle();
+    kpi_id = (await kpiDeIndicador(c, (d as { indicador_id?: string } | null)?.indicador_id ?? null)) ?? kpi_id;
+  }
 
   let plan: string[] | null = null, version: number | null = null, falla: { fallo: string; causa: string; verificacion: string } | null = null;
   if (f.falla_id) {
@@ -75,17 +112,25 @@ export async function crearOcurrencia(f: {
     if (limpio(prop.motivo).length < 5) return { error: "Escribe por qué hay que ajustar el plan." };
   }
 
-  const { data: o, error: e1 } = await c.supabase.from("oc_ocurrencias").insert({
+  const fila = {
     fecha: f.fecha, turno: f.turno || null, area_id: f.area_id, proceso: f.proceso || null, equipo: limpio(f.equipo, 120) || null,
     descripcion, disparador_id: f.disparador_id || null,
     falla_id: f.falla_id || null, falla_nueva: nueva ? limpio(f.falla_nueva, 300) : null,
     plan_version: version, plan_aplicado: plan,
     resultado: f.resultado, investigar,
-    etapa: investigar ? "investigacion" : "cerrada",
-    cerrado_en: investigar ? null : new Date().toISOString(), cerrado_por: investigar ? null : c.uid,
+    etapa: investigar ? "investigacion" : "abierta",
+    ...(kpi_id ? { kpi_id } : {}),
     creado_por: c.uid, creado_nombre: c.nombre,
-  }).select("id, codigo").single();
-  if (e1) return { error: /oc_ocurrencias_disparador/.test(e1.message) ? "Ese disparador ya tiene su ocurrencia." : msj(e1.message) };
+  };
+  let { data: o, error: e1 } = await c.supabase.from("oc_ocurrencias").insert(fila).select("id, codigo").single();
+  /* Si todavía no se corrió el SQL del interventor por KPI, se guarda igual, sin el KPI. */
+  if (e1 && kpi_id && faltaKpi(e1.message)) {
+    const sinKpi: Record<string, unknown> = { ...fila }; delete sinKpi.kpi_id;
+    ({ data: o, error: e1 } = await c.supabase.from("oc_ocurrencias").insert(sinKpi).select("id, codigo").single());
+  }
+  if (!e1 && !o) return { error: "No se pudo guardar la ocurrencia." };
+  if (e1 || !o) return { error: /oc_ocurrencias_disparador/.test(e1?.message ?? "") ? "Ese disparador ya tiene su ocurrencia."
+    : msj(e1?.message ?? "") };
 
   /* EL CAMBIO DEL PLAN VA A APROBACIÓN: no cambia solo. */
   if ((f.resultado === "ajustar" && f.falla_id) || (nueva && prop && pasos(prop.plan).length)) {
@@ -223,7 +268,7 @@ export async function relevo(f: { id: string; que: "enviar" | "aprobar" | "devol
     }
     case "validar": {
       if (a.paso !== 3) return { error: "El 5W no está con el Interventor ABI." };
-      const e = deber("interventor"); if (e) return { error: e };
+      const e = await puedeInterventor(c, f.id); if (e) return { error: e };
       const cal = Math.round(Number(f.calificacion));
       if (!(cal >= 1 && cal <= 5)) return { error: "Califica el 5W de 1 a 5 estrellas." };
       a2 = 4; que = `Validó y calificó ${cal}/5`; extra = { calificacion: cal, calificado_por: c.uid, calificado_nombre: c.nombre, revision: null };
@@ -231,7 +276,7 @@ export async function relevo(f: { id: string; que: "enviar" | "aprobar" | "devol
     }
     case "reversar": {
       if (a.paso !== 3) return { error: "El 5W no está con el Interventor ABI." };
-      const e = deber("interventor"); if (e) return { error: e };
+      const e = await puedeInterventor(c, f.id); if (e) return { error: e };
       if (nota.length < 5) return { error: "Escribe qué está mal para que el Líder lo corrija." };
       a2 = 1; que = "Reversó al Líder OL"; extra = { revision: nota, calificacion: null, calificado_por: null, calificado_nombre: null };
       break;
@@ -253,6 +298,42 @@ export async function relevo(f: { id: string; que: "enviar" | "aprobar" | "devol
     if (e2) return { error: msj(e2.message) };
   }
   void estacion;
+  refrescar();
+  return { ok: true };
+}
+
+/**
+ * EL VISTO BUENO DEL INTERVENTOR ABI a una ocurrencia cuyo plan funcionó (etapa «abierta»): la cierra, o la manda a
+ * investigar con el 5W si ve que hay que mejorar. Solo el interventor del KPI de la ocurrencia (o quien manda).
+ */
+export async function vistoBueno(f: { id: string; que: "cerrar" | "investigar"; nota?: string }): Promise<Resp> {
+  const c = await ctx(); if ("error" in c) return c;
+  const { data: o, error } = await c.supabase.from("oc_ocurrencias").select("etapa, descripcion, creado_por, creado_nombre").eq("id", f.id).maybeSingle();
+  if (error) return { error: msj(error.message) };
+  if (!o) return { error: "Esa ocurrencia ya no está." };
+  if (o.etapa !== "abierta") return { error: "Esa ocurrencia ya no está esperando el visto bueno." };
+  const e = await puedeInterventor(c, f.id); if (e) return { error: e };
+  if (f.que === "investigar") {
+    const nota = limpio(f.nota, 1000);
+    if (nota.length < 5) return { error: "Escribe qué hay que mejorar para que se investigue." };
+    /* El 5W lo abre el Interventor, pero queda en manos de quien registró la ocurrencia (el Líder OL). */
+    const { data: ya } = await c.supabase.from("oc_analisis").select("ocurrencia_id").eq("ocurrencia_id", f.id).maybeSingle();
+    if (!ya) {
+      const { error: e1 } = await c.supabase.from("oc_analisis").insert({
+        ocurrencia_id: f.id, problema: o.descripcion, lider_id: o.creado_por, lider_nombre: o.creado_nombre,
+        actualizado_por: c.uid, revision: `Interventor ABI (${c.nombre}): ${nota}`,
+        relevos: [{ de: 0, a: 1, en: new Date().toISOString(), por: c.uid, nombre: c.nombre, nota, que: "El Interventor ABI la mandó a investigar" }],
+      });
+      if (e1) return { error: msj(e1.message) };
+    }
+    const { error: e3 } = await c.supabase.from("oc_ocurrencias").update({ investigar: true, etapa: "investigacion" }).eq("id", f.id);
+    if (e3) return { error: msj(e3.message) };
+    refrescar();
+    return { ok: true };
+  }
+  const { error: e2 } = await c.supabase.from("oc_ocurrencias")
+    .update({ etapa: "cerrada", cerrado_en: new Date().toISOString(), cerrado_por: c.uid }).eq("id", f.id).eq("etapa", "abierta");
+  if (e2) return { error: msj(e2.message) };
   refrescar();
   return { ok: true };
 }
@@ -399,6 +480,23 @@ export async function guardarPersona(usuario_id: string, roles: RolOc[]): Promis
     ? await c.supabase.from("oc_personas").upsert({ usuario_id, roles: rs, actualizado_en: new Date().toISOString() })
     : await c.supabase.from("oc_personas").delete().eq("usuario_id", usuario_id);
   if (error) return { error: msj(error.message) };
+  refrescar();
+  return { ok: true };
+}
+
+/** EL INTERVENTOR ABI DE UN KPI (null = se quita y queda para cualquiera con el rol). */
+export async function guardarKpiInterventor(kpi_id: string, interventor_id: string | null): Promise<Resp> {
+  const c = await ctx("/ocurrencias/planes"); if ("error" in c) return c;
+  if (!kpi_id) return { error: "Falta el KPI." };
+  if (interventor_id) {
+    const { data: p } = await c.supabase.from("oc_personas").select("roles").eq("usuario_id", interventor_id).maybeSingle();
+    const rs = ((p as { roles?: RolOc[] } | null)?.roles ?? []) as RolOc[];
+    if (!rs.includes("interventor")) return { error: "Esa persona no tiene el rol de Interventor ABI. Dáselo primero en Personas y roles." };
+  }
+  const { error } = interventor_id
+    ? await c.supabase.from("oc_kpi_interventor").upsert({ kpi_id, interventor_id, actualizado_en: new Date().toISOString(), actualizado_por: c.uid })
+    : await c.supabase.from("oc_kpi_interventor").delete().eq("kpi_id", kpi_id);
+  if (error) return { error: faltaKpi(error.message) ? `Falta correr ${SQL_KPI} en Supabase.` : msj(error.message) };
   refrescar();
   return { ok: true };
 }

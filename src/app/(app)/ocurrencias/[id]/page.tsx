@@ -24,7 +24,7 @@ export default async function PaginaOcurrencia({ params }: { params: Promise<{ i
       falla={o.falla_id ? d.fallas.find((f) => f.id === o.falla_id) ?? null : null}
       area={d.areas.find((x) => x.id === o.area_id)?.nombre ?? null}
       usuarios={d.usuarios} reuniones={d.reuniones.filter((r) => r.activo).map((r) => r.nombre)}
-      misRoles={d.misRoles} yo={d.yo} puede={p.puedeEditar("/ocurrencias")} manda={p.manda}
+      misRoles={d.misRoles} yo={d.yo} puede={p.puedeEditar("/ocurrencias")} manda={p.manda} kpis={d.kpis}
     />
   );
 }
