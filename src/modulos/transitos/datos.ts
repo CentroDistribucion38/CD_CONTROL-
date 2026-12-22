@@ -162,3 +162,19 @@ export async function leerEntregasZltic(): Promise<{ entregas: string[]; conAg40
   const conAg40 = [...new Set(filas.filter((f) => (f as { ag40_en?: string | null }).ag40_en).map((f) => f.entrega))];
   return { entregas, conAg40 };
 }
+
+/** Lo justo para cruzar con el T1: cada posición en tránsito con su novedad, y el id de «Pendiente ingreso SAP». */
+export async function leerParaT1(): Promise<{ filas: import("./t1").TransitoT1[]; pendienteId: string | null; tipos: { id: string; nombre: string }[] }> {
+  const sb = await createClient();
+  const [r, t] = await Promise.all([
+    todas<import("./t1").TransitoT1>((d, h) => sb.from("v_tr_transitos").select("entrega, pos, placa, cd, fecha_sm, tipo_id, tipo, causal_id, causal, observacion").order("entrega").order("pos").order("id").range(d, h)),
+    sb.from("tr_tipos").select("id, nombre, activo, orden").order("orden").order("nombre"),
+  ]);
+  const limpio = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, "");
+  const tipos = ((t.data ?? []) as { id: string; nombre: string; activo: boolean }[]).filter((x) => x.activo !== false).map(({ id, nombre }) => ({ id, nombre }));
+  const pend = tipos.find((x) => limpio(x.nombre).startsWith("pendienteingreso"));
+  /* Una vez cada posición (la vista puede traer varias filas por posición si hay varios lotes). */
+  const vistas = new Set<string>();
+  const filas = (r.error ? [] : r.data).filter((f) => { const k = `${f.entrega}|${f.pos}`; if (vistas.has(k)) return false; vistas.add(k); return true });
+  return { filas, pendienteId: pend?.id ?? null, tipos };
+}

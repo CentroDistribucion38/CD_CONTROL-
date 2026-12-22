@@ -10,6 +10,8 @@ import { leerMb51, leerZcr1, leerZexi, leerZltic, type FilaMb51, type FilaZcr1, 
 import type { CargaTr } from "@/modulos/transitos/datos";
 import { ordenTransito, posNum } from "@/modulos/transitos/orden";
 import { CopiarEntregas, IconoEntregas } from "../CopiarEntregas";
+import { TarjetaT1 } from "./CruceT1";
+import type { TransitoT1 } from "@/modulos/transitos/t1";
 
 /**
  * TRÁNSITOS · CARGAR LAS TRES TRANSACCIONES.
@@ -72,10 +74,12 @@ const INFO: Record<Tipo, { nombre: string; modo: string; reemplaza: boolean; que
 /** Las tarjetas en el orden del proceso: la MB51 va de última (se pide en SAP con las entregas de la ZLTIC ya cargada). */
 const ORDEN: Tipo[] = ["zltic", "zcr1", "zexi", "mb51"];
 
-export function Cargar({ cargas, actuales, entregas, conAg40, puedeEditar }: {
+export function Cargar({ cargas, actuales, entregas, conAg40, puedeEditar, t1, puedeNovedad }: {
   cargas: CargaTr[]; actuales: { zltic: number; zcr1: number; zexi: number; mb51: number | null; ultimaZcr1: string | null };
   /** Las entregas de la ZLTIC de hoy (para copiarlas a la MB51) y cuáles ya tienen entrada al AG40. */
   entregas: string[]; conAg40: string[]; puedeEditar: boolean;
+  /** Para el cruce con Tiempos T1: los tránsitos con su novedad y quién puede poner novedades. */
+  t1: { filas: TransitoT1[]; pendienteId: string | null; tipos: { id: string; nombre: string }[] }; puedeNovedad: boolean;
 }) {
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
@@ -249,6 +253,8 @@ export function Cargar({ cargas, actuales, entregas, conAg40, puedeEditar }: {
       {!puedeEditar && <p className="fe-vacio">Puedes ver lo cargado, pero tu rol no puede subir archivos.</p>}
 
       {puedeEditar && !previa && <p className="tr-ayuda">Si SAP te la baja en partes, escógelas todas juntas (Ctrl+clic) o ve agregando: se juntan y lo repetido entra una sola vez.</p>}
+
+      {!previa && <TarjetaT1 transitos={t1.filas} pendienteId={t1.pendienteId} tipos={t1.tipos} puedeEditar={puedeNovedad} avisar={avisar} />}
 
       {previa && <Vista previa={previa} cargando={cargando} cargar={cargar} cancelar={() => setPrevia(null)} entregas={entregas}
                         quitarParte={(i) => armar(previa.tipo, (previa.partes as Parte<unknown>[]).filter((_, j) => j !== i))} />}
