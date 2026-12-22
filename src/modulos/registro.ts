@@ -625,11 +625,11 @@ export const MODULOS: Modulo[] = [
     nombre: "Gestión",
     eyebrow: "INDICADORES Y DISPAROS",
     descripcion:
-      "KPI, PI y meta por turno. Cuando un indicador se desvía salta el disparador, y de ahí nace el 5 Why, el plan de acción y su cierre.",
+      "KPI, PI y meta por turno. Cuando un indicador se desvía salta el disparador y de ahí nace la ocurrencia: falla conocida, plan de reacción, 5W en relevo y plan de acción.",
     /* Ámbar de la casa: es el módulo de la reunión de turno, donde se mira cómo va el día. */
     acento: "#B7791F",
     fondo: "#FBF1DD",
-    etiquetas: ["KPI · PI · Meta", "Disparador por turno"],
+    etiquetas: ["KPI · PI · Meta", "Disparador por turno", "Ocurrencias y 5W"],
     imagen: "/modulos/gestion.jpg",
     ruta: "/gestion",
     entrada: "/gestion",
@@ -647,33 +647,16 @@ export const MODULOS: Modulo[] = [
       { nombre: "Mapa de procesos", ruta: "/gestion/procesos" },
       { nombre: "Resultado por turno", ruta: "/gestion/resultados" },
       { nombre: "Disparadores", ruta: "/gestion/disparadores" },
+      /* OCURRENCIAS, DENTRO DE GESTIÓN: del disparador nace la ocurrencia (falla conocida → plan de reacción → ¿funcionó?
+         → 5W en relevo). Va como subgrupo justo después de Disparadores, que es de donde sale; sus direcciones siguen
+         siendo /ocurrencias/… para no perder los permisos ya dados. «Nueva ocurrencia» se abre desde la bandeja. */
+      { nombre: "Bandeja", ruta: "/ocurrencias", grupo: "Ocurrencias" },
+      { nombre: "Acciones", ruta: "/ocurrencias/acciones", grupo: "Ocurrencias" },
+      { nombre: "Tendencias", ruta: "/ocurrencias/tendencias", grupo: "Ocurrencias" },
+      { nombre: "Fallas conocidas", ruta: "/ocurrencias/planes", grupo: "Ocurrencias" },
       { nombre: "Maestro", ruta: "/gestion/maestro" },
       /* IMPORTAR: la carga masiva desde Excel (procesos, indicadores, metas, disparadores y resultados). Va después del Maestro: es la forma rápida de llenarlo. */
       { nombre: "Importar", ruta: "/gestion/importar" },
-    ],
-  },
-  {
-    id: "ocurrencias",
-    nombre: "Ocurrencias",
-    eyebrow: "FALLAS CONOCIDAS Y 5W",
-    descripcion:
-      "Cada falla con su plan de reacción: si funcionó se cierra, si no se investiga con el 5W en relevo (Líder OL → Coordinador OL → Interventor ABI) y sale el plan de acción.",
-    /* Naranja de alerta, no rojo: una ocurrencia no es una mala noticia, es algo que se atiende. */
-    acento: "#D97706",
-    fondo: "#FEF3E2",
-    etiquetas: ["Plan de reacción", "5W en relevo"],
-    imagen: "/modulos/ocurrencias.jpg",
-    ruta: "/ocurrencias",
-    entrada: "/ocurrencias",
-    activo: true,
-    /* EL ORDEN DEL PROCESO: se registra y se atiende la ocurrencia, se siguen las acciones, se mira la tendencia,
-       y el maestro de planes cierra porque no es un paso: es donde se parametriza. «Nueva ocurrencia» se abre
-       desde la bandeja (usa el permiso de Ocurrencias). */
-    secciones: [
-      { nombre: "Ocurrencias", ruta: "/ocurrencias" },
-      { nombre: "Acciones", ruta: "/ocurrencias/acciones" },
-      { nombre: "Tendencias", ruta: "/ocurrencias/tendencias" },
-      { nombre: "Planes de reacción", ruta: "/ocurrencias/planes" },
     ],
   },
   {
