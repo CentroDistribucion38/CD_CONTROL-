@@ -110,7 +110,10 @@ function CruceT1({ archivo, lectura, transitos, pendienteId, tipos, cerrar, avis
 
   useEffect(() => {
     caja.current?.focus();
-    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape" && !guardando) cerrar() };
+    const tecla = (e: KeyboardEvent) => {
+      /* Con la confirmación abierta, Escape solo la cierra a ella. */
+      if (e.key === "Escape" && !guardando && document.querySelectorAll(".cf-velo").length < 2) cerrar();
+    };
     window.addEventListener("keydown", tecla);
     return () => window.removeEventListener("keydown", tecla);
   }, [cerrar, guardando]);
@@ -171,7 +174,6 @@ function CruceT1({ archivo, lectura, transitos, pendienteId, tipos, cerrar, avis
 
   return (
     <>
-    {dialogo}
     <div className="cf-velo" role="dialog" aria-modal="true" aria-labelledby="tr-t1-titulo" onClick={(e) => { if (e.target === e.currentTarget && !guardando) cerrar() }}>
       <div className="cf-caja tr-toolbox tr-t1m" ref={caja} tabIndex={-1}>
         <p className="tr-tb-ojo">TIEMPOS T1 · CRUCE CON TRÁNSITOS</p>
@@ -261,6 +263,9 @@ function CruceT1({ archivo, lectura, transitos, pendienteId, tipos, cerrar, avis
         </div>
       </div>
     </div>
+    {/* La confirmación va DESPUÉS del cruce: las dos ventanas usan el mismo velo y la que va de último queda encima.
+        Antes iba primero y quedaba escondida detrás: «Guardar» parecía no hacer nada. */}
+    {dialogo}
     </>
   );
 }
