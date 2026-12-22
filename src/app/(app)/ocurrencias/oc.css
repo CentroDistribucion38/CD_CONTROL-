@@ -274,3 +274,8 @@ button.oc-kpi:hover, button.oc-kpi.on { background: var(--oc-amb-suave) }
   .oc-barra .der { margin-left: 0 } .oc-barra .der .oc-bt { flex: 1 }
   .oc-tabla .ocultar-cel { display: none }
 }
+/* Lo del paso 1 a la vista (lo que vino del disparador), con su «Cambiar». */
+.oc .oc-ya { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; margin: 0 0 12px; padding: 10px 14px;
+  background: var(--fe-papel, #fff); border: 1px solid var(--fe-linea); border-left: 4px solid var(--fe-acento); font-size: 13px }
+.oc .oc-ya .txt { color: var(--fe-gris); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+@media (max-width: 640px) { .oc .oc-ya { grid-template-columns: 1fr } .oc .oc-ya .txt { white-space: normal } }

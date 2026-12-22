@@ -9,7 +9,14 @@ import { turnoDeHora, type Area, type Falla, type Kpi, type Resultado, type Turn
 import { crearOcurrencia } from "../actions";
 
 export type Estad = { veces: number; investigadas: number; cerradas: number };
-export type DeDisparador = { id: string; fecha: string; turno: string | null; proceso: string | null; texto: string; kpi_id: string | null };
+export type DeDisparador = {
+  id: string; fecha: string; turno: string | null; proceso: string | null; texto: string; kpi_id: string | null;
+  /** El área del plan de reacción que ya se usó antes para este mismo indicador (si hay). */
+  area_id?: string | null;
+};
+const norm = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+/** «Turno A» se queda igual; «A» se lee «Turno A» (nunca «Turno Turno A»). */
+const nomTurno = (t: string) => (/^turno\b/i.test(t.trim()) ? t.trim() : `Turno ${t.trim()}`);
 
 const sinTilde = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const P = (v: number) => `${String(Math.round(v * 10) / 10).replace(".", ",")} %`;
@@ -30,10 +37,20 @@ export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp, kpis,
   const [avisar, avisos] = useAvisos();
   const [guardando, iniciar] = useTransition();
 
-  const [paso, setPaso] = useState(1);
+  /* DEL DISPARADOR SE TOMA TODO LO QUE YA SE SABE: fecha, turno, proceso, KPI, qué pasó y el área del plan de reacción
+     (la que ya se usó para este indicador, o la que se llama como su KPI). Si con eso ya está completo el paso 1, se
+     arranca directo en las fallas conocidas; el paso 1 sigue disponible para cambiar algo. */
+  const areaDisp = (() => {
+    if (!disp) return "";
+    if (disp.area_id && areas.some((a) => a.id === disp.area_id)) return disp.area_id;
+    const k = kpis.find((x) => x.id === disp.kpi_id);
+    const a = k ? areas.find((x) => norm(x.nombre) === norm(k.nombre) || norm(x.id) === norm(k.nombre)) : null;
+    return a && fallas.some((f) => f.area_id === a.id) ? a.id : "";
+  })();
+  const [paso, setPaso] = useState(disp && areaDisp ? 2 : 1);
   const [fecha, setFecha] = useState(disp?.fecha ?? hoy);
   const [turno, setTurno] = useState(disp?.turno ?? turnoDeHora(turnos) ?? "");
-  const [area, setArea] = useState("");
+  const [area, setArea] = useState(areaDisp);
   const [proceso, setProceso] = useState(disp?.proceso ?? "");
   const [equipo, setEquipo] = useState("");
   /* EL KPI: del disparador sale solo (el PI → su KPI); a mano se escoge. De él sale el Interventor ABI. */
@@ -141,7 +158,7 @@ export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp, kpis,
         <div>
           <p className="ojo">OCURRENCIAS · NUEVA</p>
           <h1>Nueva ocurrencia</h1>
-          <p className="sub">{disp ? <>Viene de un disparador de Gestión del <b>{disp.fecha}</b>. Lo que ya se sabía quedó lleno.</> : "Dónde pasó, cuál falla fue y si el plan de reacción funcionó."}</p>
+          <p className="sub">{disp ? <>Viene de un disparador de Gestión del <b>{disp.fecha}</b>. Dónde y qué pasó se tomó del disparador{areaDisp ? "" : ": solo falta escoger el área del plan de reacción"}.</> : "Dónde pasó, cuál falla fue y si el plan de reacción funcionó."}</p>
         </div>
         <div className="oc-acc"><Link href="/ocurrencias" className="oc-bt plano">Cancelar</Link></div>
       </section>
@@ -164,7 +181,7 @@ export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp, kpis,
               <input type="date" value={fecha} max={hoy} onChange={(e) => setFecha(e.target.value)} /></label>
             <div className="oc-campo"><span>Turno</span>
               <Selector valor={turno} onCambiar={setTurno} vacio="Sin turno" ariaLabel="Turno"
-                        opciones={[{ valor: "", etiqueta: "Sin turno" }, ...turnos.map((t) => ({ valor: t.nombre, etiqueta: `Turno ${t.nombre}`, nota: `${t.hora_ini.slice(0, 5)}–${t.hora_fin.slice(0, 5)}` }))]} /></div>
+                        opciones={[{ valor: "", etiqueta: "Sin turno" }, ...turnos.map((t) => ({ valor: t.nombre, etiqueta: nomTurno(t.nombre), nota: `${t.hora_ini.slice(0, 5)}–${t.hora_fin.slice(0, 5)}` }))]} /></div>
             <div className="oc-campo"><span>Proceso <small>(dónde pasó)</small></span>
               <Selector valor={proceso} onCambiar={setProceso} vacio="Escoge el proceso" ariaLabel="Proceso"
                         opciones={procesos.map((p) => ({ valor: p, etiqueta: p }))} /></div>
@@ -180,7 +197,7 @@ export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp, kpis,
                   const n = fallas.filter((f) => f.area_id === a.id).length;
                   return (
                     <button key={a.id} type="button" role="radio" aria-checked={area === a.id} className={"oc-chip" + (area === a.id ? " on" : "")}
-                            onClick={() => { setArea(a.id); setFallaId(null) }} disabled={n === 0} title={n === 0 ? "Esta área todavía no tiene fallas conocidas" : undefined}>
+                            onClick={() => { setArea(a.id); setFallaId(null); if (disp && descripcion.trim().length >= 5 && fecha) setPaso(2) }} disabled={n === 0} title={n === 0 ? "Esta área todavía no tiene fallas conocidas" : undefined}>
                       {a.nombre} <i>{n}</i>
                     </button>
                   );
@@ -194,6 +211,15 @@ export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp, kpis,
               <small className="cuenta">{descripcion.length}/1500</small></label>
           </div>
         </section>
+      )}
+
+      {/* LO DEL PASO 1, A LA VISTA: lo que vino lleno del disparador, con su «Cambiar». */}
+      {paso > 1 && (
+        <div className="oc-ya">
+          <span><b>{fecha}</b>{turno ? ` · ${nomTurno(turno)}` : ""}{proceso ? ` · ${proceso}` : ""}{kpiSel ? ` · ${kpiSel.codigo} ${kpiSel.nombre}` : ""} · área <b>{nomArea}</b></span>
+          <span className="txt">{descripcion}</span>
+          <button type="button" className="oc-bt plano chico" onClick={() => setPaso(1)} disabled={guardando}>Cambiar</button>
+        </div>
       )}
 
       {paso === 2 && (

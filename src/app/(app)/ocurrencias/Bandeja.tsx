@@ -173,7 +173,7 @@ export function Bandeja(props: {
                 return (
                   <tr key={o.id} className="fila" onClick={() => router.push(`/ocurrencias/${o.id}`)}>
                     <td><Link href={`/ocurrencias/${o.id}`} className="cod" onClick={(e) => e.stopPropagation()}>{o.codigo}</Link>
-                      <span className="sub">{diaCorto(o.fecha)}{o.turno ? ` · turno ${o.turno}` : ""}</span></td>
+                      <span className="sub">{diaCorto(o.fecha)}{o.turno ? ` · ${/^turno\b/i.test(o.turno) ? o.turno.toLowerCase() : `turno ${o.turno}`}` : ""}</span></td>
                     <td><span className="fallo">{f ? f.fallo : o.falla_nueva ?? "—"}</span>
                       <span className="sub">{f ? f.causa : o.falla_nueva ? "Falla nueva" : ""}</span></td>
                     <td className="ocultar-cel">{nomArea.get(o.area_id ?? "") ?? "—"}<span className="sub">{o.proceso ?? ""}</span></td>
