@@ -527,3 +527,5 @@
   color: var(--gs-rojo); border: 1px solid currentColor; background: var(--fe-papel); text-decoration: none; white-space: nowrap }
 .gs .tb-oc.cerrada { color: var(--gs-verde) } .gs .tb-oc.abierta { color: #8a5a00 }
 .gs .tb-oc:hover { background: color-mix(in srgb, currentColor 10%, var(--fe-papel)) }
+.gs .tb-o .tb-sub { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 400; color: var(--fe-gris) }
+.gs .tb-o td .mal { color: var(--gs-rojo); font-weight: 700 }

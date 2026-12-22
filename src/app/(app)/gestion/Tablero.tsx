@@ -45,12 +45,22 @@ export function estado5w(d: Disparador, a?: Analisis | null): { t: string; c: st
 
 type Hoja = "tablero" | "plan";
 
-export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, resultados, disparadores, analisis, acciones, faltaSql, puedeIndicador, puedeCapturar, puede5w, areasRoturas, enOcurrencias = {}, puedeOc = false }: {
+/** Una ocurrencia como se ve en el tablero: su código, etapa, falla y lo que pasó con el plan de reacción. */
+export type OcTablero = {
+  id: string; codigo: string; etapa: string; fecha: string; turno: string | null; proceso: string | null;
+  resultado: string | null; falla: string | null; descripcion: string;
+};
+const RESULTADO_OC: Record<string, string> = { funciono: "El plan funcionó", ajustar: "Funcionó, hay que mejorar el plan", no_funciono: "El plan no funcionó", nueva: "Falla nueva" };
+const ETAPA_OC: Record<string, string> = { abierta: "Visto bueno ABI", investigacion: "En 5W", cerrada: "Cerrada" };
+
+export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, resultados, disparadores, analisis, acciones, faltaSql, puedeIndicador, puedeCapturar, puede5w, areasRoturas, enOcurrencias = {}, ocSueltas = [], puedeOc = false }: {
   d: string; h: string; hoy: string; maxDias: number;
   turnos: Turno[]; procesos: Proceso[]; indicadores: Indicador[]; resultados: Resultado[]; disparadores: Disparador[];
   analisis: Analisis[]; acciones: Accion[]; faltaSql: boolean; puedeIndicador: boolean; puedeCapturar: boolean; puede5w: boolean; areasRoturas: string[];
   /** Los disparadores que ya tienen su ocurrencia en el módulo Ocurrencias (id, código y etapa). */
-  enOcurrencias?: Record<string, { id: string; codigo: string; etapa: string }>; puedeOc?: boolean;
+  enOcurrencias?: Record<string, OcTablero>; puedeOc?: boolean;
+  /** Las ocurrencias abiertas sin disparador (a mano), de estas fechas o todavía abiertas. */
+  ocSueltas?: OcTablero[];
 }) {
   const router = useRouter();
   const [hoja, setHoja] = useState<Hoja>("tablero");
@@ -174,11 +184,14 @@ export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, res
     .filter((x) => enArea(indPorId.get(x.indicador_id)) && ((x.fecha >= d && x.fecha <= h) || x.estado === "activo"))
     .sort((a, b) => (a.estado === "activo") === (b.estado === "activo") ? b.fecha.localeCompare(a.fecha) || b.creado_en.localeCompare(a.creado_en) : a.estado === "activo" ? -1 : 1),
   [disparadores, indPorId, d, h, area]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* LAS OCURRENCIAS A MANO (sin disparador), del área que se mira. */
+  const nomArea = area === "todas" || area === "ninguna" ? null : procesos.find((p) => p.id === area)?.nombre ?? null;
+  const sueltas = ocSueltas.filter((o) => area === "todas" || (nomArea && (o.proceso ?? "").toLowerCase() === nomArea.toLowerCase()));
   /* La marca roja del renglón: disparador abierto cuya ocurrencia (si tiene) no se ha cerrado. */
   const activos = useMemo(() => new Set(disparadores.filter((x) => x.estado === "activo" && enOcurrencias[x.id]?.etapa !== "cerrada").map((x) => x.indicador_id)), [disparadores, enOcurrencias]);
   /* LA OCURRENCIA DEL INDICADOR, en su renglón: la más reciente de las de estas fechas (o la que siga abierta). */
   const ocDeInd = useMemo(() => {
-    const m = new Map<string, { id: string; codigo: string; etapa: string }>();
+    const m = new Map<string, OcTablero>();
     for (const x of ocurrencias) { const oc = enOcurrencias[x.id]; if (oc && !m.has(x.indicador_id)) m.set(x.indicador_id, oc) }
     return m;
   }, [ocurrencias, enOcurrencias]);
@@ -375,13 +388,13 @@ export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, res
           {/* EL FLUJO (plan de reacción → causa → 5 porqués → plan de acción) SE MUDÓ AL MÓDULO OCURRENCIAS: cada
              disparador se resuelve allá con su falla conocida y su plan de reacción, y si no funcionó, con el 5W. */}
           <section className="tb-ocu" id="ocurrencias">
-            <h2>Ocurrencias <b>{ocurrencias.length}</b><small>disparadores que saltaron en estas fechas, y los que siguen abiertos</small></h2>
-            {!ocurrencias.length ? (
+            <h2>Ocurrencias <b>{ocurrencias.length + sueltas.length}</b><small>lo que saltó en estas fechas, lo que sigue abierto y las ocurrencias registradas a mano</small></h2>
+            {!ocurrencias.length && !sueltas.length ? (
               <p className="gs-vacio">Nada saltó en estas fechas.</p>
             ) : (
               <div className="tb-scroll">
                 <table className="tb-o">
-                  <thead><tr><th>Indicador</th><th>Cuándo</th><th>Valor vs meta</th><th>Regla</th><th>5W</th><th /></tr></thead>
+                  <thead><tr><th>Indicador</th><th>Cuándo</th><th>Valor vs meta</th><th>Ocurrencia</th><th>Estado</th><th /></tr></thead>
                   <tbody>
                     {ocurrencias.map((o) => {
                       const i = indPorId.get(o.indicador_id), t = o.turno_id ? turnoPorId.get(o.turno_id) : undefined;
@@ -390,10 +403,12 @@ export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, res
                         <tr key={o.id} className={o.estado}>
                           <td><b>{i?.codigo ?? "—"}</b> {i?.nombre ?? "Indicador eliminado"}</td>
                           <td className="nw">{ddmm(o.fecha)}{t ? ` · turno ${corto(t.nombre)}` : ""}</td>
-                          <td className="nw mal">{i ? conUnidad(o.valor, i) : o.valor} · meta {o.meta ?? "—"}</td>
-                          <td>{o.regla ?? "—"}</td>
+                          <td className="nw"><span className="mal">{i ? conUnidad(o.valor, i) : o.valor} · meta {o.meta ?? "—"}</span><small className="tb-sub">{o.regla ?? ""}</small></td>
+                          <td>{oc ? (
+                            <><b>{oc.codigo}</b> · {oc.falla ?? "Sin falla"}<small className="tb-sub">{oc.resultado ? RESULTADO_OC[oc.resultado] ?? oc.resultado : ""}</small></>
+                          ) : <span className="tb-sub">Sin ocurrencia todavía</span>}</td>
                           <td>{oc
-                            ? <span className={"tb-pill " + (oc.etapa === "cerrada" ? "ok" : "va")}>{oc.etapa === "cerrada" ? "Cerrada" : oc.etapa === "anulada" ? "Anulada" : "En Ocurrencias"}</span>
+                            ? <span className={"tb-pill " + (oc.etapa === "cerrada" ? "ok" : "va")}>{ETAPA_OC[oc.etapa] ?? "En Ocurrencias"}</span>
                             : <span className={"tb-pill " + e.c}>{e.t}</span>}</td>
                           <td className="nw">
                             {oc ? (
@@ -410,6 +425,16 @@ export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, res
                         </tr>
                       );
                     })}
+                    {sueltas.map((oc) => (
+                      <tr key={"oc" + oc.id}>
+                        <td><b>Sin disparador</b> {oc.proceso ?? ""}<small className="tb-sub">{oc.descripcion}</small></td>
+                        <td className="nw">{ddmm(oc.fecha)}{oc.turno ? ` · ${oc.turno.toLowerCase()}` : ""}</td>
+                        <td className="nw">—</td>
+                        <td><b>{oc.codigo}</b> · {oc.falla ?? "Sin falla"}<small className="tb-sub">{oc.resultado ? RESULTADO_OC[oc.resultado] ?? oc.resultado : ""}</small></td>
+                        <td><span className={"tb-pill " + (oc.etapa === "cerrada" ? "ok" : "va")}>{ETAPA_OC[oc.etapa] ?? "En Ocurrencias"}</span></td>
+                        <td className="nw"><Link className="btn plano" href={`/ocurrencias/${oc.id}`}>Ver {oc.codigo}</Link></td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>

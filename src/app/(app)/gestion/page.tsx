@@ -7,7 +7,7 @@ import { leerAnalisis, leerGestion } from "@/modulos/gestion/datos";
 import { procesos as procesosRoturas } from "@/modulos/roturas/datos";
 import { hoyBogota, inicioPeriodo, sumarDias } from "@/modulos/gestion/semaforo";
 import { Falta } from "./comunes";
-import { Tablero } from "./Tablero";
+import { Tablero, type OcTablero } from "./Tablero";
 
 export const dynamic = "force-dynamic";
 
@@ -39,10 +39,25 @@ export default async function GestionTablero({ searchParams }: { searchParams: P
     procesosRoturas().catch(() => []),
   ]);
   /* Los disparadores que ya se resolvieron en el módulo Ocurrencias. Si su SQL no se ha corrido, no hay ninguno. */
-  const enOc: Record<string, { id: string; codigo: string; etapa: string }> = {};
+  /* Con su falla y lo que pasó con el plan, para verlas en el tablero. Las que se abrieron sin disparador también salen
+     (las de estas fechas y las que siguen abiertas). */
+  const enOc: Record<string, OcTablero> = {};
+  const ocSueltas: OcTablero[] = [];
   {
-    const { data: oc } = await (await createClient()).from("oc_ocurrencias").select("id, codigo, etapa, disparador_id").not("disparador_id", "is", null).neq("etapa", "anulada").limit(2000);
-    for (const x of (oc ?? []) as { id: string; codigo: string; etapa: string; disparador_id: string }[]) enOc[x.disparador_id] = { id: x.id, codigo: x.codigo, etapa: x.etapa };
+    const sb = await createClient();
+    const [{ data: oc }, { data: fa }] = await Promise.all([
+      sb.from("oc_ocurrencias").select("id, codigo, etapa, disparador_id, fecha, turno, proceso, resultado, falla_id, falla_nueva, descripcion").neq("etapa", "anulada").limit(3000),
+      sb.from("oc_fallas").select("id, fallo").limit(5000),
+    ]);
+    const fallo = new Map(((fa ?? []) as { id: string; fallo: string }[]).map((x) => [x.id, x.fallo]));
+    type Fila = { id: string; codigo: string; etapa: string; disparador_id: string | null; fecha: string; turno: string | null; proceso: string | null;
+      resultado: string | null; falla_id: string | null; falla_nueva: string | null; descripcion: string };
+    for (const x of (oc ?? []) as Fila[]) {
+      const o: OcTablero = { id: x.id, codigo: x.codigo, etapa: x.etapa, fecha: x.fecha, turno: x.turno, proceso: x.proceso, resultado: x.resultado,
+        falla: (x.falla_id ? fallo.get(x.falla_id) : null) ?? x.falla_nueva ?? null, descripcion: x.descripcion };
+      if (x.disparador_id) enOc[x.disparador_id] = o;
+      else if ((x.fecha >= d && x.fecha <= h) || x.etapa !== "cerrada") ocSueltas.push(o);
+    }
   }
   if (datos.error) return <Falta ojo="GESTIÓN · TABLERO" falta={datos.falta} error={datos.error} />;
 
@@ -57,7 +72,7 @@ export default async function GestionTablero({ searchParams }: { searchParams: P
         puedeCapturar={permisos.puedeEditar("/gestion/resultados")}
         areasRoturas={deRoturas.map((p) => p.nombre)}
         puede5w={permisos.puedeEditar("/gestion/disparadores")}
-        enOcurrencias={enOc} puedeOc={permisos.puedeEditar("/ocurrencias")}
+        enOcurrencias={enOc} ocSueltas={ocSueltas} puedeOc={permisos.puedeEditar("/ocurrencias")}
       />
     </div>
   );
