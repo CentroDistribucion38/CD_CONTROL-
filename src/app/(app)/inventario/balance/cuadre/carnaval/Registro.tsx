@@ -423,7 +423,20 @@ export function Registro({ productos, corte, hoy, puedeEditar, movimientos, sald
                 {c.ausentes.length > 0 && <span className="alerta"><b>{c.ausentes.length}</b> ya cargadas que hoy no vienen</span>}
                 {c.sinProducto.length > 0 && <span className="alerta"><b>{c.sinProducto.reduce((t, x) => t + x.n, 0)}</b> sin código en Carnaval</span>}
                 {lect && lect.omitidas.otraBodega + lect.omitidas.invalidas > 0 && <span>{lect.omitidas.otraBodega} de otra bodega · {lect.omitidas.invalidas} incompletas</span>}
+                {lect?.corregidas && lect.corregidas.length > 0 && <span className="alerta"><b>{lect.corregidas.length}</b> fechas corregidas al leer</span>}
               </div>
+
+              {lect?.corregidas && lect.corregidas.length > 0 && (
+                <details className="cv-corregidas">
+                  <summary>Fechas que venían con el año o el mes mal en el archivo y se leyeron corregidas ({lect.corregidas.length})</summary>
+                  <div className="cv-tabla-cont"><table className="cv-tabla">
+                    <thead><tr><th>Remisión · placa</th><th>En el archivo</th><th /><th>Se toma</th></tr></thead>
+                    <tbody>{lect.corregidas.map((x, i) => (
+                      <tr key={i}><td>{x.remision} · {x.placa}</td><td>{x.antes}</td><td className="cv-flecha">→</td><td><b>{x.queda}</b></td></tr>
+                    ))}</tbody>
+                  </table></div>
+                </details>
+              )}
 
               {c.cambiadas.length > 0 && (
                 <div>
