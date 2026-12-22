@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useAvisos } from "@/components/Aviso";
 import {
   conUnidad, diaCorto, etapaDe,
@@ -14,6 +15,8 @@ import { cerrarDisparador, guardarAccion, guardarAnalisis, marcarAccion, quitarA
 import { CampoFecha } from "@/components/CampoFecha";
 type Vista = "pendientes" | "analisis" | "cerrados" | "todos";
 const ETAPA: Record<Etapa, string> = { pendiente: "Pendiente", analisis: "En análisis", cerrado: "Cerrado", descartado: "Descartado" };
+type EnOc = { id: string; codigo: string; etapa: string };
+const OC_ETAPA: Record<string, string> = { abierta: "Visto bueno ABI", investigacion: "En 5W", cerrada: "Cerrada" };
 const hace = (iso: string) => {
   const d = Math.floor((Date.now() - Date.parse(iso)) / 86400000);
   return d <= 0 ? "hoy" : d === 1 ? "hace 1 día" : `hace ${d} días`;
@@ -21,9 +24,11 @@ const hace = (iso: string) => {
 const PREGUNTA = ["¿Por qué no se cumplió la meta?", "¿Por qué pasó lo anterior?", "¿Por qué?", "¿Por qué?", "¿Por qué?"];
 const porquesDe = (a?: Analisis | null) => (a ? [a.porque1, a.porque2, a.porque3, a.porque4, a.porque5] : ["", "", "", "", ""]);
 
-export function Disparadores({ turnos, procesos, indicadores, disparadores, analisis, acciones, puedeEditar, hoy, faltaSql }: {
+export function Disparadores({ turnos, procesos, indicadores, disparadores, analisis, acciones, puedeEditar, hoy, faltaSql, enOcurrencias = {}, puedeOc = false }: {
   turnos: Turno[]; procesos: Proceso[]; indicadores: Indicador[]; disparadores: Disparador[];
   analisis: Analisis[]; acciones: Accion[]; puedeEditar: boolean; hoy: string; faltaSql: boolean;
+  /** Los disparadores que ya tienen su ocurrencia (por id de disparador). */
+  enOcurrencias?: Record<string, EnOc>; puedeOc?: boolean;
 }) {
   const [vista, setVista] = useState<Vista | null>(null);
   const [sel, setSel] = useState<string | null>(null);
@@ -37,7 +42,12 @@ export function Disparadores({ turnos, procesos, indicadores, disparadores, anal
     for (const a of acciones) { const x = m.get(a.disparador_id); x ? x.push(a) : m.set(a.disparador_id, [a]) }
     return m;
   }, [acciones]);
-  const etapa = (d: Disparador) => etapaDe(d, anPor.has(d.id));
+  /* Con ocurrencia, la etapa la manda Ocurrencias: cerrada allá = cerrado aquí; si no, está en análisis (en Ocurrencias). */
+  const etapa = (d: Disparador): Etapa => {
+    const oc = enOcurrencias[d.id];
+    if (oc && d.estado !== "descartado") return oc.etapa === "cerrada" ? "cerrado" : "analisis";
+    return etapaDe(d, anPor.has(d.id));
+  };
 
   const n = (e: Etapa) => disparadores.filter((d) => etapa(d) === e).length;
   const vencidas = acciones.filter((a) => a.estado === "abierta" && a.fecha_limite < hoy
@@ -98,7 +108,8 @@ export function Disparadores({ turnos, procesos, indicadores, disparadores, anal
                     <span className={"gp-pill " + e}>{ETAPA[e]}</span>
                     <b className="gp-nom">{i?.nombre ?? "Indicador eliminado"}</b>
                     <small><span className="mono">{i?.codigo ?? "—"}</span> · saltó {hace(d.creado_en)}</small>
-                    {(e === "analisis" || e === "cerrado") && (
+                    {enOcurrencias[d.id] && <small className="gp-prog"><b>{enOcurrencias[d.id].codigo}</b> · {OC_ETAPA[enOcurrencias[d.id].etapa] ?? "En Ocurrencias"}</small>}
+                    {!enOcurrencias[d.id] && (e === "analisis" || e === "cerrado") && (
                       <small className="gp-prog">5 Why {pq}/5{ac.length ? ` · acciones ${ac.filter((x) => x.estado === "hecha").length}/${ac.length}` : ""}</small>
                     )}
                   </button>
@@ -107,8 +118,13 @@ export function Disparadores({ turnos, procesos, indicadores, disparadores, anal
             })}
           </ul>
 
-          {actual && (
-            <Panel
+          {actual && enOcurrencias[actual.id] && (
+            <PanelOc d={actual} i={ind.get(actual.indicador_id)} oc={enOcurrencias[actual.id]} etapa={etapa(actual)}
+                     turno={actual.turno_id ? tur.get(actual.turno_id) : undefined}
+                     proceso={ind.get(actual.indicador_id)?.proceso_id ? pro.get(ind.get(actual.indicador_id)!.proceso_id!) : undefined} />
+          )}
+          {actual && !enOcurrencias[actual.id] && (
+            <Panel puedeOc={puedeOc}
               key={actual.id + (anPor.get(actual.id)?.actualizado_en ?? "-")}
               d={actual} i={ind.get(actual.indicador_id)} etapa={etapa(actual)}
               proceso={ind.get(actual.indicador_id)?.proceso_id ? pro.get(ind.get(actual.indicador_id)!.proceso_id!) : undefined}
@@ -122,8 +138,33 @@ export function Disparadores({ turnos, procesos, indicadores, disparadores, anal
   );
 }
 
-function Panel({ d, i, etapa, proceso, turno, an, acciones, puedeEditar, hoy }: {
+/** EL DISPARADOR QUE SE RESOLVIÓ EN OCURRENCIAS: se ve su OC, su etapa y el acceso para abrirla. */
+function PanelOc({ d, i, oc, etapa, proceso, turno }: { d: Disparador; i?: Indicador; oc: EnOc; etapa: Etapa; proceso?: string; turno?: Turno }) {
+  return (
+    <article className={"gp-panel " + etapa}>
+      <header>
+        <div>
+          <span className={"gp-pill " + etapa}>{OC_ETAPA[oc.etapa] ?? ETAPA[etapa]}</span>
+          <span className="mono"> {i?.codigo ?? "—"}</span>
+          <h2>{oc.codigo} · {i?.nombre ?? "Indicador eliminado"}</h2>
+          <small>{proceso ?? "Sin proceso"}</small>
+        </div>
+      </header>
+      <div className="gp-hecho">
+        <small>El problema</small>
+        {i ? <>Resultado <b>{conUnidad(d.valor, i)}</b> contra meta <b>{d.meta ?? "—"}</b> el {diaCorto(d.fecha)}{turno ? ` · ${turno.nombre}` : ""}. Regla: {d.regla ?? "—"}.</>
+          : <>Resultado {d.valor} el {diaCorto(d.fecha)}.</>}
+      </div>
+      <p className="gs-nota">Este disparador se lleva en <b>Ocurrencias</b> como <b>{oc.codigo}</b>
+        {oc.etapa === "cerrada" ? ": ya está cerrada." : oc.etapa === "abierta" ? ": el plan funcionó y espera el visto bueno del Interventor ABI." : ": se está investigando con el 5W."}</p>
+      <div className="gp-tomar"><Link className="btn" href={`/ocurrencias/${oc.id}`}>Abrir {oc.codigo}</Link></div>
+    </article>
+  );
+}
+
+function Panel({ d, i, etapa, proceso, turno, an, acciones, puedeEditar, hoy, puedeOc }: {
   d: Disparador; i?: Indicador; etapa: Etapa; proceso?: string; turno?: Turno; an: Analisis | null; acciones: Accion[]; puedeEditar: boolean; hoy: string;
+  puedeOc: boolean;
 }) {
   const router = useRouter();
   const [avisar, avisos] = useAvisos();
@@ -171,7 +212,14 @@ function Panel({ d, i, etapa, proceso, turno, an, acciones, puedeEditar, hoy }: 
           : <>Resultado {d.valor} el {diaCorto(d.fecha)}.</>}
       </div>
 
-      {etapa === "pendiente" && editable && (
+      {/* PENDIENTE: se resuelve en OCURRENCIAS (falla conocida → plan de reacción → 5W en relevo), igual que en el Tablero. */}
+      {etapa === "pendiente" && activo && puedeOc && (
+        <div className="gp-tomar">
+          <p className="gs-nota" style={{ margin: 0, flex: 1 }}>Se resuelve en <b>Ocurrencias</b>: falla conocida, plan de reacción y, si hace falta, el 5W en relevo.</p>
+          <Link className="btn" href={`/ocurrencias/nueva?disparador=${d.id}`}>Resolver en Ocurrencias</Link>
+        </div>
+      )}
+      {etapa === "pendiente" && editable && !puedeOc && (
         <div className="gp-tomar">
           <label>Responsable del análisis
             <input value={resp} onChange={(e) => setResp(e.target.value)} placeholder="Quién lo va a analizar" />

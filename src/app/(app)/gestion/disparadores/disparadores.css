@@ -61,3 +61,4 @@
   .gs .gp { grid-template-columns: 1fr }
   .gs .gp-nueva { grid-template-columns: 1fr 1fr }
 }
+.gs .gp-tomar a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none }

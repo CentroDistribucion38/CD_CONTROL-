@@ -522,3 +522,8 @@
 /* La tabla de ocurrencias: encabezado blanco con línea ámbar (no negro). */
 .gs .tb-o th { background: var(--fe-papel, #fff); color: var(--fe-gris); border-bottom: 2px solid #F5B800 }
 .gs .tb-o a.btn { text-decoration: none; display: inline-flex; align-items: center }
+/* La ocurrencia del indicador, en su renglón del tablero. */
+.gs .tb-oc { display: inline-block; margin: 2px 0 4px 12px; padding: 1px 7px; font: 700 10.5px var(--fe-texto); letter-spacing: .02em;
+  color: var(--gs-rojo); border: 1px solid currentColor; background: var(--fe-papel); text-decoration: none; white-space: nowrap }
+.gs .tb-oc.cerrada { color: var(--gs-verde) } .gs .tb-oc.abierta { color: #8a5a00 }
+.gs .tb-oc:hover { background: color-mix(in srgb, currentColor 10%, var(--fe-papel)) }
