@@ -22,7 +22,7 @@ export default async function PaginaOcurrencias({ searchParams }: { searchParams
       hoy={hoy} hecha={sp.hecha ?? null}
       ocurrencias={d.ocurrencias} analisis={d.analisis} acciones={d.acciones} cambios={d.cambios}
       areas={d.areas} fallas={d.fallas} misRoles={d.misRoles} yo={d.yo?.id ?? null}
-      disparadores={disp}
+      disparadores={disp} kpis={d.kpis}
       puede={p.puedeEditar("/ocurrencias")} verPlanes={p.puedeVer("/ocurrencias/planes")}
     />
   );

@@ -41,8 +41,12 @@ export default async function PaginaNueva({ searchParams }: { searchParams: Prom
       const ind = i.data as { nombre: string; unidad: string | null; proceso_id: string | null } | null;
       let proceso = (pr.data as { nombre: string } | null)?.nombre ?? null;
       if (!proceso && ind?.proceso_id) proceso = ((await supabase.from("gestion_procesos").select("nombre").eq("id", ind.proceso_id).maybeSingle()).data as { nombre: string } | null)?.nombre ?? null;
+      /* El KPI del disparador: el indicador si ya es KPI, o su padre si es un PI. */
+      const { data: ik } = await supabase.from("gestion_indicadores").select("id, tipo, padre_id").eq("id", d.indicador_id).maybeSingle();
+      const kx = ik as { id: string; tipo: string | null; padre_id: string | null } | null;
+      const kpi_id = kx ? (String(kx.tipo ?? "").toLowerCase() === "kpi" ? kx.id : kx.padre_id) : null;
       disp = {
-        id: d.id as string, fecha: d.fecha as string, turno: (t.data as { nombre: string } | null)?.nombre ?? null, proceso,
+        id: d.id as string, fecha: d.fecha as string, turno: (t.data as { nombre: string } | null)?.nombre ?? null, proceso, kpi_id,
         texto: `${ind?.nombre ?? "Indicador"}: ${d.valor}${ind?.unidad ? " " + ind.unidad : ""}${d.meta ? ` (meta ${d.meta})` : ""}`,
       };
     }
@@ -50,6 +54,6 @@ export default async function PaginaNueva({ searchParams }: { searchParams: Prom
 
   return (
     <Nueva hoy={hoyBogota()} areas={m.areas.filter((a) => a.activo)} fallas={m.fallas.filter((f) => f.activo)}
-           procesos={procesos} turnos={m.turnos} estad={estad} disp={disp} />
+           procesos={procesos} turnos={m.turnos} estad={estad} disp={disp} kpis={m.kpis} personas={m.usuarios} />
   );
 }

@@ -18,6 +18,7 @@ export function Falta({ ojo, falta, error }: { ojo: string; falta: boolean; erro
 /** Dónde va el 5W: las cinco estaciones en pequeño. */
 export function MiniRelevo({ o, a }: { o: Pick<Ocurrencia, "etapa" | "investigar">; a: Pick<Analisis, "paso"> | null }) {
   if (o.etapa === "anulada") return <span className="oc-tag gris">Anulada</span>;
+  if (o.etapa === "abierta") return <span className="oc-tag amb">Visto bueno ABI</span>;
   if (!a) return <span className="oc-tag gris">{o.etapa === "cerrada" ? "Sin investigar" : "—"}</span>;
   const est = PASOS.find((x) => x.n === a.paso);
   return (
