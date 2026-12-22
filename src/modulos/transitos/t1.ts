@@ -5,7 +5,7 @@
  * K, placa del documento), N° de entrega (N), hora de ingreso a N1 (P) y dónde quedó (BC, «UBICACIÓN EN BODEGA»).
  *
  * El cruce es por ENTREGA y se valida con la PLACA:
- *   · entrega + placa coinciden y BC dice ATENDIDO → LLEGÓ: se propone «Pendiente ingreso SAP» con la observación
+ *   · entrega + placa coinciden y BC dice ATENDIDO o NAVE (lo están descargando) → LLEGÓ: se propone «Pendiente ingreso SAP» con la observación
  *     «VH ingresó a las HH:MM»;
  *   · la entrega está pero la placa no, o BC no dice ATENDIDO → se avisa para revisar (no se asume);
  *   · la entrega se repite en el T1 → se pregunta (no debería pasar);
@@ -118,7 +118,12 @@ function casi(a: string, b: string) {
   return d > 0;
 }
 /** «VH ingresó a las 07:15» (y el día, si no fue hoy). */
-export const textoHora = (f: FilaT1, hoy: string) => `VH ingresó a las ${f.horaN1 ?? "—"}${f.fecha && f.fecha !== hoy ? ` del ${dm(f.fecha)}` : ""}`;
+export const textoHora = (f: FilaT1, hoy: string) =>
+  `VH ingresó a las ${f.horaN1 ?? "—"}${f.fecha && f.fecha !== hoy ? ` del ${dm(f.fecha)}` : ""}${enNave(f.ubicacion) ? ` · descargando en ${titulo(f.ubicacion)}` : ""}`;
+/** UBICACIÓN EN BODEGA que cuenta como LLEGÓ: ATENDIDO, o en una NAVE (lo están descargando: queda pendiente por ingreso). */
+export const enNave = (u: string) => /^NAVE/.test(u);
+export const llego = (u: string) => u === "ATENDIDO" || enNave(u);
+const titulo = (u: string) => u.charAt(0) + u.slice(1).toLowerCase();
 /** La observación que ya tenía + la hora del T1 (si no la tenía ya). Lo que estaba no se borra. */
 export function sumarHora(obs: string | null, hora: string) {
   const o = (obs ?? "").trim();
@@ -135,9 +140,9 @@ export function clasificar(e: Base, f: FilaT1, hoy: string, pendienteId: string 
   if (!p || (f.placa !== p && f.placaDoc !== p))
     return { ...e, estado: "revisar", motivo: "placa", t1: f, hora, opciones: [f],
       detalle: `La entrega coincide pero la placa no: el T1 (fila ${f.fila}) dice ${f.placa || "—"}${f.placaDoc && f.placaDoc !== f.placa ? ` / ${f.placaDoc}` : ""}; el tránsito, ${e.placa || "sin placa"}.` };
-  if (f.ubicacion !== "ATENDIDO")
+  if (!llego(f.ubicacion))
     return { ...e, estado: "revisar", motivo: "no_atendido", t1: f, hora, opciones: [f],
-      detalle: `Llegó (fila ${f.fila}${f.horaN1 ? `, ingresó ${f.horaN1}` : ""}) pero en «Ubicación en bodega» dice «${f.ubicacion || "vacío"}», no ATENDIDO.` };
+      detalle: `Llegó (fila ${f.fila}${f.horaN1 ? `, ingresó ${f.horaN1}` : ""}) pero en «Ubicación en bodega» dice «${f.ubicacion || "vacío"}», no ATENDIDO ni NAVE.` };
   const libre = !e.tipoId || norm(e.tipo) === "en transito";
   const estado: Estado = pendienteId && e.tipoId === pendienteId ? "ya_pendiente" : !libre ? "con_novedad" : f.fecha === hoy ? "hoy" : "otro_dia";
   return { ...e, estado, t1: f, hora };

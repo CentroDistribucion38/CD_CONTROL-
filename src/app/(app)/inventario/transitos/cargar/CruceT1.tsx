@@ -23,7 +23,7 @@ const nf0 = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 });
 const dm = (iso: string | null) => (iso ? new Date(iso.slice(0, 10) + "T12:00:00").toLocaleDateString("es-CO", { day: "numeric", month: "short" }) : "—");
 
 const GRUPOS: { estado: Estado; titulo: string; dice: string }[] = [
-  { estado: "hoy", titulo: "Llegaron hoy → Pendiente ingreso SAP", dice: "Entraron hoy y estaban en tránsito. Quedan como «Pendiente ingreso SAP» con la hora de ingreso." },
+  { estado: "hoy", titulo: "Llegaron hoy → Pendiente ingreso SAP", dice: "Entraron hoy (ATENDIDO, o en una Nave descargando) y estaban en tránsito. Quedan como «Pendiente ingreso SAP» con la hora de ingreso." },
   { estado: "otro_dia", titulo: "Llegaron otro día · tú decides la novedad", dice: "Entraron antes de hoy y siguen en tránsito. Escoge la novedad para las que marques." },
   { estado: "con_novedad", titulo: "Llegaron, pero ya tienen novedad", dice: "No se les cambia la novedad. Si las marcas, solo se les suma la hora de ingreso a la observación." },
   { estado: "ya_pendiente", titulo: "Ya estaban en Pendiente ingreso SAP", dice: "Si las marcas, se les suma la hora de ingreso a la observación (lo que ya decía se conserva)." },
@@ -70,7 +70,7 @@ export function TarjetaT1({ transitos, pendienteId, tipos, puedeEditar, avisar }
     <section className="tr-t1" aria-label="Tiempos T1">
       <div className="tr-t1-txt">
         <h2>Tiempos T1 <span className="tr-etq bien">Cruce</span></h2>
-        <p>Sube el Excel de Tiempos T1 y se cruza por <b>N° de entrega</b> y <b>placa</b> con las {nf0.format(entregas)} entregas en tránsito: lo que dice <b>ATENDIDO</b> se propone como llegado. Nada se guarda hasta que confirmes, y lo que ya tiene novedad no se cambia.</p>
+        <p>Sube el Excel de Tiempos T1 y se cruza por <b>N° de entrega</b> y <b>placa</b> con las {nf0.format(entregas)} entregas en tránsito: lo que dice <b>ATENDIDO</b> o está en una <b>NAVE</b> descargando se propone como llegado. Nada se guarda hasta que confirmes, y lo que ya tiene novedad no se cambia.</p>
       </div>
       {puedeEditar && (
         <>
