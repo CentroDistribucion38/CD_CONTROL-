@@ -423,11 +423,14 @@ export function Reportar({ materiales, procesos, areas, causas, cerrar }: {
      dígitos tecleados y sin confirmar sería dejar pasar un PIN
      equivocado hasta el final, donde ya no se puede arreglar sin
      volver a registrar la rotura entera. */
+  /* LA MÁQUINA SOLO SE PIDE CUANDO LA REPORTÓ UN OPM: en una ENCONTRADA no hay máquina que poner (nadie la vio
+     romperse), así que ni se muestra ni se exige. */
+  const pideMaquina = origen !== "encontrada";
   const puedeSeguir = paso === 0
     ? origen === "encontrada" || (origen === "opm" && !!opm)
     : paso === 1
     ? fotoListo && (!!material || delTipo.length === 0) && (unidades + (esPT ? contaminadas : 0)) > 0
-    : !!proceso && !!area && !!maquina && !!causa && (!exigeFoto || !!foto);
+    : !!proceso && !!area && (!pideMaquina || !!maquina) && !!causa && (!exigeFoto || !!foto);
 
   /* SE BUSCA AL COMPLETAR LOS CUATRO DÍGITOS, no con un botón: un botón
      más para algo que se sabe cuándo está listo es un toque de más con
@@ -660,7 +663,7 @@ export function Reportar({ materiales, procesos, areas, causas, cerrar }: {
                            reporte que no hizo. La base lo frena también
                            —función y CHECK—, pero que la base rechace no es
                            lo mismo que que la pantalla funcione. */
-                        onClick={() => { setOrigen("encontrada"); setPin("") }}>
+                        onClick={() => { setOrigen("encontrada"); setPin(""); setMaquina("") }}>
                   Me la encontré
                 </button>
               </div>
@@ -890,13 +893,14 @@ export function Reportar({ materiales, procesos, areas, causas, cerrar }: {
               )}
             </div>
 
-            {/* LA MÁQUINA ES OBLIGATORIA: solo el número, hasta 3 dígitos (se escribe con el teclado de números del celular). */}
-            <div className="rp3-f">
+            {/* LA MÁQUINA ES OBLIGATORIA cuando la reporta un OPM: solo el número, hasta 3 dígitos (teclado de números del
+                celular). En una ENCONTRADA no se pide. */}
+            {pideMaquina && <div className="rp3-f">
               <div className="rp3-lb"><b>Máquina <span className="req">*</span></b><span>Número de la máquina · hasta 3 dígitos</span></div>
               <input id="rt-maq" className="rp3-maq" inputMode="numeric" pattern="[0-9]*" maxLength={3} autoComplete="off"
                      value={maquina} placeholder="Ej.: 045" aria-label="Número de la máquina (hasta 3 dígitos)" aria-required="true"
                      onChange={(e) => setMaquina(e.target.value.replace(/\D/g, "").slice(0, 3))} />
-            </div>
+            </div>}
 
             {/* LA CAUSA SE HABILITA CON EL PROCESO, y va en dos grupos.
                 Lo que separa a las causas —de qué lado caen— se dice UNA
@@ -1005,7 +1009,7 @@ export function Reportar({ materiales, procesos, areas, causas, cerrar }: {
                tres veces y llama a preguntar. */
             : !proceso ? "Falta el proceso"
             : !area ? "Falta el área"
-            : !maquina ? "Falta la máquina"
+            : pideMaquina && !maquina ? "Falta la máquina"
             : !causa ? "Falta la causa"
             : exigeFoto && !foto ? "Falta la foto"
             : origen === "encontrada" ? "Registrar y mandar a cobro" : "Enviar al OL"}
