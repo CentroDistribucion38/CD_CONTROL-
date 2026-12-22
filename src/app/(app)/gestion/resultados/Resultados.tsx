@@ -94,6 +94,11 @@ export function Resultados({ fecha, hoy, turnoInicial, turnos, procesos, indicad
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [procesos, delTurno, unicos, edits, resultados, turnoId, fecha]);
+  const conInd = areas.filter((a) => a.xs.length);
+  const sinInd = areas.filter((a) => !a.xs.length);
+  const totalInd = conInd.reduce((n, a) => n + a.xs.length, 0);
+  const totalRojos = conInd.reduce((n, a) => n + a.rojos, 0);
+  const turnoNom = activos.find((t) => t.id === turnoId)?.nombre ?? null;
   /* Si el área recordada ya no existe o quedó sin indicadores, se vuelve a escoger. */
   const area = areas.find((a) => a.id === areaSel && a.xs.length) ?? null;
   const delArea = area ? area.xs : [];
@@ -187,32 +192,45 @@ export function Resultados({ fecha, hoy, turnoInicial, turnos, procesos, indicad
 
       {!act.length && <p className="gs-vacio">No hay indicadores activos. Créalos en el Maestro.</p>}
 
-      {/* 1 · EL ÁREA. Escogida, quedan solo ella y sus indicadores. */}
+      {/* 1 · EL ÁREA: tarjetas grandes con su ícono, anillo de avance y lo que falta. Las áreas sin indicadores van en una
+          línea al final (no ocupan tarjeta). Escogida una, quedan solo ella y sus indicadores. */}
       {act.length > 0 && !area && (
         <section className="gs-proceso">
-          <h2>¿De qué área eres?<small>Toca tu área para ver sus indicadores</small></h2>
+          <h2>¿De qué área eres?<small>{turnoNom ? `Turno ${turnoNom} · ` : ""}{totalInd} indicador{totalInd === 1 ? "" : "es"}{totalRojos ? ` · ${totalRojos} no cumple${totalRojos === 1 ? "" : "n"}` : ""}</small></h2>
           <div className="gs-areas">
-            {areas.map((a) => (
-              <button key={a.id} type="button" className={"gs-area" + (a.xs.length ? "" : " off")} disabled={!a.xs.length} onClick={() => escogerArea(a.id)}>
-                <b>{a.nombre}</b>
-                {a.xs.length ? (
-                  <>
-                    <small>{a.xs.length} indicador{a.xs.length === 1 ? "" : "es"} {turnoId ? "en este turno" : ""}</small>
-                    <span className="gs-barrita"><i style={{ width: `${Math.round((100 * a.hechos) / a.xs.length)}%` }} /></span>
-                    <span className="gs-area-pie"><span>{a.hechos} de {a.xs.length} registrados</span>{a.rojos > 0 && <span className="mal">{a.rojos} no cumple{a.rojos === 1 ? "" : "n"}</span>}</span>
-                  </>
-                ) : <small>Sin indicadores todavía · se agregan en Maestro</small>}
-              </button>
-            ))}
+            {conInd.map((a) => {
+              const lleno = a.hechos === a.xs.length;
+              return (
+                <button key={a.id} type="button" className={"gs-area" + (lleno ? " lleno" : "")} onClick={() => escogerArea(a.id)}>
+                  <span className="gs-area-ic"><IconoArea nombre={a.nombre} /></span>
+                  <Anillo hechos={a.hechos} total={a.xs.length} />
+                  <b>{a.nombre}</b>
+                  <span className="gs-area-num"><em>{a.hechos}</em> de {a.xs.length} registrados</span>
+                  <span className="gs-area-est">
+                    {a.rojos > 0 ? <span className="gs-mal">{a.rojos} no cumple{a.rojos === 1 ? "" : "n"}</span>
+                      : lleno ? <span className="gs-ok">Completo</span>
+                      : a.hechos === 0 ? <span className="gs-gris">Falta todo el turno</span>
+                      : <span className="gs-gris">Faltan {a.xs.length - a.hechos}</span>}
+                  </span>
+                  <span className="gs-area-ir"><span>{lleno ? "Ver o corregir" : `Registrar ${a.nombre}`}</span><span aria-hidden>›</span></span>
+                </button>
+              );
+            })}
           </div>
+          {sinInd.length > 0 && <p className="gs-sin-ind">Sin indicadores todavía: {sinInd.map((a) => a.nombre).join(" · ")} — se agregan en Maestro</p>}
         </section>
       )}
 
       {area && (
         <>
-          <div className="gs-area-sel">
-            <div><b>{area.nombre}</b><small>{area.hechos} de {area.xs.length} registrados{area.rojos ? ` · ${area.rojos} no cumple${area.rojos === 1 ? "" : "n"}` : ""}</small></div>
-            <span className="gs-barrita"><i style={{ width: `${Math.round((100 * area.hechos) / Math.max(1, area.xs.length))}%` }} /></span>
+          <div className={"gs-area-sel" + (area.hechos === area.xs.length ? " lleno" : "")}>
+            <span className="gs-area-ic"><IconoArea nombre={area.nombre} /></span>
+            <div>
+              <b>{area.nombre}</b>
+              <span className="gs-area-num"><em>{area.hechos}</em> de {area.xs.length} registrados
+                {area.rojos > 0 && <span className="gs-mal">{area.rojos} no cumple{area.rojos === 1 ? "" : "n"}</span>}</span>
+            </div>
+            <Anillo hechos={area.hechos} total={area.xs.length} />
             <button type="button" onClick={() => escogerArea(null)}>Cambiar de área</button>
           </div>
 
@@ -242,4 +260,32 @@ export function Resultados({ fecha, hoy, turnoInicial, turnos, procesos, indicad
       )}
     </>
   );
+}
+
+/** EL ANILLO DE AVANCE: cuánto del área ya se registró. Verde cuando está completo. */
+function Anillo({ hechos, total }: { hechos: number; total: number }) {
+  const p = total ? hechos / total : 0;
+  const r = 27, c = 2 * Math.PI * r;
+  return (
+    <svg className="gs-anillo" viewBox="0 0 64 64" role="img" aria-label={`${Math.round(p * 100)} % registrado`}>
+      <circle cx="32" cy="32" r={r} className="fondo" />
+      {p > 0 && <circle cx="32" cy="32" r={r} className={p >= 1 ? "lleno" : "va"} strokeDasharray={`${c * p} ${c}`} transform="rotate(-90 32 32)" />}
+      <text x="32" y="37" textAnchor="middle">{Math.round(p * 100)}%</text>
+    </svg>
+  );
+}
+
+/** EL ÍCONO DEL ÁREA, por su nombre (el Maestro manda los nombres; lo que no se reconoce lleva el ícono general). */
+function IconoArea({ nombre }: { nombre: string }) {
+  const n = nombre.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const P = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  let d: React.ReactNode;
+  if (/^t\d|transporte|camion|despacho|carg/.test(n)) d = <><path d="M3 6.5h10.5v9H3z" /><path d="M13.5 9.5h4l3 3.2v2.8h-7" /><circle cx="7" cy="17.3" r="1.8" /><circle cx="17" cy="17.3" r="1.8" /></>;
+  else if (/linea|produc|envas|planta/.test(n)) d = <><path d="M3 20V10l5 3V10l5 3V10l5 3V4h3v16z" /><path d="M7 16.5h2M11.5 16.5h2M16 16.5h2" /></>;
+  else if (/repar|estiba|taller|manten/.test(n)) d = <><path d="M14.5 6.5a3.5 3.5 0 0 0 4.7 4.7l-8.4 8.4a2.1 2.1 0 0 1-3-3z" /><path d="M14.5 6.5L17 4l3 3-2.5 2.5" /></>;
+  else if (/traspas|traslad/.test(n)) d = <><path d="M4 8h13l-3-3M20 16H7l3 3" /></>;
+  else if (/maquil/.test(n)) d = <><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" /><path d="M4 7.5L12 12l8-4.5M12 12v9" /></>;
+  else if (/sort|clasif/.test(n)) d = <><path d="M4 6h16M7 12h10M10 18h4" /></>;
+  else d = <><rect x="4" y="4" width="7" height="7" /><rect x="13" y="4" width="7" height="7" /><rect x="4" y="13" width="7" height="7" /><rect x="13" y="13" width="7" height="7" /></>;
+  return <svg viewBox="0 0 24 24" aria-hidden {...P}>{d}</svg>;
 }

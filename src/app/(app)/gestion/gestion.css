@@ -235,3 +235,39 @@
 }
 .gs .gs-area, .gs .gs-ind { font-family: var(--fe-texto); border-radius: 0 }
 .gs .gs-area-sel button { min-height: 40px; padding: 0 14px; border: 1px solid var(--fe-tinta); background: var(--fe-papel); color: var(--fe-tinta); font: 700 13px var(--fe-titulo); cursor: pointer; border-radius: 0 }
+
+/* ===== Resultado por turno · OPCIÓN A: tarjetas grandes de área (ícono, anillo, número grande, franja Registrar) ===== */
+.gs .gs-areas { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px }
+.gs .gs-area { position: relative; display: grid; grid-template-columns: 1fr auto; grid-auto-rows: auto; align-items: start; gap: 4px 12px;
+  padding: 16px 16px 58px; min-height: 210px; border-top: 6px solid var(--fe-acento); transition: border-color .12s }
+.gs .gs-area:hover { border-color: var(--fe-tinta); border-top-color: var(--fe-acento) }
+.gs .gs-area.lleno, .gs .gs-area.lleno:hover { border-top-color: var(--gs-verde) }
+.gs .gs-area-ic { width: 50px; height: 50px; border: 2px solid var(--fe-tinta); display: flex; align-items: center; justify-content: center; color: var(--fe-tinta) }
+.gs .gs-area-ic svg { width: 28px; height: 28px }
+.gs .gs-anillo { width: 70px; height: 70px; grid-row: 1 / 3; grid-column: 2 }
+.gs .gs-anillo circle { fill: none; stroke-width: 7 }
+.gs .gs-anillo .fondo { stroke: var(--fe-fondo) } .gs .gs-anillo .va { stroke: var(--fe-acento) } .gs .gs-anillo .lleno { stroke: var(--gs-verde) }
+.gs .gs-anillo text { font: 800 15px var(--fe-titulo); fill: var(--fe-tinta) }
+.gs .gs-area > b { grid-column: 1 / -1; font: 900 24px/1.1 var(--fe-titulo); letter-spacing: -.02em; margin-top: 6px }
+.gs .gs-area-num { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 6px; font-size: 13px; color: var(--fe-gris) }
+.gs .gs-area-num em { font: 900 38px/1 var(--fe-titulo); font-style: normal; color: var(--fe-tinta); font-variant-numeric: tabular-nums }
+.gs .gs-area-est { grid-column: 1 / -1 }
+.gs .gs-mal { display: inline-block; background: var(--gs-rojo); color: #fff; font: 700 11.5px var(--fe-texto); padding: 3px 8px; margin-left: 8px }
+.gs .gs-area-est .gs-mal { margin-left: 0 }
+.gs .gs-ok { display: inline-block; color: var(--gs-verde); border: 1px solid currentColor; font: 700 11.5px var(--fe-texto); padding: 2px 8px }
+.gs .gs-gris { font-size: 12px; color: var(--fe-gris) }
+.gs .gs-area-ir { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; align-items: center;
+  padding: 11px 16px; background: var(--fe-acento); color: #111; font: 800 14px var(--fe-titulo) }
+.gs .gs-area-ir span:last-child { font-size: 20px; line-height: 1 }
+.gs .gs-area.lleno .gs-area-ir { background: var(--fe-papel); border-top: 1px solid var(--fe-linea); color: var(--fe-tinta) }
+.gs .gs-area:hover .gs-area-ir span:last-child { transform: translateX(3px) }
+.gs .gs-sin-ind { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--fe-linea); font-size: 12.5px; color: var(--fe-gris) }
+.gs .gs-area-sel { grid-template-columns: auto minmax(0, 1fr) auto auto; padding: 14px 16px; border-top-width: 6px }
+.gs .gs-area-sel.lleno { border-top-color: var(--gs-verde) }
+.gs .gs-area-sel b { font: 900 24px/1.1 var(--fe-titulo) }
+.gs .gs-area-sel .gs-area-num em { font-size: 30px }
+.gs .gs-area-sel .gs-anillo { grid-row: auto; grid-column: auto; width: 62px; height: 62px }
+@media (max-width: 640px) {
+  .gs .gs-area-sel { grid-template-columns: auto minmax(0, 1fr) auto } .gs .gs-area-sel button { grid-column: 1 / -1 }
+  .gs .gs-area-sel .gs-barrita { display: none }
+}
