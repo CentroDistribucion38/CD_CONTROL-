@@ -41,8 +41,18 @@ export type SeccionCorreo = { id: string; tipo: TipoNov; filas: Transito[]; fuer
 
 /** Las tablas en el orden del maestro, con las de causal propia justo después de su tipo. Sin renglones = no sale. */
 /** `conFueraCorreo`: también las de «Sale en el correo: No» (Cerrado, San Andrés…), marcadas `fueraCorreo` (el ojo abierto del Resumen). */
-export function seccionesCorreo(tipos: TipoNov[], causales: CausalNov[], filas: Transito[], conFueraCorreo = false): SeccionCorreo[] {
+/** ORIGEN BARRANQUILLA (CD Barranquilla: AV03 / AG01): traspasos nuestros. Lo que tenga novedad de TRANSPORTE sale en su
+ *  propia tabla al final, «Gestión interna · origen Barranquilla», sin personas a quién avisar: no es de transporte. */
+export const ID_INTERNA = "interna-barranquilla";
+const nrm = (x: string | null | undefined) => (x ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+export const esOrigenBarranquilla = (f: { cd?: string | null }) => nrm(f.cd) === "barranquilla";
+
+export function seccionesCorreo(tipos: TipoNov[], causales: CausalNov[], todasFilas: Transito[], conFueraCorreo = false): SeccionCorreo[] {
   const out: SeccionCorreo[] = [];
+  const deTransporte = new Set(tipos.filter((t) => nrm(t.nombre).includes("transporte")).map((t) => t.id));
+  const internas = todasFilas.filter((f) => esOrigenBarranquilla(f) && !!f.tipo_id && deTransporte.has(f.tipo_id));
+  const quitadas = new Set(internas);
+  const filas = internas.length ? todasFilas.filter((f) => !quitadas.has(f)) : todasFilas;
   for (const t of [...tipos].sort((a, b) => a.orden - b.orden)) {
     if (t.en_correo === false) {                               // «Sale en el correo: No» (p. ej. San Andrés, Cerrado)
       if (conFueraCorreo) out.push({ id: t.id, tipo: { ...t, correos: t.correos ?? [], detalle: t.detalle ?? "entrega" }, filas: filas.filter((f) => f.tipo_id === t.id), fueraCorreo: true });
@@ -65,5 +75,12 @@ export function seccionesCorreo(tipos: TipoNov[], causales: CausalNov[], filas: 
       });
     }
   }
+  const t0 = tipos.find((t) => internas[0] && t.id === internas[0].tipo_id);
+  if (internas.length && t0) out.push({
+    id: ID_INTERNA,
+    tipo: { ...t0, id: ID_INTERNA, nombre: "Gestión interna · origen Barranquilla", correos: [], detalle: t0.detalle ?? "entrega",
+      texto: "Traspasos internos de origen Barranquilla: gestión nuestra, no de transporte." },
+    filas: internas,
+  });
   return out.filter((s) => s.filas.length);
 }
