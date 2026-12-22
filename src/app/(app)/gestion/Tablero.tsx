@@ -174,7 +174,14 @@ export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, res
     .filter((x) => enArea(indPorId.get(x.indicador_id)) && ((x.fecha >= d && x.fecha <= h) || x.estado === "activo"))
     .sort((a, b) => (a.estado === "activo") === (b.estado === "activo") ? b.fecha.localeCompare(a.fecha) || b.creado_en.localeCompare(a.creado_en) : a.estado === "activo" ? -1 : 1),
   [disparadores, indPorId, d, h, area]); // eslint-disable-line react-hooks/exhaustive-deps
-  const activos = useMemo(() => new Set(disparadores.filter((x) => x.estado === "activo").map((x) => x.indicador_id)), [disparadores]);
+  /* La marca roja del renglón: disparador abierto cuya ocurrencia (si tiene) no se ha cerrado. */
+  const activos = useMemo(() => new Set(disparadores.filter((x) => x.estado === "activo" && enOcurrencias[x.id]?.etapa !== "cerrada").map((x) => x.indicador_id)), [disparadores, enOcurrencias]);
+  /* LA OCURRENCIA DEL INDICADOR, en su renglón: la más reciente de las de estas fechas (o la que siga abierta). */
+  const ocDeInd = useMemo(() => {
+    const m = new Map<string, { id: string; codigo: string; etapa: string }>();
+    for (const x of ocurrencias) { const oc = enOcurrencias[x.id]; if (oc && !m.has(x.indicador_id)) m.set(x.indicador_id, oc) }
+    return m;
+  }, [ocurrencias, enOcurrencias]);
 
   /* Lo que se mide son los PI: el KPI es solo el nombre que los agrupa. */
   const medibles = vista.filter((i) => i.tipo === "pi");
@@ -347,6 +354,11 @@ export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, res
                           <b>{x.i.codigo}</b><span className="tb-tag">PI</span>
                           {!x.i.activo && <span className="tb-tag off">Inactivo</span>}
                         </button>
+                        {ocDeInd.get(x.i.id) && (() => { const oc = ocDeInd.get(x.i.id)!; return (
+                          <Link href={`/ocurrencias/${oc.id}`} className={"tb-oc " + oc.etapa} prefetch={false} title="Abrir la ocurrencia">
+                            {oc.codigo} · {oc.etapa === "cerrada" ? "Cerrada" : oc.etapa === "abierta" ? "Visto bueno ABI" : "En 5W"}
+                          </Link>
+                        ) })()}
                       </td>
                       <td className="fijo f2"><button type="button" className="tb-ed val" disabled={!puedeIndicador} onClick={() => setFicha(deIndicador(x.i, turnos))}>{textoMeta({ ...x.i, unidad: "" })}{puedeIndicador && <i aria-hidden>✎</i>}</button></td>
                       <td className="fijo fu"><button type="button" className="tb-ed val" disabled={!puedeIndicador} onClick={() => setFicha(deIndicador(x.i, turnos))} title="Unidad de medida">{x.i.unidad || "—"}</button></td>
