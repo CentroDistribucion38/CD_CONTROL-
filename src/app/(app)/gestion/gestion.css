@@ -192,3 +192,46 @@
 /* Maestro: el KPI es una fila de título (solo su nombre); sus PI van debajo. */
 .gs .gs-t tr.gs-kpi td { background: color-mix(in srgb, var(--fe-fondo) 60%, var(--fe-papel, #fff)); border-top: 2px solid var(--fe-tinta) }
 .gs .gs-t tr.gs-kpi .gs-nom { font-weight: 800 }
+
+/* ===== RESULTADO POR TURNO · por área: tarjetas de área → tarjetas de indicador → registro ===== */
+.gs .gs-areas { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px }
+.gs .gs-area { display: flex; flex-direction: column; align-items: stretch; gap: 4px; text-align: left; padding: 14px 14px 12px; min-height: 0;
+  background: var(--fe-papel); border: 1px solid var(--fe-linea); border-top: 4px solid var(--fe-acento); color: var(--fe-tinta); cursor: pointer }
+.gs .gs-area:hover { border-color: var(--fe-tinta); border-top-color: var(--fe-acento) }
+.gs .gs-area b { font: 900 18px var(--fe-titulo); letter-spacing: -.01em }
+.gs .gs-area small { font-size: 12px; color: var(--fe-gris) }
+.gs .gs-area.off { cursor: default; border-top-color: var(--fe-linea); opacity: .6 }
+.gs .gs-area.off:hover { border-color: var(--fe-linea) }
+.gs .gs-barrita { display: block; height: 5px; background: var(--fe-fondo); margin-top: 6px }
+.gs .gs-barrita i { display: block; height: 5px; background: var(--fe-acento) }
+.gs .gs-area-pie { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; margin-top: 4px }
+.gs .gs-area-pie .mal { color: var(--gs-rojo); font-weight: 700 }
+.gs .gs-area-sel { display: grid; grid-template-columns: auto minmax(80px, 1fr) auto; align-items: center; gap: 16px; margin: 4px 0 14px; padding: 12px 14px;
+  background: var(--fe-papel); border: 2px solid var(--fe-tinta); border-top: 5px solid var(--fe-acento) }
+.gs .gs-area-sel b { display: block; font: 900 20px var(--fe-titulo) }
+.gs .gs-area-sel small { font-size: 12px; color: var(--fe-gris) }
+.gs .gs-area-sel .gs-barrita { margin: 0 }
+.gs .gs-inds { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px }
+.gs .gs-ind { display: flex; flex-direction: column; align-items: stretch; gap: 3px; text-align: left; padding: 10px 12px; min-height: 0;
+  background: var(--fe-papel); border: 1px solid var(--fe-linea); border-left: 4px solid var(--fe-linea); color: var(--fe-tinta); cursor: pointer }
+.gs .gs-ind.ok { border-left-color: var(--gs-verde) } .gs .gs-ind.mal { border-left-color: var(--gs-rojo) }
+.gs .gs-ind.on { border: 2px solid var(--fe-tinta); border-left: 6px solid var(--fe-acento); padding: 9px 11px 9px 10px }
+.gs .gs-ind b { font-size: 13.5px; font-weight: 700; line-height: 1.3 }
+.gs .gs-ind small { font-size: 12px; color: var(--fe-gris) }
+.gs .gs-ind-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11.5px }
+.gs .gs-ind-est { font-size: 11px; font-weight: 700; padding: 1px 6px; border: 1px solid currentColor; color: var(--fe-gris); white-space: nowrap }
+.gs .gs-ind-est.ok { color: var(--gs-verde) } .gs .gs-ind-est.mal { color: var(--gs-rojo) }
+.gs .gs-capt { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 260px); gap: 18px; align-items: center; margin-top: 10px; padding: 14px;
+  background: var(--fe-papel); border: 1px solid var(--fe-linea); border-top: 4px solid var(--fe-acento) }
+.gs .gs-capt h3 { margin: 2px 0 4px; font: 800 17px var(--fe-titulo) }
+.gs .gs-capt p { margin: 0 0 10px; font-size: 12.5px; color: var(--fe-gris) }
+.gs .gs-capt .gs-com { width: 100% }
+.gs .gs-capt-num { display: flex; flex-direction: column; gap: 8px }
+.gs .gs-capt-num .btn { width: 100% }
+.gs .gs-campo.grande input { width: 100%; flex: 1; height: 54px; font-size: 26px; font-weight: 700; text-align: right; border: 2px solid var(--fe-acento) }
+@media (max-width: 640px) {
+  .gs .gs-capt { grid-template-columns: 1fr }
+  .gs .gs-area-sel { grid-template-columns: 1fr auto } .gs .gs-area-sel .gs-barrita { grid-column: 1 / -1; grid-row: 2 }
+}
+.gs .gs-area, .gs .gs-ind { font-family: var(--fe-texto); border-radius: 0 }
+.gs .gs-area-sel button { min-height: 40px; padding: 0 14px; border: 1px solid var(--fe-tinta); background: var(--fe-papel); color: var(--fe-tinta); font: 700 13px var(--fe-titulo); cursor: pointer; border-radius: 0 }
