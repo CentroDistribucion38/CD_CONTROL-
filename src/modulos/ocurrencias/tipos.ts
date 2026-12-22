@@ -12,7 +12,9 @@ export const SQL_OCURRENCIAS = "supabase/migraciones/2026-12-ocurrencias.sql";
 export const SQL_INTERVENTOR_KPI = "supabase/migraciones/2026-12-ocurrencias-interventor-kpi.sql";
 
 /** Un KPI de Gestión con su Interventor ABI (null = cualquiera con el rol de Interventor). */
-export type Kpi = { id: string; codigo: string; nombre: string; interventor_id: string | null };
+/** area_id: el área del plan de reacción de ese KPI (con ella, una ocurrencia que viene de un disparador se llena sola). */
+export type Kpi = { id: string; codigo: string; nombre: string; interventor_id: string | null; area_id: string | null };
+export const SQL_AREA_KPI = "supabase/migraciones/2026-12-ocurrencias-area-por-kpi.sql";
 
 /** ¿Le toca a esta persona la estación del Interventor de esta ocurrencia? El KPI con interventor asignado solo es
  *  de esa persona; sin KPI o sin asignar, de cualquiera con el rol. Quien manda puede siempre. */
