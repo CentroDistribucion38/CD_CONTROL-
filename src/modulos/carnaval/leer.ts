@@ -43,6 +43,28 @@ export function corregirAnio(dia: string | null, hoy = new Date()): string | nul
   return antes <= manana && antes >= desde ? antes : dia;
 }
 
+/** EL MES MAL ESCRITO EN LA FECHA DE RECIBO. Peldar a veces deja el mes de antes (19/11 en vez de 19/12): el camión
+ *  aparece recibido un mes antes de entrar a SAP. Si la fecha de recibo queda más de 20 días antes del INGRESO, o
+ *  después de él, se prueba el mismo día en el mes del ingreso (o el mes anterior); si así queda entre 15 días antes del
+ *  ingreso y el ingreso, se toma esa. Sin ingreso, o si no cuadra, se deja como viene. */
+export function corregirMes(recibo: string | null, ingreso: string | null | undefined): string | null {
+  if (!recibo || !ingreso) return recibo;
+  const t = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
+  const DIA = 86400000;
+  const dif = (t(ingreso) - t(recibo)) / DIA;
+  if (dif >= 0 && dif <= 20) return recibo;
+  const dd = +recibo.slice(8, 10);
+  for (const atras of [0, 1]) {
+    const y = +ingreso.slice(0, 4), m = +ingreso.slice(5, 7) - 1 - atras;
+    const d = new Date(Date.UTC(y, m, dd));
+    if (d.getUTCDate() !== dd) continue;                       // 31 en un mes de 30
+    const c = d.toISOString().slice(0, 10);
+    const n = (t(ingreso) - t(c)) / DIA;
+    if (n >= 0 && n <= 15) return c;
+  }
+  return recibo;
+}
+
 type Hoja = { nombre: string; i: number; t: string[]; filas: Celda[][] };
 function encabezado(nombre: string, filas: Celda[][]): Hoja | null {
   const i = filas.slice(0, 30).findIndex((f) => {
@@ -53,7 +75,9 @@ function encabezado(nombre: string, filas: Celda[][]): Hoja | null {
 }
 const col = (t: string[], ...p: RegExp[]) => { for (const r of p) { const i = t.findIndex((x) => r.test(x)); if (i >= 0) return i } return -1 };
 
-export type Lectura = { filas: FilaPeldar[]; hoja?: string; omitidas: { otraBodega: number; invalidas: number }; error?: string };
+export type Lectura = { filas: FilaPeldar[]; hoja?: string; omitidas: { otraBodega: number; invalidas: number }; error?: string;
+  /** Las fechas que venían con el año o el mes mal y se corrigieron al leer: remisión · lo que decía → lo que quedó. */
+  corregidas?: { remision: string; placa: string; antes: string; queda: string }[] };
 
 export async function leerPeldar(archivo: File): Promise<Lectura> {
   const XLSX = await import("xlsx");
@@ -77,15 +101,22 @@ export async function leerPeldar(archivo: File): Promise<Lectura> {
   if (cUnd < 0) return { ...vacio, hoja: h.nombre, error: "Falta la columna «Und»." };
   const filas: FilaPeldar[] = [];
   const omitidas = { otraBodega: 0, invalidas: 0 };
+  const corregidas: NonNullable<Lectura["corregidas"]> = [];
   for (const f of h.filas.slice(h.i + 1)) {
     const cod = codigo(f[cCod]);
     if (!cod) continue; // renglón vacío o de totales
     if (cBod >= 0 && txt(f[cBod]) && !/carnaval/i.test(txt(f[cBod]))) { omitidas.otraBodega++; continue }
-    const fecha = corregirAnio(aDia(f[cFec])), pallets = num(f[cPal]), und = num(f[cUnd]), remision = entero(f[cRem]);
+    const crudo = aDia(f[cFec]);
+    const ingreso = cIng >= 0 ? corregirAnio(aDia(f[cIng])) : null;
+    const fecha = corregirMes(corregirAnio(crudo), ingreso), pallets = num(f[cPal]), und = num(f[cUnd]), remision = entero(f[cRem]);
     if (!fecha || !Number.isFinite(pallets) || pallets <= 0 || !remision) { omitidas.invalidas++; continue }
-    filas.push({ fecha, codigo: cod, descripcion: cDes >= 0 ? txt(f[cDes]) : "", remision, placa: cPla >= 0 ? txt(f[cPla]).toUpperCase() : "", pallets, und: Number.isFinite(und) ? und : 0,
-      ...(conEM ? { ingreso: corregirAnio(aDia(f[cIng])), em: txt(f[cEM]) || null } : {}) });
+    const placa = cPla >= 0 ? txt(f[cPla]).toUpperCase() : "";
+    const ingCrudo = cIng >= 0 ? aDia(f[cIng]) : null;
+    if (crudo && crudo !== fecha) corregidas.push({ remision, placa, antes: `recibo ${crudo}`, queda: fecha });
+    if (ingCrudo && ingreso && ingCrudo !== ingreso) corregidas.push({ remision, placa, antes: `ingreso ${ingCrudo}`, queda: ingreso });
+    filas.push({ fecha, codigo: cod, descripcion: cDes >= 0 ? txt(f[cDes]) : "", remision, placa, pallets, und: Number.isFinite(und) ? und : 0,
+      ...(conEM ? { ingreso, em: txt(f[cEM]) || null } : {}) });
   }
   if (!filas.length) return { filas, hoja: h.nombre, omitidas, error: "El archivo no trae filas con fecha de recibo, código, remisión y # PAL." };
-  return { filas, hoja: h.nombre, omitidas };
+  return { filas, hoja: h.nombre, omitidas, corregidas };
 }
