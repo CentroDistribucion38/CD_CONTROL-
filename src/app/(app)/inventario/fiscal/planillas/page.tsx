@@ -130,7 +130,7 @@ function modulosDe(calle: string): string[] {
    (pallets × unidades por pallet) y el inventario de la hoja de Carnaval (estibas y cajas; las cajas plásticas y las estibas de madera con
    su total, que incluye las que van con el envase o debajo del producto). Solo se lee: el fiscal y el balance no cambian.
    Los contadores salen del balance (cierre.contadores = { ol, bav }) si están. */
-type F1 = { codigo: string; descripcion: string; pallets: number; undPorPallet: number; conteo: number };
+type F1 = { codigo: string; descripcion: string; pallets: number; undPorPallet: number; conteo: number; destino?: string };
 type F2 = { codigo: string; descripcion: string; tipo: string; estibas: number; cajas: number; unidades: number };
 async function hojaCarnaval(supabase: Awaited<ReturnType<typeof createClient>>, fecha: string, numero: number):
   Promise<{ hoja: HojaP; de: string } | null> {
@@ -150,7 +150,7 @@ async function hojaCarnaval(supabase: Awaited<ReturnType<typeof createClient>>, 
     .map((x) => [String(x.codigo), { upc: Number(x.unidades_por_caja) || 1, cpe: Number(x.cajas_por_estiba) || 0 }]));
   const lado = (estibas: number, cajas: number) => ({ estibas, saldo: 0, cajas, unidades: 0 });
   const filas: HojaP["filas"] = [];
-  for (const x of f1) filas.push({ modulo: "CARNAVAL", sku: x.codigo, material: x.descripcion, udsCaja: null, upc: null, detalle: "PALLET",
+  for (const x of f1) filas.push({ modulo: "CARNAVAL", sku: x.codigo, material: x.descripcion, udsCaja: null, upc: null, detalle: /AG71/i.test(x.destino ?? "") ? "PALLET · AG71" : "PALLET",
     porPallet: Number(x.undPorPallet), ol: lado(Number(x.pallets), 0), bav: lado(Number(x.pallets), 0) });
   for (const x of f2) {
     const k = fac.get(x.codigo); const est = Number(x.estibas) || 0, caj = Number(x.cajas) || 0, u = Number(x.unidades) || 0;
@@ -314,9 +314,19 @@ export default async function PlanillasPage({ searchParams }: { searchParams: Pr
       const filas = await filasTeoricas(supabase, "CARNAVAL", zf.filter((x) => x.almacen === "AG07" || x.almacen === "AG71"), true);
       if (filas.length) hoja = hojaDe(nc, filas, "EER", hc?.hoja.olNombre ?? "", hc?.hoja.bavNombre ?? "");
     }
+    /* AG71 (los pallets que están en ese almacén) va en su propia planilla: «CARNAVAL · AG71». */
     if (hoja) {
-      nombres[nc] = "CARNAVAL"; todas = [...todas, nc];
-      if (!soloHoja || soloHoja === nc) datos.push(hoja);
+      const de71 = hoja.filas.filter((x) => /AG71/.test(x.detalle));
+      const de07 = hoja.filas.filter((x) => !/AG71/.test(x.detalle));
+      if (de07.length) {
+        nombres[nc] = "CARNAVAL"; todas = [...todas, nc];
+        if (!soloHoja || soloHoja === nc) datos.push(hojaDe(nc, de07, hoja.grupo, hoja.olNombre, hoja.bavNombre));
+      }
+      if (de71.length) {
+        const n71 = Math.max(0, ...todas) + 1;
+        nombres[n71] = "CARNAVAL · AG71"; todas = [...todas, n71];
+        if (!soloHoja || soloHoja === n71) datos.push(hojaDe(n71, de71, hoja.grupo, hoja.olNombre, hoja.bavNombre));
+      }
     }
   }
   /* BTS (AG16) y EXPORTACIÓN (AG17) al teórico de SAP, con la ZEXI del Cuadre SAP del día, si el fiscal no las trae. */
