@@ -208,12 +208,14 @@ async function filasTeoricas(supabase: Awaited<ReturnType<typeof createClient>>,
 const hojaDe = (numero: number, filas: HojaP["filas"], grupo: string, ol = "", bav = ""): HojaP =>
   ({ numero, calle: "", grupo, olNombre: ol, bavNombre: bav, sentidoOl: "", sentidoBav: "", filas, blancos: [], conConteo: true, np: Math.max(1, Math.ceil(filas.length / FILAS)) });
 /** La ZEXI más reciente de un almacén del Cuadre SAP, del día del fiscal o hasta 2 días antes. */
-async function zexiCuadre(supabase: Awaited<ReturnType<typeof createClient>>, almacen: string, fecha: string): Promise<FilaZexi[] | null> {
+async function zexiCuadre(supabase: Awaited<ReturnType<typeof createClient>>, almacen: string, fecha: string): Promise<{ filas: FilaZexi[]; ol: string; bav: string } | null> {
   const d = new Date(`${fecha}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 2);
-  const { data, error } = await supabase.from("cuadre_sap").select("fecha, zexi").eq("almacen", almacen).gte("fecha", d.toISOString().slice(0, 10)).lte("fecha", fecha)
+  const { data, error } = await supabase.from("cuadre_sap").select("fecha, zexi, cierre").eq("almacen", almacen).gte("fecha", d.toISOString().slice(0, 10)).lte("fecha", fecha)
     .not("zexi", "is", null).order("fecha", { ascending: false }).limit(1);
-  const z = !error ? (data?.[0] as { zexi: FilaZexi[] | null } | undefined)?.zexi : null;
-  return Array.isArray(z) && z.length ? z : null;
+  const x = !error ? (data?.[0] as { zexi: FilaZexi[] | null; cierre: { contadores?: { ol?: string; bav?: string } } | null } | undefined) : undefined;
+  const z = x?.zexi;
+  /* Los contadores de esa hoja, guardados en el cierre del balance (cierre.contadores = { ol, bav }). */
+  return Array.isArray(z) && z.length ? { filas: z, ol: x?.cierre?.contadores?.ol?.trim() ?? "", bav: x?.cierre?.contadores?.bav?.trim() ?? "" } : null;
 }
 
 const n = (v: number | undefined | null) => (v ? nf.format(v) : "");
@@ -324,10 +326,10 @@ export default async function PlanillasPage({ searchParams }: { searchParams: Pr
     const zx = await zexiCuadre(supabase, alm, f.fecha);
     if (!zx) continue;
     const nn = Math.max(0, ...todas) + 1;
-    const filas = await filasTeoricas(supabase, mod, zx, false);
+    const filas = await filasTeoricas(supabase, mod, zx.filas, false);
     if (!filas.length) continue;
     nombres[nn] = nom; todas = [...todas, nn];
-    if (!soloHoja || soloHoja === nn) datos.push(hojaDe(nn, filas, "EER"));
+    if (!soloHoja || soloHoja === nn) datos.push(hojaDe(nn, filas, "EER", zx.ol, zx.bav));
   }
   const aviso = sinConteo ? "No pude traer el conteo de alguna hoja (falta correr 2026-10-fiscal-cruce.sql / 2026-10-fiscal-TODO.sql en Supabase, o no hay permiso de «Inventario fiscal»). Esas hojas salen en blanco." : null;
   return <Planillas fiscalId={f.id} nombre={f.nombre} fecha={f.fecha} fechaTexto={fechaConDia(f.fecha)} hoy={hoy} hojas={datos} todas={todas} soloHoja={soloHoja} aviso={aviso} nombres={nombres} />;
