@@ -169,6 +169,53 @@ async function hojaCarnaval(supabase: Awaited<ReturnType<typeof createClient>>, 
   };
 }
 
+/* HOJAS AL TEÓRICO DE SAP: Carnaval (AG07 + AG71), BTS (AG16) y Exportación (AG17), armadas con la ZEXI del día del fiscal.
+   Cada renglón es un código en un estado de stock (libre, control de calidad, bloqueado), partido en estibas, cajas y unidades con el
+   maestro. En Carnaval lo de CONTROL DE CALIDAD (y todo AG71) son PALLETS: pallets × unidades por pallet del maestro de Carnaval. */
+type FilaZexi = { almacen?: string; codigo: string; descripcion: string; libre?: number; calidad?: number; bloqueado?: number };
+async function filasTeoricas(supabase: Awaited<ReturnType<typeof createClient>>, modulo: string, zx: FilaZexi[], conPallets: boolean): Promise<HojaP["filas"]> {
+  const cods = [...new Set(zx.map((x) => String(x.codigo)))];
+  if (!cods.length) return [];
+  const [fa, pl] = await Promise.all([
+    supabase.from("pasivos_maestro").select("codigo, unidades_por_caja, cajas_por_estiba").in("codigo", cods),
+    conPallets ? supabase.from("carnaval_productos").select("codigo, und_por_pallet").in("codigo", cods) : Promise.resolve({ data: [] }),
+  ]);
+  const fac = new Map(((fa.data ?? []) as { codigo: string; unidades_por_caja: number | null; cajas_por_estiba: number | null }[])
+    .map((x) => [String(x.codigo), { upc: Number(x.unidades_por_caja) || 1, cpe: Number(x.cajas_por_estiba) || 0 }]));
+  const upp = new Map(((pl.data ?? []) as { codigo: string; und_por_pallet: number | null }[]).map((x) => [String(x.codigo), Number(x.und_por_pallet) || 0]));
+  const out: HojaP["filas"] = [];
+  const lado = (e: number, c: number, u: number) => ({ estibas: e, saldo: 0, cajas: c, unidades: u });
+  for (const x of zx) {
+    const cod = String(x.codigo); const k = fac.get(cod) ?? { upc: 1, cpe: 0 };
+    const partes: [string, number][] = [["LIBRE", Number(x.libre) || 0], ["CONTROL DE CALIDAD", Number(x.calidad) || 0], ["BLOQUEADO", Number(x.bloqueado) || 0]];
+    for (const [estado, u] of partes) {
+      if (u <= 0) continue;
+      const pallet = conPallets && (estado === "CONTROL DE CALIDAD" || x.almacen === "AG71") ? upp.get(cod) ?? 0 : 0;
+      const almTxt = x.almacen && x.almacen !== "AG07" ? ` · ${x.almacen}` : "";
+      if (pallet > 0 && u % pallet === 0) {
+        out.push({ modulo, sku: cod, material: x.descripcion, udsCaja: null, upc: null, detalle: `PALLET · TEÓRICO SAP${almTxt}`, porPallet: pallet,
+          ol: lado(u / pallet, 0, 0), bav: lado(u / pallet, 0, 0) });
+        continue;
+      }
+      const cajas = Math.floor(u / k.upc), sueltas = u - cajas * k.upc;
+      const est = k.cpe > 0 ? Math.floor(cajas / k.cpe) : 0, cj = cajas - est * k.cpe;
+      out.push({ modulo, sku: cod, material: x.descripcion, udsCaja: k.cpe || null, upc: k.upc > 1 ? k.upc : null, detalle: `${estado} · TEÓRICO SAP${almTxt}`,
+        ol: lado(est, cj, sueltas), bav: lado(est, cj, sueltas) });
+    }
+  }
+  return out;
+}
+const hojaDe = (numero: number, filas: HojaP["filas"], grupo: string, ol = "", bav = ""): HojaP =>
+  ({ numero, calle: "", grupo, olNombre: ol, bavNombre: bav, sentidoOl: "", sentidoBav: "", filas, blancos: [], conConteo: true, np: Math.max(1, Math.ceil(filas.length / FILAS)) });
+/** La ZEXI más reciente de un almacén del Cuadre SAP, del día del fiscal o hasta 2 días antes. */
+async function zexiCuadre(supabase: Awaited<ReturnType<typeof createClient>>, almacen: string, fecha: string): Promise<FilaZexi[] | null> {
+  const d = new Date(`${fecha}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 2);
+  const { data, error } = await supabase.from("cuadre_sap").select("fecha, zexi").eq("almacen", almacen).gte("fecha", d.toISOString().slice(0, 10)).lte("fecha", fecha)
+    .not("zexi", "is", null).order("fecha", { ascending: false }).limit(1);
+  const z = !error ? (data?.[0] as { zexi: FilaZexi[] | null } | undefined)?.zexi : null;
+  return Array.isArray(z) && z.length ? z : null;
+}
+
 const n = (v: number | undefined | null) => (v ? nf.format(v) : "");
 const dif = (f: Fila) => (f.ol?.total ?? 0) - (f.bav?.total ?? 0);
 const signo = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "") + nf.format(Math.abs(v));
@@ -256,11 +303,31 @@ export default async function PlanillasPage({ searchParams }: { searchParams: Pr
   const tieneCarnaval = filasHoja.some((x) => /carnaval/i.test(x.nombre ?? "")) || f.hojas.some((h) => /carnaval/i.test(h.calle ?? ""));
   if (!tieneCarnaval) {
     const nc = Math.max(0, ...todas) + 1;
+    /* Lo documental es el día del fiscal: si hay ZEXI de Carnaval (AG07 + AG71) de ese día, la hoja sale de ella; si no, del balance. */
+    const zc = await supabase.from("carnaval_zexi").select("filas").eq("fecha", f.fecha).maybeSingle();
+    const zf = !zc.error && Array.isArray((zc.data as { filas?: unknown } | null)?.filas) ? (zc.data as { filas: FilaZexi[] }).filas : null;
     const hc = await hojaCarnaval(supabase, f.fecha, nc);
-    if (hc) {
-      nombres[nc] = "CARNAVAL"; todas = [...todas, nc];
-      if (!soloHoja || soloHoja === nc) datos.push(hc.hoja);
+    let hoja: HojaP | null = hc?.hoja ?? null;
+    if (zf?.length) {
+      const filas = await filasTeoricas(supabase, "CARNAVAL", zf.filter((x) => x.almacen === "AG07" || x.almacen === "AG71"), true);
+      if (filas.length) hoja = hojaDe(nc, filas, "EER", hc?.hoja.olNombre ?? "", hc?.hoja.bavNombre ?? "");
     }
+    if (hoja) {
+      nombres[nc] = "CARNAVAL"; todas = [...todas, nc];
+      if (!soloHoja || soloHoja === nc) datos.push(hoja);
+    }
+  }
+  /* BTS (AG16) y EXPORTACIÓN (AG17) al teórico de SAP, con la ZEXI del Cuadre SAP del día, si el fiscal no las trae. */
+  for (const [alm, mod, nom] of [["AG16", "BTS", "BTS · AG16"], ["AG17", "EXPORTACION", "EXPORTACIÓN · AG17"]] as const) {
+    const ya = filasHoja.some((x) => new RegExp(mod.slice(0, 5), "i").test(x.nombre ?? "")) || f.hojas.some((h) => (h.calle ?? "").toUpperCase().startsWith(mod.slice(0, 5)));
+    if (ya) continue;
+    const zx = await zexiCuadre(supabase, alm, f.fecha);
+    if (!zx) continue;
+    const nn = Math.max(0, ...todas) + 1;
+    const filas = await filasTeoricas(supabase, mod, zx, false);
+    if (!filas.length) continue;
+    nombres[nn] = nom; todas = [...todas, nn];
+    if (!soloHoja || soloHoja === nn) datos.push(hojaDe(nn, filas, "EER"));
   }
   const aviso = sinConteo ? "No pude traer el conteo de alguna hoja (falta correr 2026-10-fiscal-cruce.sql / 2026-10-fiscal-TODO.sql en Supabase, o no hay permiso de «Inventario fiscal»). Esas hojas salen en blanco." : null;
   return <Planillas fiscalId={f.id} nombre={f.nombre} fecha={f.fecha} fechaTexto={fechaConDia(f.fecha)} hoy={hoy} hojas={datos} todas={todas} soloHoja={soloHoja} aviso={aviso} nombres={nombres} />;
