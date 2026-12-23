@@ -99,7 +99,9 @@ function VentanaInvCasco({ sitios, inicial, cerrar }: { sitios: Punto[]; inicial
   }, [supabase, ubic, vuelta]);
 
   const b = quitaTildes(busca.trim());
+  /* Lo que tiene inventario 0 no se muestra: no aporta. Si tiene inventario pero todo está apartado, sí sale (en 0 rojo). */
   const vistas = (filas ?? [])
+    .filter((f) => f.inventario > 0.004)
     .filter((f) => !b || quitaTildes(`${f.sku} ${f.descripcion}`).includes(b))
     .sort((x, y) => (y.disponible > 0.004 ? 1 : 0) - (x.disponible > 0.004 ? 1 : 0) || y.disponible - x.disponible || x.descripcion.localeCompare(y.descripcion));
   const tot = vistas.reduce((t, f) => ({
