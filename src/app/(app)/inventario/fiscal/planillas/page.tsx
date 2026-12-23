@@ -130,15 +130,15 @@ function modulosDe(calle: string): string[] {
    (pallets × unidades por pallet) y el inventario de la hoja de Carnaval (estibas y cajas; las cajas plásticas y las estibas de madera con
    su total, que incluye las que van con el envase o debajo del producto). Solo se lee: el fiscal y el balance no cambian.
    Los contadores salen del balance (cierre.contadores = { ol, bav }) si están. */
-type F1 = { codigo: string; descripcion: string; pallets: number; undPorPallet: number; conteo: number };
+type F1 = { codigo: string; descripcion: string; pallets: number; undPorPallet: number; conteo: number; destino?: string };
 type F2 = { codigo: string; descripcion: string; tipo: string; estibas: number; cajas: number; unidades: number };
 async function hojaCarnaval(supabase: Awaited<ReturnType<typeof createClient>>, fecha: string, numero: number):
-  Promise<{ hoja: HojaP; de: string } | null> {
+  Promise<{ hoja: HojaP; de: string; ag71: { ol: string; bav: string } } | null> {
   const d = new Date(`${fecha}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 2);
   const desde = d.toISOString().slice(0, 10);
   const { data, error } = await supabase.from("cuadre_sap").select("fecha, cierre").eq("almacen", "AG07")
     .gte("fecha", desde).lte("fecha", fecha).not("cerrado_en", "is", null).order("fecha", { ascending: false }).limit(1);
-  const c = !error ? (data?.[0] as { fecha: string; cierre: { ag07?: { filas1?: F1[]; filas2?: F2[] }; contadores?: { ol?: string; bav?: string } } | null } | undefined) : undefined;
+  const c = !error ? (data?.[0] as { fecha: string; cierre: { ag07?: { filas1?: F1[]; filas2?: F2[] }; contadores?: { ol?: string; bav?: string }; contadores_ag71?: { ol?: string; bav?: string } } | null } | undefined) : undefined;
   const ag = c?.cierre?.ag07;
   if (!c || !ag) return null;
   const f1 = (ag.filas1 ?? []).filter((x) => Number(x.pallets) > 0);
@@ -150,7 +150,7 @@ async function hojaCarnaval(supabase: Awaited<ReturnType<typeof createClient>>, 
     .map((x) => [String(x.codigo), { upc: Number(x.unidades_por_caja) || 1, cpe: Number(x.cajas_por_estiba) || 0 }]));
   const lado = (estibas: number, cajas: number) => ({ estibas, saldo: 0, cajas, unidades: 0 });
   const filas: HojaP["filas"] = [];
-  for (const x of f1) filas.push({ modulo: "CARNAVAL", sku: x.codigo, material: x.descripcion, udsCaja: null, upc: null, detalle: "PALLET",
+  for (const x of f1) filas.push({ modulo: "CARNAVAL", sku: x.codigo, material: x.descripcion, udsCaja: null, upc: null, detalle: /AG71/i.test(x.destino ?? "") ? "PALLET · AG71" : "PALLET",
     porPallet: Number(x.undPorPallet), ol: lado(Number(x.pallets), 0), bav: lado(Number(x.pallets), 0) });
   for (const x of f2) {
     const k = fac.get(x.codigo); const est = Number(x.estibas) || 0, caj = Number(x.cajas) || 0, u = Number(x.unidades) || 0;
@@ -164,6 +164,8 @@ async function hojaCarnaval(supabase: Awaited<ReturnType<typeof createClient>>, 
   }
   return {
     de: c.fecha,
+    /* Quien contó AG71 (si fue otra pareja): cierre.contadores_ag71; si no está, los mismos de Carnaval. */
+    ag71: { ol: c.cierre?.contadores_ag71?.ol?.trim() || (c.cierre?.contadores?.ol?.trim() ?? ""), bav: c.cierre?.contadores_ag71?.bav?.trim() || (c.cierre?.contadores?.bav?.trim() ?? "") },
     hoja: { numero, calle: "", grupo: "EER", olNombre: c.cierre?.contadores?.ol?.trim() ?? "", bavNombre: c.cierre?.contadores?.bav?.trim() ?? "",
       sentidoOl: "", sentidoBav: "", filas, blancos: [], conConteo: true, np: Math.max(1, Math.ceil(filas.length / FILAS)) },
   };
@@ -314,9 +316,19 @@ export default async function PlanillasPage({ searchParams }: { searchParams: Pr
       const filas = await filasTeoricas(supabase, "CARNAVAL", zf.filter((x) => x.almacen === "AG07" || x.almacen === "AG71"), true);
       if (filas.length) hoja = hojaDe(nc, filas, "EER", hc?.hoja.olNombre ?? "", hc?.hoja.bavNombre ?? "");
     }
+    /* AG71 (los pallets que están en ese almacén) va en su propia planilla: «CARNAVAL · AG71». */
     if (hoja) {
-      nombres[nc] = "CARNAVAL"; todas = [...todas, nc];
-      if (!soloHoja || soloHoja === nc) datos.push(hoja);
+      const de71 = hoja.filas.filter((x) => /AG71/.test(x.detalle));
+      const de07 = hoja.filas.filter((x) => !/AG71/.test(x.detalle));
+      if (de07.length) {
+        nombres[nc] = "CARNAVAL"; todas = [...todas, nc];
+        if (!soloHoja || soloHoja === nc) datos.push(hojaDe(nc, de07, hoja.grupo, hoja.olNombre, hoja.bavNombre));
+      }
+      if (de71.length) {
+        const n71 = Math.max(0, ...todas) + 1;
+        nombres[n71] = "CARNAVAL · AG71"; todas = [...todas, n71];
+        if (!soloHoja || soloHoja === n71) datos.push(hojaDe(n71, de71, hoja.grupo, hc?.ag71.ol ?? hoja.olNombre, hc?.ag71.bav ?? hoja.bavNombre));
+      }
     }
   }
   /* BTS (AG16) y EXPORTACIÓN (AG17) al teórico de SAP, con la ZEXI del Cuadre SAP del día, si el fiscal no las trae. */
