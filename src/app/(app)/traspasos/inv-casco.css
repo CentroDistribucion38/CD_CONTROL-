@@ -39,10 +39,20 @@
   .tp .tp-invc-tabla th, .tp .tp-invc-tabla tfoot td { position: static }
   .tp .tp-invc-cab, .tp .tp-invc-barra, .tp .tp-invc-nota { padding-left: 14px; padding-right: 14px }
   .tp .tp-invc-tabla th, .tp .tp-invc-tabla td { padding-left: 8px; padding-right: 8px }
-  /* En el celular queda lo que decide: SKU, producto y DISPONIBLE. */
-  .tp .tp-invc-tabla td:nth-child(2) { white-space: normal }
-  .tp .tp-invc-tabla th:nth-child(3), .tp .tp-invc-tabla tbody td:nth-child(3),
-  .tp .tp-invc-tabla th:nth-child(4), .tp .tp-invc-tabla tbody td:nth-child(4),
-  .tp .tp-invc-tabla th:nth-child(6), .tp .tp-invc-tabla tbody td:nth-child(6),
-  .tp .tp-invc-tabla tfoot td:nth-child(2), .tp .tp-invc-tabla tfoot td:nth-child(3), .tp .tp-invc-tabla tfoot td:nth-child(5) { display: none }
+  /* EN EL CELULAR CADA SKU ES UNA FICHA COMPLETA: SKU y producto arriba y debajo las cuatro cifras
+     (inventario, apartado, disponible, HL) con su nombre. Se ve todo sin desplazar de lado. */
+  .tp .tp-invc-tabla table { display: block; font-size: 13px }
+  .tp .tp-invc-tabla thead { display: none }
+  .tp .tp-invc-tabla tbody, .tp .tp-invc-tabla tfoot { display: block }
+  .tp .tp-invc-tabla tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 8px; row-gap: 2px; padding: 10px 14px; border-bottom: 1px solid var(--tp-linea) }
+  .tp .tp-invc-tabla td { display: block; padding: 0 !important; border: 0; min-width: 0 }
+  .tp .tp-invc-tabla td.sku { grid-column: 1 / -1; font-size: 11.5px }
+  .tp .tp-invc-tabla tbody td:nth-child(2) { grid-column: 1 / -1; font-weight: 700; font-size: 14px; margin-bottom: 6px; white-space: normal }
+  .tp .tp-invc-tabla td.n { text-align: left; font-size: 14px }
+  .tp .tp-invc-tabla td.n::before { content: attr(data-l); display: block; font-size: 9.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--tp-gris); margin-bottom: 1px }
+  .tp .tp-invc-tabla td.n.disp { font-size: 16px }
+  .tp .tp-invc-tabla td.tot { grid-column: 1 / -1; margin-bottom: 6px }
+  .tp .tp-invc-tabla tfoot tr { border-top: 2px solid var(--tp-acento); background: color-mix(in srgb, var(--tp-acento) 12%, #fff) }
+  .tp .tp-invc-tabla tfoot td { border: 0; background: none }
+  .tp .tp-invc-tabla td.tp-invc-vacio { grid-column: 1 / -1 }
 }
