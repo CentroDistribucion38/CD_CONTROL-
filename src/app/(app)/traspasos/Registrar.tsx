@@ -7,6 +7,7 @@ import { useAvisos } from "@/components/Aviso";
 import type { PlacaM, Punto, TipoViaje, Viaje } from "@/modulos/traspasos/datos";
 import { TURNOS, hora, quien, placaClave, type Cedula } from "@/modulos/traspasos/formato";
 import { Desplegable } from "./comunes";
+import { BotonInvCasco } from "./InvCasco";
 
 const nf = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 });
 
@@ -544,6 +545,7 @@ export function Registrar({ tipos, puntos, placas, placasM,
       <div className="consola">
         <section className="tarj-reg">
           <div className="cab">
+            <BotonInvCasco puntos={puntos} inicial={ubicO} />
             <h2>Viaje nuevo</h2>
             <p>Todo cabe en una pantalla. Lo que más se repite ya está de un toque.</p>
           </div>
