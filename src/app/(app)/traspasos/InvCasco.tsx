@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Punto } from "@/modulos/traspasos/datos";
 import "./inv-casco.css";
@@ -16,7 +16,10 @@ import "./inv-casco.css";
  * traspaso_casco_disponible), así que lo que se ve aquí es lo que el
  * sistema va a dejar registrar.
  *
- * Los sitios salen del maestro de puntos (los que tienen casco): nada fijo.
+ * Los sitios salen del maestro de puntos (los que tienen casco) y, de esos,
+ * solo los que DESPACHAN casco: los que han sido origen de algún viaje con
+ * casco (hoy Bodega 38 y Fábrica; Carnaval solo recibe). Nada fijo: si un
+ * sitio empieza a despachar, aparece solo.
  */
 type Fila = { sku: string; descripcion: string; inventario: number; apartado: number; disponible: number; hl_estiba: number | null };
 
@@ -27,7 +30,7 @@ const diaCorto = (f: string) => { const [, m, d] = f.split("-"); return `${d}/${
 
 export function BotonInvCasco({ puntos, inicial }: { puntos: Punto[]; inicial?: string | null }) {
   const [abierto, setAbierto] = useState(false);
-  const sitios = puntos.filter((p) => p.activo && p.casco_ubicacion);
+  const sitios = useMemo(() => puntos.filter((p) => p.activo && p.casco_ubicacion), [puntos]);
   if (sitios.length === 0) return null;
   return (
     <>
@@ -53,6 +56,21 @@ function VentanaInvCasco({ sitios, inicial, cerrar }: { sitios: Punto[]; inicial
   const [busca, setBusca] = useState("");
   const [leidoA, setLeidoA] = useState<string>("");
   const [vuelta, setVuelta] = useState(0);
+  /* Los sitios desde donde se despacha casco. null = todavía no se sabe (o no se pudo leer): se muestran todos. */
+  const [origenes, setOrigenes] = useState<Set<string> | null>(null);
+  const vis = origenes && origenes.size > 0 ? sitios.filter((x) => origenes.has(x.casco_ubicacion!)) : sitios;
+
+  useEffect(() => {
+    let vivo = true;
+    supabase.from("v_traspasos_viaje_materiales").select("ubic_origen").not("ubic_origen", "is", null).limit(5000).then(({ data, error }) => {
+      if (!vivo || error) return;
+      const o = new Set(((data ?? []) as { ubic_origen: string }[]).map((x) => x.ubic_origen));
+      setOrigenes(o);
+      const quedan = sitios.filter((x) => o.has(x.casco_ubicacion!));
+      if (quedan.length > 0) setUbic((u) => (quedan.some((x) => x.casco_ubicacion === u) ? u : quedan[0].casco_ubicacion!));
+    });
+    return () => { vivo = false };
+  }, [supabase, sitios]);
 
   useEffect(() => { caja.current?.focus() }, []);
   useEffect(() => {
@@ -106,7 +124,7 @@ function VentanaInvCasco({ sitios, inicial, cerrar }: { sitios: Punto[]; inicial
 
         <div className="tp-invc-barra">
           <div className="seg turno" role="tablist" aria-label="Dónde">
-            {sitios.map((s) => (
+            {vis.map((s) => (
               <button key={s.clave} type="button" role="tab" aria-selected={s.casco_ubicacion === ubic}
                       className={s.casco_ubicacion === ubic ? "on" : ""} onClick={() => setUbic(s.casco_ubicacion!)}>{s.nombre}</button>
             ))}
