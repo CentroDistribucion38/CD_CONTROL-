@@ -124,6 +124,51 @@ function modulosDe(calle: string): string[] {
   return out;
 }
 
+/* LA HOJA DE CARNAVAL, CUANDO CARNAVAL SE CONTÓ APARTE.
+   Si el fiscal no trae una hoja de Carnaval pero Carnaval (AG07) se contó y se balanceó en el Cuadre SAP ese día o hasta 2 días antes
+   (p. ej. el sábado, con el fiscal el domingo), sale una hoja más, «CARNAVAL», armada con lo CONTADO en ese balance: los pallets
+   (pallets × unidades por pallet) y el inventario de la hoja de Carnaval (estibas y cajas; las cajas plásticas y las estibas de madera con
+   su total, que incluye las que van con el envase o debajo del producto). Solo se lee: el fiscal y el balance no cambian.
+   Los contadores salen del balance (cierre.contadores = { ol, bav }) si están. */
+type F1 = { codigo: string; descripcion: string; pallets: number; undPorPallet: number; conteo: number };
+type F2 = { codigo: string; descripcion: string; tipo: string; estibas: number; cajas: number; unidades: number };
+async function hojaCarnaval(supabase: Awaited<ReturnType<typeof createClient>>, fecha: string, numero: number):
+  Promise<{ hoja: HojaP; de: string } | null> {
+  const d = new Date(`${fecha}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 2);
+  const desde = d.toISOString().slice(0, 10);
+  const { data, error } = await supabase.from("cuadre_sap").select("fecha, cierre").eq("almacen", "AG07")
+    .gte("fecha", desde).lte("fecha", fecha).not("cerrado_en", "is", null).order("fecha", { ascending: false }).limit(1);
+  const c = !error ? (data?.[0] as { fecha: string; cierre: { ag07?: { filas1?: F1[]; filas2?: F2[] }; contadores?: { ol?: string; bav?: string } } | null } | undefined) : undefined;
+  const ag = c?.cierre?.ag07;
+  if (!c || !ag) return null;
+  const f1 = (ag.filas1 ?? []).filter((x) => Number(x.pallets) > 0);
+  const f2 = (ag.filas2 ?? []).filter((x) => Number(x.unidades) > 0);
+  if (!f1.length && !f2.length) return null;
+  const cods = [...new Set(f2.map((x) => x.codigo))];
+  const fa = cods.length ? await supabase.from("pasivos_maestro").select("codigo, unidades_por_caja, cajas_por_estiba").in("codigo", cods) : { data: [] };
+  const fac = new Map(((fa.data ?? []) as { codigo: string; unidades_por_caja: number | null; cajas_por_estiba: number | null }[])
+    .map((x) => [String(x.codigo), { upc: Number(x.unidades_por_caja) || 1, cpe: Number(x.cajas_por_estiba) || 0 }]));
+  const lado = (estibas: number, cajas: number) => ({ estibas, saldo: 0, cajas, unidades: 0 });
+  const filas: HojaP["filas"] = [];
+  for (const x of f1) filas.push({ modulo: "CARNAVAL", sku: x.codigo, material: x.descripcion, udsCaja: null, upc: null, detalle: "PALLET",
+    porPallet: Number(x.undPorPallet), ol: lado(Number(x.pallets), 0), bav: lado(Number(x.pallets), 0) });
+  for (const x of f2) {
+    const k = fac.get(x.codigo); const est = Number(x.estibas) || 0, caj = Number(x.cajas) || 0, u = Number(x.unidades) || 0;
+    /* Si estibas y cajas dan exacto las unidades, salen así; si no (cajas plásticas con las del envase, estibas de madera), sale el total. */
+    const exacto = x.tipo !== "CAJA" && !!k && k.upc > 1 && (est * k.cpe + caj) * k.upc === u;
+    filas.push(exacto
+      ? { modulo: "CARNAVAL", sku: x.codigo, material: x.descripcion, udsCaja: k!.cpe || null, upc: k!.upc, detalle: "", ol: lado(est, caj), bav: lado(est, caj) }
+      : { modulo: "CARNAVAL", sku: x.codigo, material: x.descripcion, udsCaja: null, upc: null,
+          detalle: x.tipo === "CAJA" ? "CAJAS · incluye las que van con el envase" : x.codigo === "3500163" ? "ESTIBAS · incluye las que van debajo del producto" : "TOTAL DEL BALANCE",
+          ol: lado(0, u), bav: lado(0, u) });
+  }
+  return {
+    de: c.fecha,
+    hoja: { numero, calle: "", grupo: "EER", olNombre: c.cierre?.contadores?.ol?.trim() ?? "", bavNombre: c.cierre?.contadores?.bav?.trim() ?? "",
+      sentidoOl: "", sentidoBav: "", filas, blancos: [], conConteo: true, np: Math.max(1, Math.ceil(filas.length / FILAS)) },
+  };
+}
+
 const n = (v: number | undefined | null) => (v ? nf.format(v) : "");
 const dif = (f: Fila) => (f.ol?.total ?? 0) - (f.bav?.total ?? 0);
 const signo = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "") + nf.format(Math.abs(v));
@@ -206,6 +251,17 @@ export default async function PlanillasPage({ searchParams }: { searchParams: Pr
     if (c?.ol) h.olNombre = c.ol;
     if (c?.bav) h.bavNombre = c.bav;
   }
+  /* La hoja de CARNAVAL que se contó aparte (ver hojaCarnaval). */
+  let todas = f.hojas.map((h) => h.numero);
+  const tieneCarnaval = filasHoja.some((x) => /carnaval/i.test(x.nombre ?? "")) || f.hojas.some((h) => /carnaval/i.test(h.calle ?? ""));
+  if (!tieneCarnaval) {
+    const nc = Math.max(0, ...todas) + 1;
+    const hc = await hojaCarnaval(supabase, f.fecha, nc);
+    if (hc) {
+      nombres[nc] = "CARNAVAL"; todas = [...todas, nc];
+      if (!soloHoja || soloHoja === nc) datos.push(hc.hoja);
+    }
+  }
   const aviso = sinConteo ? "No pude traer el conteo de alguna hoja (falta correr 2026-10-fiscal-cruce.sql / 2026-10-fiscal-TODO.sql en Supabase, o no hay permiso de «Inventario fiscal»). Esas hojas salen en blanco." : null;
-  return <Planillas fiscalId={f.id} nombre={f.nombre} fecha={f.fecha} fechaTexto={fechaConDia(f.fecha)} hoy={hoy} hojas={datos} todas={f.hojas.map((h) => h.numero)} soloHoja={soloHoja} aviso={aviso} nombres={nombres} />;
+  return <Planillas fiscalId={f.id} nombre={f.nombre} fecha={f.fecha} fechaTexto={fechaConDia(f.fecha)} hoy={hoy} hojas={datos} todas={todas} soloHoja={soloHoja} aviso={aviso} nombres={nombres} />;
 }
