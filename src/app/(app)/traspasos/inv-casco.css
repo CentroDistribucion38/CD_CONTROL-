@@ -18,7 +18,7 @@
 .tp .tp-invc-barra .seg button { padding: 8px 14px; min-height: 36px }
 .tp .tp-invc-busca { flex: 1 1 200px; min-height: 40px; padding: 0 12px; border: 1px solid var(--tp-linea); border-bottom: 2px solid var(--tp-acento); border-radius: 0; font: inherit; font-size: 14px; background: #fff }
 .tp .tp-invc-barra .cf-btn { min-height: 40px }
-.tp .tp-invc-tabla { overflow: auto; border-top: 1px solid var(--tp-linea); flex: 1 1 auto; min-height: 120px }
+.tp .tp-invc-tabla { overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; border-top: 1px solid var(--tp-linea); flex: 1 1 auto; min-height: 120px }
 .tp .tp-invc-tabla table { width: 100%; min-width: 0; border-collapse: collapse; font-size: 13px }
 .tp .tp-invc-tabla th { position: sticky; top: 0; background: #fff; text-align: left; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--tp-gris); padding: 9px 12px; border-bottom: 2px solid var(--tp-acento); z-index: 1 }
 .tp .tp-invc-tabla td { padding: 9px 12px; border-bottom: 1px solid var(--tp-linea) }
@@ -32,6 +32,11 @@
 .tp .tp-invc-err { color: var(--tp-mal) }
 .tp .tp-invc-nota { margin: 0; padding: 12px 22px 16px; font-size: 12px; color: var(--tp-gris); border-top: 1px solid var(--tp-linea) }
 @media (max-width: 640px) {
+  /* EN EL CELULAR SE DESPLAZA LA VENTANA ENTERA, no una cajita dentro de ella: en iPhone el
+     desplazamiento interno no se dejaba mover y solo se veían los primeros SKU. */
+  .tp .cf-caja.tp-invc { max-height: none; width: 100%; align-self: start }
+  .tp .tp-invc-tabla { overflow: visible; flex: none; min-height: 0 }
+  .tp .tp-invc-tabla th, .tp .tp-invc-tabla tfoot td { position: static }
   .tp .tp-invc-cab, .tp .tp-invc-barra, .tp .tp-invc-nota { padding-left: 14px; padding-right: 14px }
   .tp .tp-invc-tabla th, .tp .tp-invc-tabla td { padding-left: 8px; padding-right: 8px }
   /* En el celular queda lo que decide: SKU, producto y DISPONIBLE. */
