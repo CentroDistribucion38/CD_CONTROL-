@@ -133,12 +133,12 @@ function modulosDe(calle: string): string[] {
 type F1 = { codigo: string; descripcion: string; pallets: number; undPorPallet: number; conteo: number; destino?: string };
 type F2 = { codigo: string; descripcion: string; tipo: string; estibas: number; cajas: number; unidades: number };
 async function hojaCarnaval(supabase: Awaited<ReturnType<typeof createClient>>, fecha: string, numero: number):
-  Promise<{ hoja: HojaP; de: string } | null> {
+  Promise<{ hoja: HojaP; de: string; ag71: { ol: string; bav: string } } | null> {
   const d = new Date(`${fecha}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 2);
   const desde = d.toISOString().slice(0, 10);
   const { data, error } = await supabase.from("cuadre_sap").select("fecha, cierre").eq("almacen", "AG07")
     .gte("fecha", desde).lte("fecha", fecha).not("cerrado_en", "is", null).order("fecha", { ascending: false }).limit(1);
-  const c = !error ? (data?.[0] as { fecha: string; cierre: { ag07?: { filas1?: F1[]; filas2?: F2[] }; contadores?: { ol?: string; bav?: string } } | null } | undefined) : undefined;
+  const c = !error ? (data?.[0] as { fecha: string; cierre: { ag07?: { filas1?: F1[]; filas2?: F2[] }; contadores?: { ol?: string; bav?: string }; contadores_ag71?: { ol?: string; bav?: string } } | null } | undefined) : undefined;
   const ag = c?.cierre?.ag07;
   if (!c || !ag) return null;
   const f1 = (ag.filas1 ?? []).filter((x) => Number(x.pallets) > 0);
@@ -164,6 +164,8 @@ async function hojaCarnaval(supabase: Awaited<ReturnType<typeof createClient>>, 
   }
   return {
     de: c.fecha,
+    /* Quien contó AG71 (si fue otra pareja): cierre.contadores_ag71; si no está, los mismos de Carnaval. */
+    ag71: { ol: c.cierre?.contadores_ag71?.ol?.trim() || (c.cierre?.contadores?.ol?.trim() ?? ""), bav: c.cierre?.contadores_ag71?.bav?.trim() || (c.cierre?.contadores?.bav?.trim() ?? "") },
     hoja: { numero, calle: "", grupo: "EER", olNombre: c.cierre?.contadores?.ol?.trim() ?? "", bavNombre: c.cierre?.contadores?.bav?.trim() ?? "",
       sentidoOl: "", sentidoBav: "", filas, blancos: [], conConteo: true, np: Math.max(1, Math.ceil(filas.length / FILAS)) },
   };
@@ -325,7 +327,7 @@ export default async function PlanillasPage({ searchParams }: { searchParams: Pr
       if (de71.length) {
         const n71 = Math.max(0, ...todas) + 1;
         nombres[n71] = "CARNAVAL · AG71"; todas = [...todas, n71];
-        if (!soloHoja || soloHoja === n71) datos.push(hojaDe(n71, de71, hoja.grupo, hoja.olNombre, hoja.bavNombre));
+        if (!soloHoja || soloHoja === n71) datos.push(hojaDe(n71, de71, hoja.grupo, hc?.ag71.ol ?? hoja.olNombre, hc?.ag71.bav ?? hoja.bavNombre));
       }
     }
   }
