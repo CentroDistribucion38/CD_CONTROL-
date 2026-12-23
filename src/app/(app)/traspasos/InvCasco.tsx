@@ -152,10 +152,10 @@ function VentanaInvCasco({ sitios, inicial, cerrar }: { sitios: Punto[]; inicial
                     <tr key={f.sku} className={hay ? "" : "sin"}>
                       <td className="sku">{f.sku}</td>
                       <td>{f.descripcion}</td>
-                      <td className="n">{n2.format(f.inventario)}</td>
-                      <td className="n">{f.apartado > 0.004 ? n2.format(f.apartado) : "—"}</td>
-                      <td className="n disp">{n2.format(Math.max(0, f.disponible))}</td>
-                      <td className="n">{hay && f.hl_estiba ? n0.format(f.disponible * f.hl_estiba) : "—"}</td>
+                      <td className="n" data-l="Inventario">{n2.format(f.inventario)}</td>
+                      <td className="n" data-l="Apartado">{f.apartado > 0.004 ? n2.format(f.apartado) : "—"}</td>
+                      <td className="n disp" data-l="Disponible">{n2.format(Math.max(0, f.disponible))}</td>
+                      <td className="n" data-l="HL disp.">{hay && f.hl_estiba ? n0.format(f.disponible * f.hl_estiba) : "—"}</td>
                     </tr>
                   );
                 })}
@@ -163,8 +163,8 @@ function VentanaInvCasco({ sitios, inicial, cerrar }: { sitios: Punto[]; inicial
               </tbody>
               {vistas.length > 0 && (
                 <tfoot>
-                  <tr><td colSpan={2}>Total · {vistas.length} SKU</td><td className="n">{n2.format(tot.inv)}</td><td className="n">{tot.apa > 0.004 ? n2.format(tot.apa) : "—"}</td>
-                    <td className="n disp">{n2.format(tot.disp)}</td><td className="n">{tot.hl > 0 ? n0.format(tot.hl) : "—"}</td></tr>
+                  <tr><td colSpan={2} className="tot">Total · {vistas.length} SKU</td><td className="n" data-l="Inventario">{n2.format(tot.inv)}</td><td className="n" data-l="Apartado">{tot.apa > 0.004 ? n2.format(tot.apa) : "—"}</td>
+                    <td className="n disp" data-l="Disponible">{n2.format(tot.disp)}</td><td className="n" data-l="HL disp.">{tot.hl > 0 ? n0.format(tot.hl) : "—"}</td></tr>
                 </tfoot>
               )}
             </table>
