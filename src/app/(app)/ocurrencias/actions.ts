@@ -109,7 +109,6 @@ export async function crearOcurrencia(f: {
   const prop = f.propuesta;
   if (f.resultado === "ajustar") {
     if (!prop || pasos(prop.plan).length === 0) return { error: "Escribe cómo debe quedar el plan de reacción." };
-    if (limpio(prop.motivo).length < 5) return { error: "Escribe por qué hay que ajustar el plan." };
   }
 
   const fila = {
@@ -140,7 +139,7 @@ export async function crearOcurrencia(f: {
       causa: nueva ? limpio(prop?.causa, 300) : falla?.causa ?? "",
       verificacion: limpio(prop?.verificacion, 600) || (falla?.verificacion ?? ""),
       plan_antes: nueva ? null : plan, plan_propuesto: pasos(prop?.plan),
-      motivo: limpio(prop?.motivo) || "Falla nueva encontrada en una ocurrencia",
+      motivo: limpio(prop?.motivo) || (nueva ? "Falla nueva encontrada en una ocurrencia" : `Ajuste propuesto desde la ocurrencia ${o.codigo}`),
       solicitado_por: c.uid, solicitado_nombre: c.nombre,
     });
     if (e2) return { error: `La ocurrencia ${o.codigo} quedó guardada, pero la propuesta del plan no: ${msj(e2.message)}`, id: o.id, codigo: o.codigo };
