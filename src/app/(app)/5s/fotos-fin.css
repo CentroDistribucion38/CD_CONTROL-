@@ -1,0 +1,20 @@
+/* 5S · LAS FOTOS DEL FINAL: una fila por módulo revisado (o la del recorrido), con su botón. Mismo estilo que el
+   bloque de módulos: blanco con la línea amarilla a la izquierda, recto. */
+.s5-fotos-fin { margin-top: 14px; padding: 14px 18px; background: #fff; border: 1px solid var(--s5-linea); border-left: 4px solid var(--s5-amarillo) }
+.s5-fotos-fin > header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px }
+.s5-fotos-fin > header span { font: 700 11px var(--s5-texto); letter-spacing: .14em; text-transform: uppercase; color: var(--s5-gris) }
+.s5-fotos-fin > header b { font: 800 13px var(--s5-texto); color: var(--s5-tinta) }
+.s5-fotos-fin > small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--s5-gris) }
+.s5-fotos-fin ul { list-style: none; margin: 10px 0 0; padding: 0 }
+.s5-fotos-fin li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--s5-linea) }
+.s5-fotos-fin li:first-child { border-top: 0 }
+.s5-fotos-fin .s5-ff-nom { flex: 0 0 120px; font-size: 13px; color: var(--s5-tinta) }
+.s5-fotos-fin .s5-ff-nom em { display: block; font-style: normal; font: 700 11px var(--s5-texto); color: var(--s5-rojo); text-transform: uppercase; letter-spacing: .06em }
+.s5-fotos-fin .s5-fotos { margin: 0; flex: 1 }
+.s5-fotos-fin li.mal .s5-ff-nom b { color: var(--s5-rojo) }
+@media (max-width: 560px) {
+  .s5-fotos-fin { padding: 12px 14px }
+  .s5-fotos-fin li { flex-direction: column; align-items: flex-start; gap: 6px }
+  .s5-fotos-fin .s5-ff-nom { flex: none }
+  .s5-fotos-fin .s5-foto-bt { min-height: 44px }
+}

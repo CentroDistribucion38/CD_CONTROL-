@@ -210,7 +210,9 @@ export function Informe5S({ datos, descargar, responsables = [], areaResp = null
             <figure key={f.i}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={f.url} alt={`Foto ${f.i}`} />
-              {f.despues
+              {!f.item
+                ? <figcaption><b>Foto {f.i} · {f.modulo ? `Módulo ${f.modulo}` : "Recorrido"}.</b></figcaption>
+                : f.despues
                 ? <figcaption><b>Foto {f.i} · Punto {f.n} · DESPUÉS (cierre).</b> {f.item.cierre_nota}</figcaption>
                 : <figcaption><b>Foto {f.i} · Punto {f.n} ({RES[f.item.resultado]}{f.item.severidad ? `, ${f.item.severidad}` : ""}).</b> {f.item.observacion ?? f.item.pregunta}</figcaption>}
             </figure>
