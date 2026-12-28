@@ -166,6 +166,16 @@ export function Operarios({ lista, puedeEditar }: {
     router.refresh();
   }
 
+  /* COORDINADOR / SUPERVISOR: solo su PIN confirma una rotura «reportada por OPM». */
+  async function marcarReporta(o: Operario) {
+    setMandando(true);
+    const { error } = await supabase.rpc("operario_reporta", { p_id: o.id, p_reporta: !o.reporta });
+    setMandando(false);
+    if (error) { avisar.mal(/operario_reporta|schema cache/i.test(error.message) ? "Falta correr en Supabase ROTURAS-supervisores-en-pantalla.sql." : error.message); return }
+    avisar.bien(o.reporta ? `${o.nombre} ya no confirma roturas.` : `${o.nombre} ya confirma roturas con su PIN ${o.pin}.`);
+    router.refresh();
+  }
+
   async function alternar(o: Operario) {
     setMandando(true);
     const { error } = await supabase.rpc("operario_guardar", {
@@ -461,6 +471,7 @@ export function Operarios({ lista, puedeEditar }: {
                   <span>·</span>
                   <span>{o.roturas === 0 ? "sin roturas reportadas" : `${o.roturas} reportada${o.roturas === 1 ? "" : "s"}`}</span>
                   {!o.activo && <><span>·</span><span className="eti">APAGADO</span></>}
+                  {o.reporta && <><span>·</span><span className="eti asumida">CONFIRMA ROTURAS</span></>}
                   {o.nota && <><span>·</span><span>{o.nota}</span></>}
                 </div>
                 {editando === o.id && formulario}
@@ -471,6 +482,13 @@ export function Operarios({ lista, puedeEditar }: {
                     <button type="button" className="btn" onClick={() => abrirEditar(o)}>
                       {editando === o.id ? "Cerrar" : "Editar"}
                     </button>
+                    {o.reporta !== undefined && (
+                      <button type="button" className="btn" disabled={mandando || !o.activo}
+                              title="Coordinador o supervisor: su PIN confirma las roturas reportadas por un OPM"
+                              onClick={() => marcarReporta(o)}>
+                        {o.reporta ? "Quitar supervisor" : "Hacer supervisor"}
+                      </button>
+                    )}
                     <button type="button" className="btn" disabled={mandando}
                             onClick={() => alternar(o)}>
                       {o.activo ? "Apagar" : "Encender"}

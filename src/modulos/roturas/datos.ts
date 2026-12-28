@@ -216,6 +216,8 @@ export type Tolva = {
 export type Operario = {
   id: string; pin: string; nombre: string; empresa: string;
   turno: string | null; activo: boolean; nota: string | null; roturas: number;
+  /** Coordinador o supervisor: su PIN confirma las roturas «reportadas por OPM». undefined = falta el SQL. */
+  reporta?: boolean;
 };
 
 /**
@@ -232,9 +234,11 @@ export type Operario = {
  */
 export async function operarios(): Promise<{ lista: Operario[]; sinTabla: boolean }> {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("operarios_listar");
+  const [{ data, error }, rep] = await Promise.all([supabase.rpc("operarios_listar"), supabase.rpc("operarios_reportan")]);
   if (error) return { lista: [], sinTabla: sinTablas(error.message) };
-  return { lista: (data ?? []) as Operario[], sinTabla: false };
+  /* Quiénes confirman roturas (coordinadores y supervisores). Sin el SQL nuevo no se sabe: no se marca nada. */
+  const reportan = rep.error ? null : new Set(((rep.data ?? []) as (string | { operarios_reportan: string })[]).map((x) => (typeof x === "string" ? x : x.operarios_reportan)));
+  return { lista: ((data ?? []) as Operario[]).map((o) => (reportan ? { ...o, reporta: reportan.has(o.id) } : o)), sinTabla: false };
 }
 
 function sinTablas(msg: string | undefined) {
