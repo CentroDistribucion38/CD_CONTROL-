@@ -24,14 +24,17 @@ import { useConfirmar } from "@/components/Confirmar";
 import { sellar, type Foto } from "@/lib/evidencia";
 import { FirmaPad } from "@/components/FirmaPad";
 import "./fotos-fin.css";
+import "./modulo-a-modulo.css";
 import {
   FORMATO_5S, SEVERIDADES, checklistDe, cumplimiento, pct, semanaIso, hoyCo,
   type Area5S, type Formato5S, type Punto5S, type Zona5S, type Responsable5S, type UsuarioApp, type Resultado, type Severidad,
 } from "@/modulos/cinco-s/cinco-s";
 
 import { type OpcionSel } from "@/components/Selector";
-type Resp = { resultado: Resultado | null; severidad: Severidad; observacion: string; conNota: boolean; zona: string; fotos: (Foto & { k: number })[]; mods: string[] };
-const VACIA: Resp = { resultado: null, severidad: "media", observacion: "", conNota: false, zona: "", fotos: [], mods: [] };
+/* `detalle`: en un «No cumple», si se abrió «+ detalle» (severidad, zona y nota). Sin abrirlo queda en Media y basta. */
+type Resp = { resultado: Resultado | null; severidad: Severidad; observacion: string; conNota: boolean; detalle: boolean; zona: string; fotos: (Foto & { k: number })[]; mods: string[] };
+const VACIA: Resp = { resultado: null, severidad: "media", observacion: "", conNota: false, detalle: false, zona: "", fotos: [], mods: [] };
+const SEV_N: Record<Severidad, number> = { baja: 0, media: 1, alta: 2 };
 const RECORDAR = "s5-area";
 const RECORDAR_F = "s5-formato";
 /* La calle como la escribe el maestro de ubicaciones: sin tildes y en mayúsculas («BAHÍA» = «BAHIA»). */
@@ -223,8 +226,12 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
   /* LOS MÓDULOS DE LA CALLE (del maestro de ubicaciones de la bodega: A → 01…36, H, PASILLO, TÚNEL). Se tocan varios
      y se marcan juntos «Cumplen» o «No cumplen»; así se recorre la calle rápido. Lo que no se marca no se evaluó. */
   const [modulosPorCalle, setModulosPorCalle] = useState<Map<string, string[]> | null>(null);
-  /* Los módulos que se van a revisar (se tocan arriba); en cada ítem, «No cumple» dice en cuáles de ellos falla. */
-  const [modRev, setModRev] = useState<Set<string>>(new Set());
+  /* MÓDULO POR MÓDULO: se evalúa el checklist en un módulo (arranca todo en Cumple; se tocan solo los que fallan),
+     «Listo» lo deja con su ✓ y pasa al siguiente en orden. Se puede saltar a cualquiera tocándolo. `resp` es siempre
+     el del módulo abierto; los demás quedan guardados en `porMod`. */
+  const [porMod, setPorMod] = useState<Record<string, Record<string, Resp>>>({});
+  const [modAct, setModAct] = useState<string | null>(null);
+  const [modHechos, setModHechos] = useState<string[]>([]);
   useEffect(() => {
     let vivo = true;
     (async () => {
@@ -245,42 +252,56 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
     return () => { vivo = false };
   }, []);
   const modulos = calle && modulosPorCalle ? modulosPorCalle.get(normCalle(calle.nombre)) ?? [] : [];
-  useEffect(() => { setModRev(new Set()) }, [calle?.nombre, areaId]);
-  const revisados = modulos.filter((m) => modRev.has(m));
-  /* Un módulo NO CUMPLE si algún ítem quedó «No cumple» en él; los demás revisados cumplen. */
-  const modMalSet = new Set(lista.flatMap((p) => { const x = resp[p.id]; return x?.resultado === "no_cumple" ? x.mods : [] }));
-  const modMal = revisados.filter((m) => modMalSet.has(m));
-  const modOk = revisados.length - modMal.length;
-  function tocarModulo(m: string) {
-    const quita = modRev.has(m);
-    setModRev((s) => { const n = new Set(s); if (quita) n.delete(m); else n.add(m); return n });
-    /* Si se quita de los revisados, sale también de los ítems donde estaba marcado. */
-    if (quita) setResp((rs) => Object.fromEntries(Object.entries(rs).map(([k, x]) => [k, x.mods.includes(m) ? { ...x, mods: x.mods.filter((y) => y !== m) } : x])));
+  const modoMod = !!calle && modulos.length > 0 && lista.length > 0;
+  const enCumple = () => Object.fromEntries(lista.map((p) => [p.id, { ...VACIA, resultado: "cumple" as Resultado }]));
+  /* Al cambiar de calle, área o formato, o cuando llegan los módulos: se arranca por el primero, todo en Cumple. */
+  useEffect(() => {
+    setPorMod({}); setModHechos([]);
+    if (modoMod) { setModAct(modulos[0]); setResp(enCumple()) } else setModAct(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modoMod, calle?.nombre, areaId, formato.id, modulos.join("|"), lista.map((p) => p.id).join("|")]);
+  /* Las respuestas de cada módulo, con el abierto al día. */
+  const respDe = (m: string) => (m === modAct ? resp : porMod[m] ?? {});
+  const hechosOrd = modulos.filter((m) => modHechos.includes(m));
+  const pctResp = (rs: Record<string, Resp>, pts = lista) => cumplimiento(pts.map((p) => ({ peso: p.peso, resultado: rs[p.id]?.resultado ?? null })));
+  const malEn = (m: string) => lista.some((p) => respDe(m)[p.id]?.resultado === "no_cumple");
+  /* Un módulo NO CUMPLE si algún ítem quedó «No cumple» en él. */
+  const modMalSet = new Set(modulos.filter((m) => (modHechos.includes(m) || m === modAct) && malEn(m)));
+  const modMal = hechosOrd.filter((m) => modMalSet.has(m));
+  const promedio = (xs: (number | null)[]) => { const v = xs.filter((x): x is number => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null };
+  function abrirModulo(m: string) {
+    if (m === modAct) return;
+    const g = modAct ? { ...porMod, [modAct]: resp } : porMod;
+    setPorMod(g); setModAct(m); setResp(g[m] ?? enCumple()); setVerFaltas(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
-  /* TODO EN CUMPLE: con los módulos escogidos, lo normal es que casi todo cumpla. Un toque pone «Cumple» en los
-     ítems que faltan por responder; lo que ya se marcó (un «No cumple», un N/A) se respeta. Después solo se cambian
-     los que fallan. */
-  const porResponder = lista.filter((p) => !r(p.id).resultado);
-  function todoCumple() {
-    if (!porResponder.length) return;
-    setResp((m) => {
-      const n = { ...m };
-      for (const p of porResponder) n[p.id] = { ...(n[p.id] ?? VACIA), resultado: "cumple" };
-      return n;
-    });
-  }
-  function todosModulos(si: boolean) {
-    setModRev(si ? new Set(modulos) : new Set());
-    if (!si) setResp((rs) => Object.fromEntries(Object.entries(rs).map(([k, x]) => [k, x.mods.length ? { ...x, mods: [] } : x])));
+  function listoModulo() {
+    if (!modAct) return;
+    const sin = lista.filter((p) => !resp[p.id]?.resultado);
+    if (sin.length) { setVerFaltas(true); irA(sin[0].id); return }
+    const hechos = modHechos.includes(modAct) ? modHechos : [...modHechos, modAct];
+    setModHechos(hechos);
+    const i = modulos.indexOf(modAct);
+    const sig = [...modulos.slice(i + 1), ...modulos.slice(0, i)].find((m) => !hechos.includes(m));
+    const g = { ...porMod, [modAct]: resp };
+    setPorMod(g);
+    if (sig) { setModAct(sig); setResp(g[sig] ?? enCumple()); window.scrollTo({ top: 0, behavior: "smooth" }) }
+    avisar.bien(sig ? `Módulo ${modAct} listo · sigue el ${sig}` : `Módulo ${modAct} listo · ya están todos: firma y guarda`);
   }
 
   const respondidos = lista.filter((p) => r(p.id).resultado).length;
-  const tieneAlgo = respondidos > 0 || Object.values(fotosMod).some((l) => l.length);
+  const tieneAlgo = (modoMod ? modHechos.length > 0 || lista.some((p) => r(p.id).resultado !== "cumple") : respondidos > 0) || Object.values(fotosMod).some((l) => l.length);
   const items = lista.map((p) => ({ peso: p.peso, resultado: r(p.id).resultado }));
-  const total = cumplimiento(items);
+  /* EL PUNTAJE: módulo por módulo, el promedio de los módulos listos (se mueve con cada uno); sin módulos, el de siempre.
+     Antes de terminar el primero, se ve el del módulo abierto. */
+  const pctAct = cumplimiento(items);
+  const pctCalle = modoMod ? promedio(hechosOrd.map((m) => pctResp(respDe(m)))) : null;
+  const total = modoMod ? pctCalle ?? pctAct : pctAct;
+  const baseS = modoMod && hechosOrd.length ? hechosOrd : null;
   const porS = formato.secciones.map((s) => {
     const de = lista.filter((p) => p.s === s.clave);
-    return { ...s, puntos: de.length, hechos: de.filter((p) => r(p.id).resultado).length, pct: cumplimiento(de.map((p) => ({ peso: p.peso, resultado: r(p.id).resultado }))) };
+    return { ...s, puntos: de.length, hechos: de.filter((p) => r(p.id).resultado).length,
+      pct: baseS ? promedio(baseS.map((m) => pctResp(respDe(m), de))) : cumplimiento(de.map((p) => ({ peso: p.peso, resultado: r(p.id).resultado }))) };
   });
   const cuenta = (v: Resultado) => lista.filter((p) => r(p.id).resultado === v).length;
 
@@ -288,14 +309,15 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
   const faltas = lista.flatMap((p) => {
     const x = r(p.id);
     if (!x.resultado) return [{ id: p.id, que: "sin responder" }];
-    const f: { id: string; que: string }[] = [];
-    if (x.resultado === "no_cumple" && !x.observacion.trim() && x.mods.length === 0) f.push({ id: p.id, que: revisados.length ? "no cumple sin decir en qué módulos" : "no cumple sin decir qué se encontró" });
-    return f;
+    return [] as { id: string; que: string }[];
   });
   const sinResponder = faltas.filter((f) => f.que === "sin responder").length;
   const otras = faltas.length - sinResponder;
   const todoNA = lista.length > 0 && respondidos === lista.length && total === null;
-  const listo = !!area && lista.length > 0 && faltas.length === 0 && !todoNA && !!fecha;
+  const listo = modoMod
+    ? !!area && !!fecha && hechosOrd.length > 0 && pctCalle != null
+    : !!area && lista.length > 0 && faltas.length === 0 && !todoNA && !!fecha;
+  const todosHechos = modoMod && hechosOrd.length === modulos.length;
 
   /* QUE NO SE PIERDA UNA AUDITORÍA A MEDIAS por un toque en «atrás». */
   useEffect(() => {
@@ -356,7 +378,7 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
   }
   /* A qué se le toma foto: los módulos que se revisaron (y los que ya tengan foto); sin módulos, el recorrido. */
   const gruposFoto = (() => {
-    const g = [...revisados];
+    const g = modoMod ? [...hechosOrd, ...(modAct && !hechosOrd.includes(modAct) ? [modAct] : [])] : [];
     for (const [k, l] of Object.entries(fotosMod)) if (k && l.length && !g.includes(k)) g.push(k);
     return g.length ? g.sort((a, b) => modulos.indexOf(a) - modulos.indexOf(b)) : [""];
   })();
@@ -436,35 +458,25 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
      (qué se evalúa → qué calle → la inspección). Solo se escogen calles que NO se han evaluado esta semana; las
      evaluadas quedan en una sola línea con su ✓, sin botones, para que no se vea enredado. */
   function bloqueModulos() {
-    if (!calle || modulos.length === 0) return null;
-    const pctMod = revisados.length ? Math.round((modOk / revisados.length) * 1000) / 10 : null;
+    if (!calle || modulos.length === 0 || !modoMod) return null;
     return (
       <section className="s5-mod" id="s5-modulos" aria-label={`Módulos de la calle ${calle.nombre}`}>
         <header>
-          <span>Módulos de la calle {calle.nombre} · toca los que vas a revisar</span>
-          <b className={pctMod == null ? "" : modMal.length ? "bajo" : "ok"}>{pctMod == null ? "—" : `${String(pctMod).replace(".", ",")} %`}</b>
+          <span>Calle {calle.nombre} · evaluando el módulo {modAct}</span>
+          <b className={pctCalle == null ? "" : pctCalle < meta ? "bajo" : "ok"}>{pctCalle == null ? "—" : pct(pctCalle)}</b>
         </header>
-        <small>{revisados.length} de {modulos.length} a revisar · {modOk} cumplen · {modMal.length} no cumplen{modMal.length ? ` (${modMal.join(", ")})` : ""} · en cada ítem, «No cumple» dice en qué módulos</small>
-        <div className="s5-mod-grid" role="group" aria-label="Módulos a revisar">
+        <small>{hechosOrd.length} de {modulos.length} módulos listos{modMal.length ? ` · ${modMal.length} no cumplen (${modMal.join(", ")})` : ""} · el % es el promedio de los listos · toca otro módulo para saltar a él</small>
+        <div className="s5-mod-grid" role="group" aria-label="Módulos de la calle">
           {modulos.map((m) => {
-            const rev = modRev.has(m), mal = modMalSet.has(m);
+            const hecho = modHechos.includes(m), mal = modMalSet.has(m), act = m === modAct;
             return (
-              <button key={m} type="button" aria-pressed={rev} disabled={guardando}
-                      className={rev ? (mal ? "sel mal" : "sel ok") : ""} onClick={() => tocarModulo(m)}>
-                {m}{rev && (mal ? <i aria-label="no cumple">✗</i> : <i aria-label="cumple">✓</i>)}
+              <button key={m} type="button" aria-pressed={act} aria-current={act ? "step" : undefined} disabled={guardando}
+                      className={(hecho ? (mal ? "sel mal" : "sel ok") : "") + (act ? " act" : "")} onClick={() => abrirModulo(m)}
+                      title={hecho ? `Módulo ${m}: ${pct(pctResp(respDe(m)))}` : act ? "Evaluando" : "Sin evaluar"}>
+                {m}{hecho && (mal ? <i aria-label="no cumple">✗</i> : <i aria-label="cumple">✓</i>)}
               </button>
             );
           })}
-        </div>
-        <div className="s5-mod-acc">
-          <button type="button" className="s5-bt" disabled={guardando || revisados.length === modulos.length} onClick={() => todosModulos(true)}>Todos ({modulos.length})</button>
-          <button type="button" className="s5-bt plano" disabled={guardando || !revisados.length} onClick={() => todosModulos(false)}>Ninguno</button>
-          {revisados.length > 0 && lista.length > 0 && (
-            <button type="button" className="s5-bt ok" disabled={guardando || !porResponder.length} onClick={todoCumple}
-                    title="Pone «Cumple» en los ítems que faltan por responder; lo ya marcado no cambia">
-              {porResponder.length ? `Todo en Cumple (${porResponder.length} ítems)` : "Todos los ítems respondidos"}
-            </button>
-          )}
         </div>
       </section>
     );
@@ -503,13 +515,40 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
 
   function pedirGuardar() {
     if (!area || !prog) return;
-    if (!listo) { setVerFaltas(true); if (faltas[0]) irA(faltas[0].id); return }
-    if (calle && modulos.length && revisados.length === 0) {
-      avisar.mal(`Toca los módulos de la calle ${calle.nombre} que revisaste (o «Todos»).`);
-      document.getElementById("s5-modulos")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (modoMod && hechosOrd.length === 0) {
+      avisar.mal(`Termina al menos un módulo: «Listo módulo ${modAct ?? ""}».`);
       return;
     }
+    if (!listo) { setVerFaltas(true); if (faltas[0]) irA(faltas[0].id); return }
     setPideFirma(true);
+  }
+
+  /* CADA PUNTO PARA LA BASE. Módulo por módulo: «No cumple» si falló en algún módulo listo (con cuáles, la severidad
+     más alta y las notas de cada uno); «Cumple» si cumplió en alguno; si no, N/A. Un «No cumple» sin nota lleva la
+     pregunta como lo encontrado. */
+  function puntoDe(p: Punto5S) {
+    if (!modoMod) {
+      const x = r(p.id);
+      return {
+        punto_id: p.id, resultado: x.resultado,
+        severidad: x.resultado === "no_cumple" ? x.severidad : null,
+        zona_id: x.resultado === "no_cumple" && x.zona ? x.zona : null,
+        observacion: (x.resultado === "no_cumple" ? x.observacion.trim() || p.pregunta : x.conNota ? x.observacion.trim() : "") || null,
+        fotos: [],
+      };
+    }
+    const rs = hechosOrd.map((m) => ({ m, x: respDe(m)[p.id] ?? VACIA }));
+    const malos = rs.filter((y) => y.x.resultado === "no_cumple");
+    const res: Resultado = malos.length ? "no_cumple" : rs.some((y) => y.x.resultado === "cumple") ? "cumple" : "na";
+    const notas = rs.filter((y) => y.x.observacion.trim() && (y.x.resultado === "no_cumple" || y.x.conNota)).map((y) => `${y.m}: ${y.x.observacion.trim()}`);
+    const sev = malos.reduce<Severidad>((a, y) => (SEV_N[y.x.severidad] > SEV_N[a] ? y.x.severidad : a), "baja");
+    return {
+      punto_id: p.id, resultado: res,
+      severidad: res === "no_cumple" ? sev : null,
+      zona_id: res === "no_cumple" ? malos.find((y) => y.x.zona)?.x.zona || calle?.id || null : null,
+      observacion: (res === "no_cumple" ? [`Módulo${malos.length === 1 ? "" : "s"} ${malos.map((y) => y.m).join(", ")}`, ...notas].join(" · ") : notas.join(" · ")) || null,
+      fotos: [],
+    };
   }
 
   async function guardar(firma: Blob) {
@@ -550,18 +589,9 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
         ...(audCargo !== null ? { auditor_cargo: audCargo.trim() } : {}),
         nota: nota.trim() || null,
         fotos_modulos: fotosModulos,
-        puntos: lista.map((p) => {
-          const x = r(p.id);
-          return {
-            punto_id: p.id, resultado: x.resultado,
-            severidad: x.resultado === "no_cumple" ? x.severidad : null,
-            zona_id: x.resultado === "no_cumple" && x.zona ? x.zona : null,
-            observacion: (x.resultado === "no_cumple"
-              ? [x.mods.length ? `Módulo${x.mods.length === 1 ? "" : "s"} ${x.mods.join(", ")}` : "", x.observacion.trim()].filter(Boolean).join(" · ")
-              : x.conNota ? x.observacion.trim() : "") || null,
-            fotos: [],
-          };
-        }),
+        puntos: lista.map(puntoDe),
+        /* Módulo por módulo: lo de cada uno, para que la base saque el % como promedio de los módulos. */
+        modulos: modoMod ? hechosOrd.map((m) => ({ modulo: m, resultados: Object.fromEntries(lista.map((p) => [p.id, respDe(m)[p.id]?.resultado ?? "cumple"])) })) : [],
       },
     });
     setGuardando(false);
@@ -586,10 +616,14 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
       if (ec) avisar.mal(`La inspección quedó guardada, pero no se anotó la calle ${calle.nombre}: ${ec.message}`);
     }
     /* LOS MÓDULOS que se recorrieron, con su resultado (salen en el informe). */
-    if (calle && revisados.length) {
-      const { error: em } = await sb.from("s5_modulos_evaluados").insert(revisados.map((m) => ({
-        inspeccion_id: id, area_id: area.id, formato_id: formato.id || null, calle: calle.nombre, modulo: m, cumple: !modMalSet.has(m), fecha,
-      })));
+    if (calle && modoMod && hechosOrd.length) {
+      const fila = (m: string, conPct: boolean) => ({
+        inspeccion_id: id, area_id: area.id, formato_id: formato.id || null, calle: calle.nombre, modulo: m, cumple: !malEn(m), fecha,
+        ...(conPct ? { cumplimiento: pctResp(respDe(m)) } : {}),
+      });
+      let { error: em } = await sb.from("s5_modulos_evaluados").insert(hechosOrd.map((m) => fila(m, true)));
+      /* Sin el SQL nuevo no existe la columna del % del módulo: se guardan igual, sin ese %. */
+      if (em && /cumplimiento/i.test(em.message)) ({ error: em } = await sb.from("s5_modulos_evaluados").insert(hechosOrd.map((m) => fila(m, false))));
       if (em) avisar.mal(/s5_modulos_evaluados|schema cache/i.test(em.message)
         ? "La inspección quedó guardada. Falta correr 5S-modulos-por-calle.sql para guardar los módulos."
         : `La inspección quedó guardada, pero no los módulos: ${em.message}`);
@@ -674,11 +708,10 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
                 {lista.filter((p) => p.s === s.clave).map((p) => {
                   const x = r(p.id);
                   const n = lista.indexOf(p) + 1;
-                  const malObs = verFaltas && x.resultado === "no_cumple" && !x.observacion.trim() && x.mods.length === 0;
                   const malResp = verFaltas && !x.resultado;
                   const compacta = x.resultado === "cumple" && !x.conNota;
                   return (
-                    <li key={p.id} id={"p-" + p.id} className={"s5-p " + (x.resultado ?? "") + (malResp || malObs ? " falta" : "")}>
+                    <li key={p.id} id={"p-" + p.id} className={"s5-p " + (x.resultado ?? "") + (malResp ? " falta" : "")}>
                       <div className="s5-p-cab">
                         <span className="s5-p-n">{n}</span>
                         <div className="s5-p-q">
@@ -688,20 +721,22 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
                             {p.area_id && <span>de {area?.nombre}</span>}
                             {/* CUMPLE NO NECESITA MÁS: la nota queda a un toque. Las fotos van al final, por módulo. */}
                             {compacta && <button type="button" className="s5-link" onClick={() => poner(p.id, { conNota: true })}>+ nota</button>}
+                            {x.resultado === "no_cumple" && !x.detalle && <button type="button" className="s5-link" onClick={() => poner(p.id, { detalle: true })}>+ detalle</button>}
                           </div>
                         </div>
                         <div className="s5-res" role="radiogroup" aria-label={"Resultado: " + p.pregunta}>
                           {([["cumple", "Cumple"], ["no_cumple", "No cumple"], ["na", "N/A"]] as const).map(([v, t]) => (
                             <button key={v} type="button" role="radio" aria-checked={x.resultado === v}
                                     className={v + (x.resultado === v ? " on" : "")} disabled={guardando}
-                                    onClick={() => poner(p.id, { resultado: x.resultado === v ? null : v,
+                                    onClick={() => poner(p.id, { resultado: x.resultado === v ? (modoMod ? v : null) : v,
                                       /* Un «No cumple» queda de una vez en la calle que se está evaluando (se puede cambiar). */
                                       ...(v === "no_cumple" && !x.zona && calle ? { zona: calle.id } : {}) })}>{t}</button>
                           ))}
                         </div>
                       </div>
 
-                      {x.resultado === "no_cumple" && (
+                      {/* «NO CUMPLE» NO PIDE MÁS: queda en Media. Con «+ detalle» se abre severidad, zona y nota. */}
+                      {x.resultado === "no_cumple" && x.detalle && (
                         <div className="s5-hallazgo">
                           <div className="s5-sev" role="radiogroup" aria-label="Severidad">
                             <span>Severidad</span>
@@ -711,20 +746,6 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
                                       onClick={() => poner(p.id, { severidad: v.v })}>{v.t}</button>
                             ))}
                           </div>
-                          {/* EN QUÉ MÓDULOS no cumple este ítem: se tocan varios de los que se están revisando. */}
-                          {revisados.length > 0 && (
-                            <div className={"s5-p-mods" + (malObs ? " falta" : "")} role="group" aria-label="Módulos donde no cumple">
-                              <span>No cumple en</span>
-                              {revisados.map((m) => {
-                                const on = x.mods.includes(m);
-                                return <button key={m} type="button" aria-pressed={on} className={on ? "on" : ""} disabled={guardando}
-                                               onClick={() => poner(p.id, { mods: on ? x.mods.filter((y) => y !== m) : [...x.mods, m].sort((a2, b2) => modulos.indexOf(a2) - modulos.indexOf(b2)) })}>{m}</button>;
-                              })}
-                              {revisados.length > 1 && x.mods.length < revisados.length && (
-                                <button type="button" className="todos" disabled={guardando} onClick={() => poner(p.id, { mods: [...revisados] })}>Todos</button>
-                              )}
-                            </div>
-                          )}
                           {/* EN QUÉ ZONA: «no cumple en Bodega 38» no dice adónde ir; «en la calle 3» sí. */}
                           {zonasArea.length > 0 && (
                             <select className="s5-zona" value={x.zona} aria-label="Zona" onChange={(e) => poner(p.id, { zona: e.target.value })}>
@@ -732,8 +753,8 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
                               {zonasArea.map((z) => <option key={z.id} value={z.id}>{z.nombre}</option>)}
                             </select>
                           )}
-                          <textarea value={x.observacion} rows={2} maxLength={600} aria-invalid={malObs || undefined}
-                                    placeholder={revisados.length ? "Qué se encontró (opcional si ya marcaste los módulos)." : "¿Qué se encontró? Dónde, qué y cuánto (ej.: vidrio en la calle 4, junto a la columna 12)."}
+                          <textarea value={x.observacion} rows={2} maxLength={600}
+                                    placeholder="Qué se encontró (opcional). Dónde, qué y cuánto."
                                     onChange={(e) => poner(p.id, { observacion: e.target.value })} />
                         </div>
                       )}
@@ -762,9 +783,9 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
         {/* EL MARCADOR: lo que va dando, contra la meta del área. */}
         <aside className={"s5-marcador " + estado} aria-label="Marcador de la inspección">
           <div className="s5-m-top">
-            <span>Cumplimiento</span>
+            <span>{modoMod ? (hechosOrd.length ? `Calle ${calle?.nombre} · ${hechosOrd.length} ${hechosOrd.length === 1 ? "módulo" : "módulos"}` : `Módulo ${modAct}`) : "Cumplimiento"}</span>
             <b>{pct(total)}</b>
-            <small>{total == null ? "Responde para ver el puntaje" : estado === "sobre" ? `Sobre la meta de ${pct(meta)}` : `Bajo la meta de ${pct(meta)}`}</small>
+            <small>{total == null ? "Responde para ver el puntaje" : estado === "sobre" ? `Sobre la meta de ${pct(meta)}` : `Bajo la meta de ${pct(meta)}`}{modoMod && hechosOrd.length > 0 ? ` · módulo ${modAct}: ${pct(pctAct)}` : ""}</small>
             <div className="s5-m-barra" aria-hidden><i style={{ width: `${total ?? 0}%` }} /><em style={{ left: `${meta}%` }} /></div>
           </div>
           <ul className="s5-m-s">
@@ -790,9 +811,23 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
           )}
           {todoNA && <div className="s5-m-faltas"><p>Todo quedó en N/A: no hay nada que calificar.</p></div>}
           {puedeEditar ? (
-            <button type="button" className="s5-bt osc s5-guardar" onClick={pedirGuardar} disabled={guardando || !area || lista.length === 0}>
-              {guardando ? "Guardando…" : listo ? "Firmar y guardar" : `Guardar · ${respondidos}/${lista.length}`}
-            </button>
+            modoMod && !todosHechos ? (
+              /* MÓDULO POR MÓDULO: «Listo» deja el módulo con su ✓ y abre el siguiente; al terminar todos, Firmar. */
+              <div className="s5-mod-fin">
+                <button type="button" className="s5-bt osc s5-guardar" onClick={listoModulo} disabled={guardando}>
+                  Listo módulo {modAct} →
+                </button>
+                {hechosOrd.length > 0 && (
+                  <button type="button" className="s5-bt plano" onClick={pedirGuardar} disabled={guardando}>
+                    Terminar con {hechosOrd.length} {hechosOrd.length === 1 ? "módulo" : "módulos"}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <button type="button" className="s5-bt osc s5-guardar" onClick={pedirGuardar} disabled={guardando || !area || lista.length === 0}>
+                {guardando ? "Guardando…" : listo ? (modoMod ? `Finalizar · firmar (${hechosOrd.length} módulos)` : "Firmar y guardar") : `Guardar · ${respondidos}/${lista.length}`}
+              </button>
+            )
           ) : (
             <p className="s5-m-nota">Tu rol puede ver esta pantalla pero no guardar inspecciones.</p>
           )}
