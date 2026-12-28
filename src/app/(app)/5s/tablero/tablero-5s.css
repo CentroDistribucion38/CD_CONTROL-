@@ -1,0 +1,7 @@
+/* 5S · TABLERO: las tablas se deslizan de lado dentro de su tarjeta en el celular (no se salen de la pantalla). */
+.s5-desliza { overflow-x: auto; -webkit-overflow-scrolling: touch }
+.s5-desliza .s5-tabla { min-width: 520px }
+@media (max-width: 640px) {
+  .s5-desliza .s5-tabla th, .s5-desliza .s5-tabla td { padding: 9px 8px }
+  .s5-desliza .s5-tabla th { letter-spacing: .06em }
+}

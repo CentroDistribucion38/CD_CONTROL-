@@ -71,7 +71,6 @@ export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp, kpis,
   const [motivo, setMotivo] = useState("");
   const [fallaNueva, setFallaNueva] = useState("");
   const [causaNueva, setCausaNueva] = useState("");
-  const [pregunta, setPregunta] = useState<null | "investigar" | "abrir5w">(null);
 
   const fallasArea = useMemo(() => fallas.filter((f) => f.area_id === area), [fallas, area]);
   const totalArea = fallasArea.reduce((s, f) => s + (estad[f.id]?.veces ?? 0), 0);
@@ -94,7 +93,6 @@ export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp, kpis,
 
   function guardar(investigar: boolean) {
     const resultado: Resultado = nueva ? "nueva" : decision ?? "funciono";
-    setPregunta(null);
     iniciar(async () => {
       const r = await crearOcurrencia({
         fecha, turno: turno || null, area_id: area, proceso: proceso || null, equipo: equipo || null,
@@ -113,15 +111,18 @@ export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp, kpis,
   function decidir() {
     if (nueva) {
       if (fallaNueva.trim().length < 4) { avisar.mal("Escribe cuál es la falla nueva."); return }
-      setPregunta("abrir5w"); return;
+      guardar(true); return;
     }
     if (!decision) { avisar.mal("Responde si el plan de reacción funcionó."); return }
     if (decision === "ajustar") {
       if (!planEd.some((x) => x.trim())) { avisar.mal("Escribe cómo debe quedar el plan."); return }
       if (motivo.trim().length < 5) { avisar.mal("Escribe por qué hay que ajustar el plan."); return }
     }
-    /* Lo que funcionó pero hay que mejorar queda abierto para investigar, igual que lo que no funcionó. */
-    setPregunta(decision === "funciono" ? "investigar" : "abrir5w");
+    /* SI FUNCIONÓ NO SE PREGUNTA NADA: se guarda y va al Interventor ABI (él la cierra o la manda a investigar).
+       Lo que hay que mejorar o no funcionó abre el 5W. */
+    if (decision === "funciono") { guardar(false); return }
+    /* No funcionó (o hay que mejorar el plan): se guarda y sigue de una al 5W, sin ventana de por medio. */
+    guardar(true);
   }
 
   const editorPlan = (
@@ -288,15 +289,15 @@ export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp, kpis,
                 <div className="oc-decide" role="radiogroup" aria-label="¿Funcionó?">
                   <button type="button" role="radio" aria-checked={decision === "funciono"} className={"si" + (decision === "funciono" ? " on" : "")} onClick={() => setDecision("funciono")}>
                     <span className="ic"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>
-                    <b>Sí, funcionó</b><small>Se aplicó tal como está y resolvió. El Interventor ABI le da el visto bueno y se cierra.</small>
+                    <b>Sí, funcionó</b><small>Va al Interventor ABI para su visto bueno y se cierra.</small>
                   </button>
                   <button type="button" role="radio" aria-checked={decision === "ajustar"} className={"aj" + (decision === "ajustar" ? " on" : "")} onClick={() => setDecision("ajustar")}>
                     <span className="ic"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z" /></svg></span>
-                    <b>Funcionó, pero hay que mejorar el plan</b><small>Propones el cambio (va a aprobación) y la ocurrencia queda abierta para investigar.</small>
+                    <b>Funcionó, pero hay que mejorar el plan</b><small>Propones el cambio (va a aprobación) y queda abierta.</small>
                   </button>
                   <button type="button" role="radio" aria-checked={decision === "no_funciono"} className={"no" + (decision === "no_funciono" ? " on" : "")} onClick={() => setDecision("no_funciono")}>
                     <span className="ic"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /></svg></span>
-                    <b>No funcionó</b><small>Hay que evaluar por qué: se abre el 5W.</small>
+                    <b>No funcionó</b><small>Se abre el 5W.</small>
                   </button>
                 </div>
               </div>
@@ -312,39 +313,11 @@ export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp, kpis,
           {paso > 1 && <button type="button" className="oc-bt plano" onClick={() => setPaso(paso - 1)} disabled={guardando}>Volver</button>}
           {paso === 1 && <button type="button" className="oc-bt pri" onClick={seguir1}>Continuar</button>}
           {paso === 2 && <button type="button" className="oc-bt" onClick={() => escoger(null)}>Encontré una falla nueva</button>}
-          {paso === 3 && <button type="button" className="oc-bt pri" onClick={decidir} disabled={guardando}>{guardando ? "Guardando…" : "Guardar"}</button>}
+          {paso === 3 && <button type="button" className="oc-bt pri" onClick={decidir} disabled={guardando}>
+            {guardando ? "Guardando…" : nueva || decision === "no_funciono" ? "Abrir el 5W →" : decision === "ajustar" ? "Proponer y abrir el 5W →" : decision === "funciono" ? "Enviar al Interventor ABI" : "Guardar"}</button>}
         </div>
       </div>
 
-      {pregunta && (
-        <div className="cf-velo" role="dialog" aria-modal="true" aria-labelledby="oc-preg" onClick={(e) => { if (e.target === e.currentTarget) setPregunta(null) }}>
-          <div className="cf-caja">
-            {pregunta === "investigar" ? (
-              <>
-                <h2 id="oc-preg">Etapa completa</h2>
-                <div className="cf-dice">
-                  <p>Ya identificaste la falla y el plan de reacción funcionó.</p>
-                  <p>Pasa al <b>Interventor ABI</b>{interventor ? <> del KPI (<b>{interventor}</b>)</> : kpiSel ? " (el KPI no tiene interventor asignado: le llega a cualquiera con el rol)" : ""} para su visto bueno: él la cierra o la manda a investigar.</p>
-                  <p>Si la falla se repite o quieres llegar a la causa raíz, investígala ya con el 5W.</p>
-                </div>
-                <div className="cf-botones">
-                  <button type="button" className="cf-btn plano" onClick={() => guardar(false)} disabled={guardando}>Enviar al Interventor ABI</button>
-                  <button type="button" className="cf-btn" onClick={() => guardar(true)} disabled={guardando}>Sí, investigar</button>
-                </div>
-              </>
-            ) : (
-              <>
-                <h2 id="oc-preg">Se abre el 5W</h2>
-                <div className="cf-dice"><p>{nueva ? "Una falla nueva" : decision === "ajustar" ? "Un plan que hay que mejorar" : "Un plan que no funcionó"} se investiga: queda guardada la ocurrencia{decision === "ajustar" ? ", el cambio del plan va a aprobación" : ""} y sigues con los porqués.</p></div>
-                <div className="cf-botones">
-                  <button type="button" className="cf-btn plano" onClick={() => setPregunta(null)} disabled={guardando}>Volver</button>
-                  <button type="button" className="cf-btn" onClick={() => guardar(true)} disabled={guardando}>Guardar y continuar</button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

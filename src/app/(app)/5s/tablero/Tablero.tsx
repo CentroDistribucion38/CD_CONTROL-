@@ -14,6 +14,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import "./tablero-5s.css";
 import { logoMarca, useFotoCompartir, type TipoFoto } from "@/components/FotoCompartir";
 import { leerPaleta } from "@/app/(app)/quiebra/rotura/HojaFirma";
 import {
@@ -179,7 +180,7 @@ export function Tablero({ filas, areas, responsables, meta, plan, noCumple, hall
             <section className="s5-card">
               <header><h2>Plan de acción</h2><p>Hallazgos pendientes por área y cuántos se cerraron a tiempo en el periodo. <Link href="/5s/plan">Ir al plan</Link></p></header>
               {planArea.length === 0 ? <p className="s5-vacio" style={{ border: 0 }}>Sin hallazgos.</p> : (
-                <table className="s5-tabla">
+                <div className="s5-desliza"><table className="s5-tabla">
                   <thead><tr><th>Área</th><th className="num">Vencidos</th><th className="num">Sin plan</th><th className="num">En curso</th><th className="num">Cerrados</th><th className="num">A tiempo</th></tr></thead>
                   <tbody>
                     {planArea.map((x) => (
@@ -190,7 +191,7 @@ export function Tablero({ filas, areas, responsables, meta, plan, noCumple, hall
                         <td className="num pct">{x.cerradas ? `${Math.round((100 * x.aTiempo) / x.cerradas)} %` : "—"}</td></tr>
                     ))}
                   </tbody>
-                </table>
+                </table></div>
               )}
             </section>
           )}
@@ -198,7 +199,7 @@ export function Tablero({ filas, areas, responsables, meta, plan, noCumple, hall
           {/* RESPONSABLES */}
           <section className="s5-card">
             <header><h2>Responsables de área</h2><p>El puntaje de las áreas que tienen a cargo.</p></header>
-            <table className="s5-tabla">
+            <div className="s5-desliza"><table className="s5-tabla">
               <thead><tr><th>#</th><th>Responsable</th><th className="num">Insp.</th><th className="num">Hallazgos</th><th className="num">%</th></tr></thead>
               <tbody>
                 {porResp.map((r, i) => (
@@ -207,8 +208,27 @@ export function Tablero({ filas, areas, responsables, meta, plan, noCumple, hall
                     <td className={"num pct" + (r.pct < metaRef ? " bajo" : "")}>{pct(r.pct)}</td></tr>
                 ))}
               </tbody>
-            </table>
-            {porAuditor.length > 0 && <p className="s5-sub" style={{ padding: "8px 16px 14px" }}>Auditorías hechas: {porAuditor.map(([n, k]) => `${n} ${k}`).join(" · ")}</p>}
+            </table></div>
+          </section>
+
+          {/* PROGRAMADO VS AUDITADO: cada persona contra lo que tenía en el cronograma. */}
+          <section className="s5-card">
+            <header><h2>Programado vs auditado</h2><p>Cada persona contra lo que tenía en el cronograma. Vencidas y «no se hizo» cuentan en contra. <Link href="/5s/cronograma">Ir al cronograma</Link></p></header>
+            {T.planPersona.length === 0
+              ? <p className="s5-vacio" style={{ border: 0 }}>{porAuditor.length ? `Sin auditorías programadas en el periodo · auditorías hechas: ${porAuditor.map(([n, k]) => `${n} ${k}`).join(" · ")}` : "Sin auditorías programadas en el periodo."}</p>
+              : (
+                <div className="s5-desliza"><table className="s5-tabla">
+                  <thead><tr><th>Persona</th><th className="num">Programadas</th><th className="num">Auditó</th><th className="num">No se hizo</th><th className="num">Pendientes</th><th className="num">%</th></tr></thead>
+                  <tbody>
+                    {T.planPersona.map((x) => (
+                      <tr key={x.nombre}><td><b>{x.nombre}</b></td>
+                        <td className="num">{x.programadas}</td><td className="num">{x.auditadas}</td>
+                        <td className={"num" + (x.noHechas ? " nc" : "")}>{x.noHechas}</td><td className="num">{x.pendientes}</td>
+                        <td className={"num pct" + (x.pct != null && x.pct < 100 ? " bajo" : "")}>{x.pct == null ? "—" : pct(x.pct)}</td></tr>
+                    ))}
+                  </tbody>
+                </table></div>
+              )}
           </section>
         </div>
       </>)}
