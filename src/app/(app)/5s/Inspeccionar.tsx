@@ -9,7 +9,8 @@
  *   · EL PUNTO ES DE UNA S. El marcador da el % de cada S: «la 3S (Limpiar) está en 60 %» dice qué hacer;
  *     «82 %» a secas no.
  *   · NO CUMPLE PIDE QUÉ SE ENCONTRÓ (y su severidad). Un hallazgo sin descripción no se puede cerrar.
- *   · LA FOTO SE TOMA CON LA CÁMARA y queda sellada con fecha y hora; sube al almacenamiento, no a la base.
+ *   · LA FOTO SE TOMA CON LA CÁMARA y queda sellada con fecha y hora; sube al almacenamiento, no a la base. Va AL
+ *     FINAL, por módulo (Módulo 01, 02…; sin módulos, una del recorrido) y es opcional: no una por punto.
  *   · EL AUDITOR sale como quien entró y el responsable sale del área; tocando cualquiera de los dos se abre la
  *     lista para escoger otra persona (la de responsables de 5S).
  */
@@ -22,6 +23,7 @@ import { useAvisos } from "@/components/Aviso";
 import { useConfirmar } from "@/components/Confirmar";
 import { sellar, type Foto } from "@/lib/evidencia";
 import { FirmaPad } from "@/components/FirmaPad";
+import "./fotos-fin.css";
 import {
   FORMATO_5S, SEVERIDADES, checklistDe, cumplimiento, pct, semanaIso, hoyCo,
   type Area5S, type Formato5S, type Punto5S, type Zona5S, type Responsable5S, type UsuarioApp, type Resultado, type Severidad,
@@ -62,6 +64,12 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
   const [pideFirma, setPideFirma] = useState(false);
   const camara = useRef<HTMLInputElement>(null);
   const fotoPara = useRef<string | null>(null);
+  /* LAS FOTOS DEL FINAL, por módulo («» = del recorrido, cuando la calle no tiene módulos). */
+  const [fotosMod, setFotosMod] = useState<Record<string, (Foto & { k: number })[]>>({});
+  const soltarFotos = () => {
+    for (const x of Object.values(resp)) for (const f of x.fotos) URL.revokeObjectURL(f.url);
+    setFotosMod((m) => { for (const l of Object.values(m)) for (const f of l) URL.revokeObjectURL(f.url); return {} });
+  };
   const contador = useRef(1);
 
   /* EL ÁREA DE LA ÚLTIMA VEZ: quien audita casi siempre vuelve a la misma. */
@@ -167,7 +175,7 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
       confirmar: "Cambiar", peligro: true,
     }))) return;
     if (p.area_id !== areaId) {
-      for (const x of Object.values(resp)) for (const f of x.fotos) URL.revokeObjectURL(f.url);
+      soltarFotos();
       setResp({}); setNota(""); setVerFaltas(false);
     }
     setHecha(null);
@@ -267,7 +275,7 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
   }
 
   const respondidos = lista.filter((p) => r(p.id).resultado).length;
-  const tieneAlgo = respondidos > 0 || Object.values(resp).some((x) => x.fotos.length);
+  const tieneAlgo = respondidos > 0 || Object.values(fotosMod).some((l) => l.length);
   const items = lista.map((p) => ({ peso: p.peso, resultado: r(p.id).resultado }));
   const total = cumplimiento(items);
   const porS = formato.secciones.map((s) => {
@@ -282,7 +290,6 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
     if (!x.resultado) return [{ id: p.id, que: "sin responder" }];
     const f: { id: string; que: string }[] = [];
     if (x.resultado === "no_cumple" && !x.observacion.trim() && x.mods.length === 0) f.push({ id: p.id, que: revisados.length ? "no cumple sin decir en qué módulos" : "no cumple sin decir qué se encontró" });
-    if (p.exige_foto && x.resultado !== "na" && x.fotos.length === 0) f.push({ id: p.id, que: "exige foto" });
     return f;
   });
   const sinResponder = faltas.filter((f) => f.que === "sin responder").length;
@@ -307,7 +314,7 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
       dice: <>Lo que llevas respondido de <b>{area?.nombre}</b> (y sus fotos) se pierde: cada área tiene su propio checklist.</>,
       confirmar: "Cambiar de área", peligro: true,
     }))) return;
-    for (const x of Object.values(resp)) for (const f of x.fotos) URL.revokeObjectURL(f.url);
+    soltarFotos();
     setAreaId(id); setResp({}); setNota(""); setHecha(null); setVerFaltas(false); setRespSel(""); setRespCargo(null);
     try { localStorage.setItem(RECORDAR, id) } catch { /* sin almacenamiento */ }
   }
@@ -319,7 +326,7 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
       dice: <>Lo que llevas respondido de <b>{formato.nombre}</b> (y sus fotos) se pierde: cada formato tiene su propio checklist.</>,
       confirmar: "Cambiar de formato", peligro: true,
     }))) return;
-    for (const x of Object.values(resp)) for (const f of x.fotos) URL.revokeObjectURL(f.url);
+    soltarFotos();
     setFormatoId(id); setResp({}); setNota(""); setHecha(null); setVerFaltas(false); setProgId("");
     try { localStorage.setItem(RECORDAR_F, id) } catch { /* sin almacenamiento */ }
   }
@@ -328,23 +335,67 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
     el?.scrollIntoView({ behavior: "smooth", block: "center" });
     el?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
   }
-  function pedirFoto(id: string) { fotoPara.current = id; camara.current?.click() }
+  /* La foto es del MÓDULO (o del recorrido, «»): se toma al final, cuando ya se revisó. */
+  function pedirFoto(modulo: string) { fotoPara.current = modulo; camara.current?.click() }
   async function tomarFoto(e: React.ChangeEvent<HTMLInputElement>) {
     const archivo = e.target.files?.[0]; e.target.value = "";
-    const id = fotoPara.current;
-    if (!archivo || !id || !area) return;
+    const mod = fotoPara.current;
+    if (!archivo || mod == null || !area) return;
     try {
-      const f = await sellar(archivo, { titulo: area.nombre.toUpperCase(), ubi: null, direccion: "", etiqueta: formato.clave.toUpperCase() });
-      setResp((m) => { const x = m[id] ?? VACIA; return { ...m, [id]: { ...x, fotos: [...x.fotos, { ...f, k: contador.current++ }] } } });
+      const f = await sellar(archivo, { titulo: area.nombre.toUpperCase(), ubi: null, direccion: [calle?.nombre ? `CALLE ${calle.nombre}` : "", mod ? `MÓDULO ${mod}` : ""].filter(Boolean).join(" · "), etiqueta: formato.clave.toUpperCase() });
+      setFotosMod((m) => ({ ...m, [mod]: [...(m[mod] ?? []), { ...f, k: contador.current++ }] }));
     } catch (err) {
       avisar.mal(err instanceof Error ? err.message : "No se pudo procesar esa foto.");
     }
   }
-  function quitarFoto(id: string, k: number) {
-    setResp((m) => {
-      const x = m[id] ?? VACIA; const f = x.fotos.find((y) => y.k === k); if (f) URL.revokeObjectURL(f.url);
-      return { ...m, [id]: { ...x, fotos: x.fotos.filter((y) => y.k !== k) } };
+  function quitarFoto(mod: string, k: number) {
+    setFotosMod((m) => {
+      const l = m[mod] ?? []; const f = l.find((y) => y.k === k); if (f) URL.revokeObjectURL(f.url);
+      return { ...m, [mod]: l.filter((y) => y.k !== k) };
     });
+  }
+  /* A qué se le toma foto: los módulos que se revisaron (y los que ya tengan foto); sin módulos, el recorrido. */
+  const gruposFoto = (() => {
+    const g = [...revisados];
+    for (const [k, l] of Object.entries(fotosMod)) if (k && l.length && !g.includes(k)) g.push(k);
+    return g.length ? g.sort((a, b) => modulos.indexOf(a) - modulos.indexOf(b)) : [""];
+  })();
+  const nFotos = Object.values(fotosMod).reduce((a, l) => a + l.length, 0);
+
+  /* EL BLOQUE DE LAS FOTOS, al final del checklist: una fila por módulo, con su botón. Opcional. */
+  function bloqueFotos() {
+    return (
+      <section className="s5-fotos-fin" aria-label="Fotos por módulo">
+        <header>
+          <span>{gruposFoto[0] === "" ? "Fotos del recorrido" : "Fotos por módulo"} · opcional</span>
+          <b>{nFotos ? `${nFotos} ${nFotos === 1 ? "foto" : "fotos"}` : "Sin fotos"}</b>
+        </header>
+        <small>{gruposFoto[0] === "" ? "Una o varias del recorrido, al terminar." : "Al terminar, la foto de cada módulo que revisaste (los no cumple primero)."}</small>
+        <ul>
+          {gruposFoto.map((m) => {
+            const l = fotosMod[m] ?? [];
+            return (
+              <li key={m || "recorrido"} className={modMalSet.has(m) ? "mal" : ""}>
+                <span className="s5-ff-nom">{m ? <>Módulo <b>{m}</b></> : <b>Recorrido</b>}{modMalSet.has(m) && <em>no cumple</em>}</span>
+                <div className="s5-fotos">
+                  {l.map((f) => (
+                    <figure key={f.k}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={f.url} alt={m ? `Foto del módulo ${m}` : "Foto del recorrido"} />
+                      <button type="button" aria-label="Quitar foto" onClick={() => quitarFoto(m, f.k)}>×</button>
+                    </figure>
+                  ))}
+                  <button type="button" className="s5-foto-bt" onClick={() => pedirFoto(m)} disabled={guardando}>
+                    <svg viewBox="0 0 24 24" aria-hidden><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
+                    {l.length ? "Otra" : "Foto"}
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    );
   }
 
   /* EL BLOQUE DE LO PROGRAMADO: cada botón es una auditoría del cronograma (área, auditor, cuándo). */
@@ -474,22 +525,20 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
       if (error) { setGuardando(false); avisar.mal(`No subió la firma: ${error.message}. No se guardó nada; vuelve a intentar.`); return }
       subidas.push(ruta);
     }
-    /* PRIMERO LAS FOTOS (con la ruta de la inspección), DESPUÉS LA INSPECCIÓN: la base revisa que las que exige estén. */
-    const fotosDe: Record<string, { ruta: string; bytes: number }[]> = {};
-    for (const p of lista) {
-      const x = r(p.id);
-      if (x.resultado === "na") continue;
-      for (const [i, f] of x.fotos.entries()) {
-        const ruta = `${id}/${p.id}-${i + 1}.jpg`;
+    /* PRIMERO LAS FOTOS DEL FINAL (con la ruta de la inspección), DESPUÉS LA INSPECCIÓN. */
+    const fotosModulos: { modulo: string | null; ruta: string; bytes: number }[] = [];
+    for (const [g, m] of gruposFoto.entries()) {
+      for (const [i, f] of (fotosMod[m] ?? []).entries()) {
+        const ruta = `${id}/mod-${g + 1}-${i + 1}.jpg`;
         const { error } = await sb.storage.from("cinco-s").upload(ruta, f.blob, { contentType: "image/jpeg" });
         if (error) {
           if (subidas.length) await sb.storage.from("cinco-s").remove(subidas);
           setGuardando(false);
-          avisar.mal(`No subió una foto («${p.pregunta}»): ${error.message}. No se guardó nada; vuelve a intentar.`);
+          avisar.mal(`No subió una foto (${m ? `módulo ${m}` : "recorrido"}): ${error.message}. No se guardó nada; vuelve a intentar.`);
           return;
         }
         subidas.push(ruta);
-        (fotosDe[p.id] ??= []).push({ ruta, bytes: f.blob.size });
+        fotosModulos.push({ modulo: m || null, ruta, bytes: f.blob.size });
       }
     }
     const { error } = await sb.rpc("s5_guardar", {
@@ -500,6 +549,7 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
         ...(respCargo !== null ? { responsable_cargo: respCargo.trim() } : {}),
         ...(audCargo !== null ? { auditor_cargo: audCargo.trim() } : {}),
         nota: nota.trim() || null,
+        fotos_modulos: fotosModulos,
         puntos: lista.map((p) => {
           const x = r(p.id);
           return {
@@ -509,7 +559,7 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
             observacion: (x.resultado === "no_cumple"
               ? [x.mods.length ? `Módulo${x.mods.length === 1 ? "" : "s"} ${x.mods.join(", ")}` : "", x.observacion.trim()].filter(Boolean).join(" · ")
               : x.conNota ? x.observacion.trim() : "") || null,
-            fotos: fotosDe[p.id] ?? [],
+            fotos: [],
           };
         }),
       },
@@ -520,7 +570,7 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
       if (subidas.length) await sb.storage.from("cinco-s").remove(subidas);
       avisar.mal(/s5_guardar|schema cache/i.test(error.message)
         ? "Falta correr 2026-11-cinco-s.sql en Supabase."
-        : error.message);
+        : /exige foto/i.test(error.message) ? `${error.message} Falta correr en Supabase 5S-fotos-al-final.sql.` : error.message);
       return;
     }
     /* LA PROGRAMADA QUE SE CUMPLIÓ: la inspección queda amarrada a ella (así cuenta aunque estuviera vencida). */
@@ -544,7 +594,7 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
         ? "La inspección quedó guardada. Falta correr 5S-modulos-por-calle.sql para guardar los módulos."
         : `La inspección quedó guardada, pero no los módulos: ${em.message}`);
     }
-    for (const x of Object.values(resp)) for (const f of x.fotos) URL.revokeObjectURL(f.url);
+    soltarFotos();
     setHecha({ id, area: `${formato.nombre} · ${area.nombre}`, pct: total ?? 0, meta });
     setResp({}); setNota(""); setVerFaltas(false);
     /* EL RESULTADO DE LA INSPECCIÓN ES SU INFORME: se abre y el PDF se descarga solo. */
@@ -624,25 +674,20 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
                 {lista.filter((p) => p.s === s.clave).map((p) => {
                   const x = r(p.id);
                   const n = lista.indexOf(p) + 1;
-                  const malFoto = verFaltas && p.exige_foto && x.resultado && x.resultado !== "na" && x.fotos.length === 0;
                   const malObs = verFaltas && x.resultado === "no_cumple" && !x.observacion.trim() && x.mods.length === 0;
                   const malResp = verFaltas && !x.resultado;
-                  const compacta = x.resultado === "cumple" && !p.exige_foto && x.fotos.length === 0 && !x.conNota;
+                  const compacta = x.resultado === "cumple" && !x.conNota;
                   return (
-                    <li key={p.id} id={"p-" + p.id} className={"s5-p " + (x.resultado ?? "") + (malResp || malObs || malFoto ? " falta" : "")}>
+                    <li key={p.id} id={"p-" + p.id} className={"s5-p " + (x.resultado ?? "") + (malResp || malObs ? " falta" : "")}>
                       <div className="s5-p-cab">
                         <span className="s5-p-n">{n}</span>
                         <div className="s5-p-q">
                           <p>{p.pregunta}</p>
                           <div className="s5-p-tags">
                             {p.peso !== 1 && <span>peso {p.peso}</span>}
-                            {p.exige_foto && <span className="foto">exige foto</span>}
                             {p.area_id && <span>de {area?.nombre}</span>}
-                            {/* CUMPLE NO NECESITA MÁS: foto y nota quedan a un toque, sin ocupar una fila entera. */}
-                            {compacta && <>
-                              <button type="button" className="s5-link" onClick={() => pedirFoto(p.id)} disabled={guardando}>+ foto</button>
-                              <button type="button" className="s5-link" onClick={() => poner(p.id, { conNota: true })}>+ nota</button>
-                            </>}
+                            {/* CUMPLE NO NECESITA MÁS: la nota queda a un toque. Las fotos van al final, por módulo. */}
+                            {compacta && <button type="button" className="s5-link" onClick={() => poner(p.id, { conNota: true })}>+ nota</button>}
                           </div>
                         </div>
                         <div className="s5-res" role="radiogroup" aria-label={"Resultado: " + p.pregunta}>
@@ -698,30 +743,13 @@ export function Inspeccionar({ areas, responsables, usuarios = [], puntos, zonas
                                   onChange={(e) => poner(p.id, { observacion: e.target.value })} />
                       )}
 
-                      {x.resultado && x.resultado !== "na" && !compacta && (
-                        <div className="s5-fotos">
-                          {x.fotos.map((f) => (
-                            <figure key={f.k}>
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img src={f.url} alt={"Foto de: " + p.pregunta} />
-                              <button type="button" aria-label="Quitar foto" onClick={() => quitarFoto(p.id, f.k)}>×</button>
-                            </figure>
-                          ))}
-                          <button type="button" className={"s5-foto-bt" + (malFoto ? " falta" : "")} onClick={() => pedirFoto(p.id)} disabled={guardando}>
-                            <svg viewBox="0 0 24 24" aria-hidden><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
-                            {x.fotos.length ? "Otra foto" : p.exige_foto ? "Tomar foto (exigida)" : "Foto"}
-                          </button>
-                          {x.resultado === "cumple" && !x.conNota && (
-                            <button type="button" className="s5-link" onClick={() => poner(p.id, { conNota: true })}>+ nota</button>
-                          )}
-                        </div>
-                      )}
                     </li>
                   );
                 })}
               </ol>
             </section>
           ))}
+          {lista.length > 0 && bloqueFotos()}
           {lista.length > 0 && (
             <label className="s5-campo nota">
               <span>Nota general (opcional)</span>

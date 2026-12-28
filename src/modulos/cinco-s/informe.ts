@@ -9,7 +9,8 @@
  */
 import { FORMATO_5S, type ClaveS, type Formato5S, type Inspeccion5S, type ItemInspeccion, type Seccion5S } from "./cinco-s";
 
-export type FotoInf = { item_id: string; url: string; momento?: "antes" | "despues" };
+/** `item_id` null = foto del final, por módulo (`modulo`; null = general de la inspección). */
+export type FotoInf = { item_id: string | null; url: string; momento?: "antes" | "despues"; modulo?: string | null };
 export type DatosInforme = {
   insp: Inspeccion5S; items: ItemInspeccion[]; fotos: FotoInf[];
   cargo: string | null; anterior: number | null; numero: string;
@@ -37,7 +38,7 @@ export type Bloque =
   | { k: "titulo"; n: number; t: string }
   | { k: "matriz"; filas: ({ grupo: ClaveS } | { item: ItemInspeccion; n: number })[] }
   | { k: "hallazgos"; filas: { item: ItemInspeccion; n: number }[] }
-  | { k: "fotos"; fotos: { url: string; item: ItemInspeccion; n: number; i: number; despues: boolean }[] }
+  | { k: "fotos"; fotos: { url: string; item: ItemInspeccion | null; modulo?: string | null; n: number; i: number; despues: boolean }[] }
   | { k: "obs" } | { k: "firmas" };
 
 /** Lo que cabe en una hoja: 11 in menos márgenes, encabezado y pie, con aire. */
@@ -57,7 +58,9 @@ export function armarHojas(d: DatosInforme): Bloque[][] {
   /* De cada hallazgo, primero el antes y después la del cierre (el después). */
   const fotos = orden.flatMap((it) => d.fotos.filter((f) => f.item_id === it.id)
       .sort((a, b) => Number(a.momento === "despues") - Number(b.momento === "despues"))
-      .map((f) => ({ url: f.url, item: it, n: num.get(it.id)!, despues: f.momento === "despues" })))
+      .map((f) => ({ url: f.url, item: it as ItemInspeccion | null, modulo: null as string | null, n: num.get(it.id)!, despues: f.momento === "despues" })))
+    /* Y al final las del recorrido, por módulo (se toman al terminar el checklist, no punto por punto). */
+    .concat(d.fotos.filter((f) => !f.item_id).map((f) => ({ url: f.url, item: null, modulo: f.modulo ?? null, n: 0, despues: false })))
     .map((f, i) => ({ ...f, i: i + 1 }));
 
   /* LOS PEDAZOS, con su alto. */

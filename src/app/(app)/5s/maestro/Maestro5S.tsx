@@ -89,7 +89,7 @@ export function Maestro5S({ meta, areas, responsables, puntos, zonas = [], forma
     } else if (edit.que === "punto") {
       const v = edit.v;
       const peso = Number((v.pesoTxt ?? "1").replace(",", "."));
-      const fila = { s: v.s as ClaveS, pregunta: (v.pregunta ?? "").trim(), area_id: v.area_id || null, peso, exige_foto: !!v.exige_foto,
+      const fila = { s: v.s as ClaveS, pregunta: (v.pregunta ?? "").trim(), area_id: v.area_id || null, peso, exige_foto: false,
         ...(fmt.id ? { formato_id: v.formato_id || fmt.id } : {}) };
       if (!fila.s) { avisar.mal("Escoge a cuál sección pertenece."); return }
       if (!fila.pregunta) { avisar.mal("Escribe el punto a revisar."); return }
@@ -361,7 +361,6 @@ export function Maestro5S({ meta, areas, responsables, puntos, zonas = [], forma
                         {p.area_id === null && para && <span className="s5-chip">general</span>}
                         {p.area_id && !para && <span className="s5-chip area">{areas.find((a) => a.id === p.area_id)?.nombre}</span>}
                         {p.peso !== 1 && <span className="s5-chip">peso {p.peso}</span>}
-                        {p.exige_foto && <span className="s5-chip foto">exige foto</span>}
                       </div>
                       {puedeEditar && (p.area_id === (para || null)) && (
                         <div className="s5-acc">
@@ -444,10 +443,7 @@ export function Maestro5S({ meta, areas, responsables, puntos, zonas = [], forma
                   </select></label>
                 <label className="s5-campo"><span>Peso</span>
                   <input inputMode="decimal" value={edit.v.pesoTxt ?? "1"} onChange={(e) => setEdit({ que: "punto", v: { ...edit.v, pesoTxt: e.target.value.replace(/[^0-9,.]/g, "") } })} /></label>
-                <label className="s5-check ancho">
-                  <input type="checkbox" checked={!!edit.v.exige_foto} onChange={(e) => setEdit({ que: "punto", v: { ...edit.v, exige_foto: e.target.checked } })} />
-                  Exige foto cada vez que se evalúa
-                </label>
+                {/* La foto ya no es por punto: se toma al final de la inspección, por módulo, y es opcional. */}
               </>)}
               {edit.que === "formato" && (<>
                 <label className="s5-campo ancho"><span>Nombre</span>

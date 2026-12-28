@@ -84,7 +84,7 @@ export default async function Informe5SPage({ params, searchParams }: {
     <Informe5S
       datos={{
         insp: i, items, cargo,
-        fotos: (ft.data ?? []).map((f) => ({ item_id: f.item_id as string, url: url.get(f.ruta as string) ?? "", momento: (f.momento === "despues" ? "despues" : "antes") as "antes" | "despues" })).filter((f) => f.url),
+        fotos: (ft.data ?? []).map((f) => ({ item_id: (f.item_id as string | null) ?? null, modulo: (f.modulo as string | null | undefined) ?? null, url: url.get(f.ruta as string) ?? "", momento: (f.momento === "despues" ? "despues" : "antes") as "antes" | "despues" })).filter((f) => f.url),
         anterior: prev ? Number(prev.cumplimiento) : null,
         numero: `${formato.clave.toUpperCase()}-${anio}-${String(consecutivo).padStart(4, "0")}`,
         formato,
