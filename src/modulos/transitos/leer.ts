@@ -277,3 +277,69 @@ export function leerMb51(buf: ArrayBuffer): Lectura<FilaMb51> {
   }
   return { filas, descartadas, aviso: filas.length ? null : "La MB51 no trae movimientos con referencia (entrega).", fechaArchivo: null };
 }
+
+/* ============================== MB51 DEL DÍA (CRUCE ZEXI) ============================== */
+/** La MB51 de los movimientos de hoy del almacén de tránsito, para explicar las diferencias del Cruce ZEXI. A
+ *  diferencia de la de «Cargar», no exige referencia (un 311 no la trae) y guarda la cantidad CON SU SIGNO
+ *  («1,080.000-» = sale del almacén). Solo quedan los de `dia` (fecha de entrada o, si no viene, de contabilización)
+ *  y, si se sabe, los de los almacenes de tránsito. */
+export type FilaMovDia = {
+  documento: string; posicion: string; material: string; texto: string; cantidad: number; um: string;
+  almacen: string; centro: string; clase: string; referencia: string; usuario: string; hora: string | null;
+};
+export type LecturaMovDia = Lectura<FilaMovDia> & { otroDia: number; otroAlmacen: number; sinHora: number };
+export function leerMovDia(buf: ArrayBuffer, dia: string, almacenes: string[]): LecturaMovDia {
+  const vacio = (aviso: string): LecturaMovDia => ({ filas: [], descartadas: 0, aviso, fechaArchivo: null, otroDia: 0, otroAlmacen: 0, sinHora: 0 });
+  const wb = XLSX.read(buf, { type: "array", cellDates: false });
+  const hoja = wb.Sheets[wb.SheetNames.find((n) => /MB51/i.test(n)) ?? wb.SheetNames[0]];
+  const m = XLSX.utils.sheet_to_json<unknown[]>(hoja, { header: 1, raw: true, defval: "" });
+  const iCab = m.findIndex((r) => r.some((x) => sinTilde(String(x)) === "MATERIAL") && r.some((x) => /^(DOCUMENTOMATERIAL|DOCMAT|CLASEDEMOV|CMV)/.test(sinTilde(String(x)))));
+  if (iCab < 0) return vacio("Este archivo no parece una MB51: no tiene las columnas Material y Documento material (o Clase de movimiento).");
+  const cab = m[iCab].map((x) => sinTilde(String(x)));
+  const col = (...pruebas: ((h: string) => boolean)[]) => { for (const p of pruebas) { const i = cab.findIndex(p); if (i >= 0) return i } return -1 };
+  const I = {
+    fc: col((h) => h.startsWith("FECONTAB"), (h) => h.includes("CONTABILIZ")),
+    centro: col((h) => h === "CENTRO", (h) => h === "CE"),
+    doc: col((h) => h === "DOCUMENTOMATERIAL", (h) => h === "DOCMAT", (h) => h.startsWith("DOCUMENTO") && !h.includes("CAB") && !h.includes("REF")),
+    pos: col((h) => h === "POSICION", (h) => h.startsWith("POS")),
+    material: col((h) => h === "MATERIAL"),
+    texto: col((h) => h.startsWith("TEXTOBREVE"), (h) => h.includes("DESCRIPCION")),
+    cantidad: col((h) => h.startsWith("CTDENUM"), (h) => h.startsWith("CANTIDAD"), (h) => h.startsWith("CTD")),
+    um: col((h) => h.startsWith("UNMEDIDA"), (h) => h === "UM" || h === "UMB" || h === "UME"),
+    almacen: col((h) => h === "ALMACEN", (h) => h === "ALM"),
+    clase: col((h) => h.startsWith("CLASEDEMOV"), (h) => h === "CMV" || h === "CLMOV"),
+    ref: col((h) => h === "REFERENCIA", (h) => h.includes("REFERENCIA")),
+    usuario: col((h) => h.includes("USUARIO")),
+    hora: col((h) => h.startsWith("HORADEENTRADA"), (h) => h.startsWith("HORA")),
+    fecha: col((h) => h.startsWith("FECHADEENTRADA"), (h) => h.startsWith("FECHAENTRADA")),
+  };
+  if (I.doc < 0 || I.cantidad < 0) return vacio("A la MB51 le faltan columnas: necesita Documento material y la cantidad.");
+  if (I.hora < 0) return vacio("A la MB51 le falta la Hora de entrada: sin ella no se sabe qué pasó mientras bajabas las existencias (agrégala en el diseño de SAP).");
+  const alm = new Set(almacenes.map((a) => a.trim().toUpperCase()).filter(Boolean));
+  const t = (r: unknown[], i: number) => i >= 0 ? limpio(r[i]) : "";
+  const filas: FilaMovDia[] = [];
+  let descartadas = 0, otroDia = 0, otroAlmacen = 0, sinHora = 0;
+  for (const r of m.slice(iCab + 1)) {
+    const mat = codigo(r[I.material]);
+    if (!/^\d+$/.test(mat)) continue;
+    const cant = typeof r[I.cantidad] === "number" ? (r[I.cantidad] as number) : cantidadSap(r[I.cantidad]);
+    const doc = codigo(r[I.doc]);
+    if (cant == null || !doc) { descartadas++; continue }
+    const fe = (I.fecha >= 0 ? fecha(r[I.fecha]) : null) ?? (I.fc >= 0 ? fecha(r[I.fc]) : null);
+    if (fe && fe !== dia) { otroDia++; continue }
+    const a = t(r, I.almacen);
+    if (alm.size && I.almacen >= 0 && !alm.has(a.toUpperCase())) { otroAlmacen++; continue }
+    const h = hora(r[I.hora]);
+    if (!h) sinHora++;
+    filas.push({
+      documento: doc, posicion: I.pos >= 0 ? codigo(r[I.pos]) : "", material: mat, texto: t(r, I.texto), cantidad: cant, um: t(r, I.um),
+      almacen: a, centro: t(r, I.centro), clase: I.clase >= 0 ? codigo(r[I.clase]) : "", referencia: I.ref >= 0 ? codigo(r[I.ref]) : "",
+      usuario: t(r, I.usuario), hora: h,
+    });
+  }
+  const aviso = filas.length ? null
+    : otroDia ? `La MB51 no trae movimientos de hoy (${otroDia} son de otros días).`
+    : otroAlmacen ? `La MB51 no trae movimientos de ${[...alm].join(", ")} (${otroAlmacen} son de otros almacenes).`
+    : "La MB51 no trae movimientos.";
+  return { filas, descartadas, aviso, fechaArchivo: null, otroDia, otroAlmacen, sinHora };
+}
