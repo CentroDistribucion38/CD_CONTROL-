@@ -1,0 +1,7 @@
+/* 5S · MÓDULO POR MÓDULO: el módulo que se está evaluando resalta en ámbar; los listos, verde ✓ o rojo ✗. Abajo,
+   «Listo módulo» y «Terminar con N módulos». Recto, como todo CONTROL. */
+.s5-mod-grid button.act { border-color: var(--s5-tinta); background: #FFF4CC; box-shadow: inset 0 -3px 0 var(--s5-amarillo); color: var(--s5-tinta) }
+.s5-mod-grid button.act.sel.ok { background: #E8F5EE }
+.s5-mod-grid button.act.sel.mal { background: var(--s5-rojo-suave) }
+.s5-mod-fin { display: grid; gap: 8px }
+.s5-mod-fin .s5-bt.plano { min-height: 40px; width: 100% }
