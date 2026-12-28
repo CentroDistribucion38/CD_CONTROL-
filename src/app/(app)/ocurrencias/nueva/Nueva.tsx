@@ -116,7 +116,6 @@ export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp, kpis,
     if (!decision) { avisar.mal("Responde si el plan de reacción funcionó."); return }
     if (decision === "ajustar") {
       if (!planEd.some((x) => x.trim())) { avisar.mal("Escribe cómo debe quedar el plan."); return }
-      if (motivo.trim().length < 5) { avisar.mal("Escribe por qué hay que ajustar el plan."); return }
     }
     /* SI FUNCIONÓ NO SE PREGUNTA NADA: se guarda y va al Interventor ABI (él la cierra o la manda a investigar).
        Lo que hay que mejorar o no funcionó abre el 5W. */
@@ -142,9 +141,10 @@ export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp, kpis,
       </div>
       <label className="oc-campo ancho"><span>Verificación de la causa</span>
         <textarea value={verif} onChange={(e) => setVerif(e.target.value)} placeholder="Cómo se comprueba que la causa es esa" /></label>
-      <label className="oc-campo ancho"><span>{nueva ? "Comentario para quien aprueba" : "Por qué hay que ajustarlo"} {!nueva && <small>(obligatorio)</small>}</span>
+      {/* «Por qué hay que ajustarlo» se quitó: el cambio del plan y la ocurrencia ya lo dicen. */}
+      {nueva && <label className="oc-campo ancho"><span>Comentario para quien aprueba <small>(opcional)</small></span>
         <textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={1000} />
-        <small className="cuenta">{motivo.length}/1000</small></label>
+        <small className="cuenta">{motivo.length}/1000</small></label>}
       <p className="oc-nota">El cambio no se aplica solo: queda <b>por aprobar</b> en Planes de reacción, y el plan cambia cuando lo aprueben.</p>
     </div>
   );
