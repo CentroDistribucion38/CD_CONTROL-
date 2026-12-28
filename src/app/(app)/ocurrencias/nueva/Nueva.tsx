@@ -64,7 +64,6 @@ export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp, kpis,
 
   const [fallaId, setFallaId] = useState<string | null>(null);
   const [nueva, setNueva] = useState(false);
-  const [q, setQ] = useState("");
 
   const [decision, setDecision] = useState<Resultado | null>(null);
   const [planEd, setPlanEd] = useState<string[]>([]);
@@ -76,12 +75,8 @@ export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp, kpis,
 
   const fallasArea = useMemo(() => fallas.filter((f) => f.area_id === area), [fallas, area]);
   const totalArea = fallasArea.reduce((s, f) => s + (estad[f.id]?.veces ?? 0), 0);
-  const visibles = useMemo(() => {
-    const b = sinTilde(q.trim());
-    const l = b ? fallasArea.filter((f) => sinTilde(`${f.fallo} ${f.causa}`).includes(b)) : fallasArea;
-    /* Las que más salen, primero: es por donde más probable está la de hoy. */
-    return [...l].sort((x, y) => (estad[y.id]?.veces ?? 0) - (estad[x.id]?.veces ?? 0) || x.orden - y.orden);
-  }, [fallasArea, q, estad]);
+  /* SIN BUSCADOR: salen todas las fallas del área, las que más se repiten primero (por ahí está la de hoy). */
+  const visibles = useMemo(() => [...fallasArea].sort((x, y) => (estad[y.id]?.veces ?? 0) - (estad[x.id]?.veces ?? 0) || x.orden - y.orden), [fallasArea, estad]);
   const falla = fallaId ? fallas.find((f) => f.id === fallaId) ?? null : null;
   const nomArea = areas.find((a) => a.id === area)?.nombre ?? "";
 
@@ -156,14 +151,30 @@ export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp, kpis,
   return (
     <div className="fe oc">
       {avisos}
-      <section className="cabeza">
-        <div>
-          <p className="ojo">OCURRENCIAS · NUEVA</p>
-          <h1>Nueva ocurrencia</h1>
-          <p className="sub">{disp ? <>Viene de un disparador de Gestión del <b>{disp.fecha}</b>. Dónde y qué pasó se tomó del disparador{areaDisp ? "" : ": solo falta escoger el área del plan de reacción (para que salga sola, ponle área a su KPI en Fallas conocidas › Personas y roles)"}.</> : "Dónde pasó, cuál falla fue y si el plan de reacción funcionó."}</p>
-        </div>
-        <div className="oc-acc"><Link href="/ocurrencias" className="oc-bt plano">Cancelar</Link></div>
-      </section>
+      {/* ARRIBA, LO QUE YA SE SABE: desde el paso 2 la cabecera ES el resumen del paso 1 (con «Cambiar»), para que la
+         lista de fallas tenga el espacio. En el paso 1, solo el título. */}
+      {paso > 1 ? (
+        <section className="oc-cab-ya" aria-label="Dónde y qué pasó">
+          <div>
+            <p className="ojo">NUEVA OCURRENCIA{disp ? ` · DISPARADOR DEL ${disp.fecha}` : ""}</p>
+            <p className="dato"><b>{fecha}</b>{turno ? ` · ${nomTurno(turno)}` : ""}{proceso ? ` · ${proceso}` : ""}{kpiSel ? ` · ${kpiSel.codigo} ${kpiSel.nombre}` : ""} · área <b>{nomArea}</b></p>
+            <p className="txt">{descripcion}</p>
+          </div>
+          <div className="oc-acc">
+            <button type="button" className="oc-bt plano chico" onClick={() => setPaso(1)} disabled={guardando}>Cambiar</button>
+            <Link href="/ocurrencias" className="oc-bt plano chico">Cancelar</Link>
+          </div>
+        </section>
+      ) : (
+        <section className="cabeza">
+          <div>
+            <p className="ojo">OCURRENCIAS · NUEVA</p>
+            <h1>Nueva ocurrencia</h1>
+            {disp && !areaDisp && <p className="sub">Solo falta el área del plan de reacción. Para que salga sola, ponle área a su KPI en Fallas conocidas › Personas y roles.</p>}
+          </div>
+          <div className="oc-acc"><Link href="/ocurrencias" className="oc-bt plano">Cancelar</Link></div>
+        </section>
+      )}
 
       <nav className="oc-pasos" style={{ ["--n" as string]: 3 }} aria-label="Pasos">
         {PASOS.map((p) => (
@@ -215,24 +226,12 @@ export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp, kpis,
         </section>
       )}
 
-      {/* LO DEL PASO 1, A LA VISTA: lo que vino lleno del disparador, con su «Cambiar». */}
-      {paso > 1 && (
-        <div className="oc-ya">
-          <span><b>{fecha}</b>{turno ? ` · ${nomTurno(turno)}` : ""}{proceso ? ` · ${proceso}` : ""}{kpiSel ? ` · ${kpiSel.codigo} ${kpiSel.nombre}` : ""} · área <b>{nomArea}</b></span>
-          <span className="txt">{descripcion}</span>
-          <button type="button" className="oc-bt plano chico" onClick={() => setPaso(1)} disabled={guardando}>Cambiar</button>
-        </div>
-      )}
-
       {paso === 2 && (
         <section className="oc-panel">
           <header>
             <h2>Fallas conocidas · {nomArea}</h2>
-            <small>Escoge la falla para ver su plan de reacción.</small>
+            <small>Toca la falla para ver su plan de reacción. Primero las que más se repiten.</small>
           </header>
-          <div className="oc-filtros" style={{ marginBottom: 12 }}>
-            <input className="oc-buscar" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar la falla" aria-label="Buscar falla" />
-          </div>
           {visibles.length ? (
             <>
               <div className="oc-fallas-cab" aria-hidden><span>Tipo de falla observada</span><span>% de ocurrencia</span><span className="c">Investigaciones</span><span className="c">% cerrado</span><span /></div>
@@ -252,7 +251,7 @@ export function Nueva({ hoy, areas, fallas, procesos, turnos, estad, disp, kpis,
                 })}
               </div>
             </>
-          ) : <p className="oc-vacio">{fallasArea.length ? "Ninguna falla coincide con la búsqueda." : "Esta área todavía no tiene fallas conocidas."}</p>}
+          ) : <p className="oc-vacio">Esta área todavía no tiene fallas conocidas.</p>}
         </section>
       )}
 
