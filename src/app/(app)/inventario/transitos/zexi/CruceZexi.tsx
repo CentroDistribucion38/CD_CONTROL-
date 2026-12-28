@@ -8,7 +8,9 @@ import { createClient } from "@/lib/supabase/client";
 import { useAvisos } from "@/components/Aviso";
 import { useConfirmar } from "@/components/Confirmar";
 import { Selector, type OpcionSel } from "@/components/Selector";
-import type { CargaTr, CruceZexi as Fila, ManualTr, MaterialTr } from "@/modulos/transitos/datos";
+import type { CargaTr, CruceZexi as Fila, ManualTr, MaterialTr, RangoMb51 } from "@/modulos/transitos/datos";
+import { explicarConMb51, ventanaDe, type Explicacion, type MovDia } from "@/modulos/transitos/explicar";
+import { SubirMb51 } from "./Mb51Dia";
 
 /**
  * TRÁNSITOS · CRUCE ZEXI CONTRA ZLTIC.
@@ -19,15 +21,19 @@ import type { CargaTr, CruceZexi as Fila, ManualTr, MaterialTr } from "@/modulos
  *
  * «AGREGAR MANUAL EN UN TOOLBOX»: un SKU con su cantidad que suma al tránsito (ZLTIC) o al stock (ZEXI), para lo que
  * se sabe y SAP todavía no muestra. Entra al cruce de una vez y queda en la lista del final, con quién y cuándo.
+ *
+ * «MB51 DEL DÍA»: los movimientos de hoy del almacén de tránsito con el rango de horas en que se bajaron la ZLTIC y la
+ * ZEXI. Si un movimiento de ese rato da exactamente la diferencia, el material sale «CUADRA CON MB51» y la observación
+ * dice el documento (la referencia). No cambia las cantidades: explica por qué no cuadran.
  */
 
-type Estado = "revisar" | Fila["estado"] | "todos";
+type Estado = "revisar" | Fila["estado"] | "MB51" | "todos";
 type Lado = "zltic" | "zexi";
 const nf0 = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 3 });
 const nfS = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 3, signDisplay: "exceptZero" });
 const cuando = (ts: string) => new Date(ts).toLocaleString("es-CO", { day: "2-digit", month: "short", hour: "numeric", minute: "2-digit" });
 const sinTilde = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-const NOMBRE: Record<Estado, string> = { revisar: "Por revisar", DIFERENCIA: "Diferencia", "SOLO ZEXI": "Solo ZEXI", "SOLO ZLTIC": "Solo ZLTIC", CUADRA: "Cuadra", todos: "Todos" };
+const NOMBRE: Record<Estado, string> = { revisar: "Por revisar", DIFERENCIA: "Diferencia", "SOLO ZEXI": "Solo ZEXI", "SOLO ZLTIC": "Solo ZLTIC", MB51: "Cuadra con MB51", CUADRA: "Cuadra", todos: "Todos" };
 const LADO: Record<Lado, string> = { zltic: "Tránsito (ZLTIC)", zexi: "Stock (ZEXI)" };
 /** «1.234,5» / «1234.5» / «-200» → número. Como en Colombia: punto de miles y coma decimal. */
 function leerNum(t: string): number | null {
@@ -37,9 +43,11 @@ function leerNum(t: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-export function CruceZexi({ filas, error, hoy, zexi, zltic, materiales, manuales, puedeEditar }: {
+export function CruceZexi({ filas, error, hoy, zexi, zltic, materiales, manuales, puedeEditar, mb51 }: {
   filas: Fila[]; error: string | null; hoy: string; zexi: CargaTr | null; zltic: CargaTr | null;
   materiales: MaterialTr[]; manuales: ManualTr[]; puedeEditar: boolean;
+  /** La MB51 del día y su rango de horas (falta = no se ha corrido el SQL). */
+  mb51: { falta: boolean; movs: MovDia[]; rango: RangoMb51 | null };
 }) {
   const [avisar, avisos] = useAvisos();
   const [pedir, dialogo] = useConfirmar();
@@ -49,28 +57,41 @@ export function CruceZexi({ filas, error, hoy, zexi, zltic, materiales, manuales
   const [estado, setEstado] = useState<Estado>("revisar");
   const [q, setQ] = useState("");
   const [toolbox, setToolbox] = useState<{ material: string } | null>(null);
+  const [subir, setSubir] = useState(false);
+
+  /* LA MB51 DEL DÍA: qué movimiento (del rango de horas) explica cada diferencia. */
+  const almacenes = useMemo(() => [...new Set(filas.map((f) => f.almacen).filter(Boolean) as string[])], [filas]);
+  const difs = useMemo(() => filas.filter((f) => f.diferencia !== 0).map((f) => ({ material: f.material, diferencia: f.diferencia })), [filas]);
+  const zexiDespues = !zexi || !zltic || zexi.creado_en >= zltic.creado_en;
+  const propuesta = useMemo(() => ventanaDe(zltic?.creado_en, zexi?.creado_en, hoy), [zltic, zexi, hoy]);
+  const explica = useMemo(() => mb51.movs.length
+    ? explicarConMb51(difs, mb51.movs, almacenes, mb51.rango ? { desde: mb51.rango.desde, hasta: mb51.rango.hasta } : null, zexiDespues)
+    : new Map<string, Explicacion>(), [difs, mb51, almacenes, zexiDespues]);
+  const conMb51 = mb51.movs.length > 0;
+  const cuadraMb51 = (f: Fila) => f.estado !== "CUADRA" && !!explica.get(f.material)?.cuadra;
 
   const cuenta = useMemo(() => {
-    const c: Record<Estado, number> = { revisar: 0, DIFERENCIA: 0, "SOLO ZEXI": 0, "SOLO ZLTIC": 0, CUADRA: 0, todos: filas.length };
-    for (const f of filas) { c[f.estado]++; if (f.estado !== "CUADRA") c.revisar++ }
+    const c: Record<Estado, number> = { revisar: 0, DIFERENCIA: 0, "SOLO ZEXI": 0, "SOLO ZLTIC": 0, MB51: 0, CUADRA: 0, todos: filas.length };
+    for (const f of filas) { c[f.estado]++; if (cuadraMb51(f)) c.MB51++; else if (f.estado !== "CUADRA") c.revisar++ }
     return c;
-  }, [filas]);
+  }, [filas, explica]); // eslint-disable-line react-hooks/exhaustive-deps
   const visibles = useMemo(() => {
     const t = sinTilde(q.trim());
     return filas
-      .filter((f) => estado === "todos" || (estado === "revisar" ? f.estado !== "CUADRA" : f.estado === estado))
+      .filter((f) => estado === "todos" || (estado === "revisar" ? f.estado !== "CUADRA" && !cuadraMb51(f) : estado === "MB51" ? cuadraMb51(f) : f.estado === estado))
       .filter((f) => !t || sinTilde(`${f.material} ${f.descripcion ?? ""} ${f.grupo ?? ""} ${f.familia ?? ""}`).includes(t))
       .sort((a, b) => Math.abs(b.diferencia) - Math.abs(a.diferencia) || a.material.localeCompare(b.material));
-  }, [filas, estado, q]);
+  }, [filas, estado, q, explica]); // eslint-disable-line react-hooks/exhaustive-deps
   const tot = useMemo(() => visibles.reduce((a, f) => ({ zexi: a.zexi + f.zexi, tr: a.tr + f.transitos, dif: a.dif + f.diferencia }), { zexi: 0, tr: 0, dif: 0 }), [visibles]);
-  const pct = filas.length ? Math.round((cuenta.CUADRA / filas.length) * 100) : 0;
+  const pct = filas.length ? Math.round(((cuenta.CUADRA + cuenta.MB51) / filas.length) * 100) : 0;
 
   function exportar() {
     const libro = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(visibles.map((f) => ({
       MATERIAL: f.material, DESCRIPCION: f.descripcion, GRUPO: f.grupo, FAMILIA: f.familia, CENTRO: f.centro, ALMACEN: f.almacen,
       LIBRE: f.libre, "CONTROL CAL.": f.control_cal, BLOQUEADO: f.bloqueado, "ZEXI TOTAL": f.zexi, "MANUAL ZEXI": f.manual_zexi,
-      "ZLTIC (TRÁNSITOS)": f.transitos, "MANUAL ZLTIC": f.manual_zltic, RENGLONES: f.renglones, FACTURAS: f.facturas, DIFERENCIA: f.diferencia, ESTADO: f.estado, UMB: f.umb,
+      "ZLTIC (TRÁNSITOS)": f.transitos, "MANUAL ZLTIC": f.manual_zltic, RENGLONES: f.renglones, FACTURAS: f.facturas, DIFERENCIA: f.diferencia, ESTADO: cuadraMb51(f) ? "CUADRA CON MB51" : f.estado,
+      ...(conMb51 ? { "OBSERVACIÓN MB51 (documentos)": explica.get(f.material)?.texto ?? "" } : {}), UMB: f.umb,
     }))), "CRUCE ZEXI");
     if (manuales.length) XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(manuales.map((m) => ({
       MATERIAL: m.material, DESCRIPCION: m.descripcion, LADO: LADO[m.lado], CANTIDAD: m.cantidad, OBSERVACION: m.observacion, QUIEN: m.creado_por_nombre, CUANDO: m.creado_en,
@@ -115,18 +136,25 @@ export function CruceZexi({ filas, error, hoy, zexi, zltic, materiales, manuales
             Stock del almacén de tránsito (ZEXI) contra lo que suman los renglones de la ZLTIC, por material.
             {zexi ? ` ZEXI del ${cuando(zexi.creado_en)}` : " Falta cargar la ZEXI"}{zltic ? ` · ZLTIC del ${cuando(zltic.creado_en)}` : " · falta la ZLTIC"}
           </p>
+          {mb51.rango && conMb51 && (
+            <p className="sub mb-linea">
+              MB51 del día: <b>{nf0.format(mb51.movs.length)}</b> movimientos · rango <b>{mb51.rango.desde} a {mb51.rango.hasta}</b>
+              {mb51.rango.subido_por_nombre ? ` · ${mb51.rango.subido_por_nombre}` : ""} · {cuando(mb51.rango.subido_en)}
+              {puedeEditar && <button type="button" className="tr-mini" onClick={() => setSubir(true)}>Cambiar rango</button>}
+            </p>
+          )}
         </div>
         <div className={"kpi" + (cuenta.revisar ? " alarma" : "")}>
           <div className="corte" />
           <div className="rot">MATERIALES QUE CUADRAN</div>
           <div className="num">{pct} %</div>
-          <div className="pie">{nf0.format(cuenta.CUADRA)} de {nf0.format(filas.length)} · {nf0.format(cuenta.revisar)} por revisar</div>
+          <div className="pie">{nf0.format(cuenta.CUADRA)} de {nf0.format(filas.length)}{cuenta.MB51 ? ` · ${nf0.format(cuenta.MB51)} con la MB51` : ""} · {nf0.format(cuenta.revisar)} por revisar</div>
         </div>
       </section>
 
       <div className="fe-barra">
         <div className="fe-pes" role="tablist" style={{ flexWrap: "wrap" }}>
-          {(["revisar", "DIFERENCIA", "SOLO ZEXI", "SOLO ZLTIC", "CUADRA", "todos"] as Estado[]).map((e) => (
+          {(["revisar", "DIFERENCIA", "SOLO ZEXI", "SOLO ZLTIC", ...(conMb51 ? ["MB51"] : []), "CUADRA", "todos"] as Estado[]).map((e) => (
             <button key={e} type="button" role="tab" aria-selected={estado === e} className={estado === e ? "on" : ""} onClick={() => setEstado(e)}>
               {NOMBRE[e]} <em>{nf0.format(cuenta[e])}</em>
             </button>
@@ -136,22 +164,23 @@ export function CruceZexi({ filas, error, hoy, zexi, zltic, materiales, manuales
           <span className="sr">Buscar</span>
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Material, descripción, grupo, familia…" />
         </label>
+        {puedeEditar && !mb51.falta && <button type="button" className="btn plano" onClick={() => setSubir(true)}>{conMb51 ? "MB51 del día" : "Subir MB51 del día"}</button>}
         {puedeEditar && <button type="button" className="btn" onClick={() => setToolbox({ material: "" })}>＋ Agregar manual</button>}
         <button type="button" className="btn plano" onClick={exportar}>Exportar Excel</button>
       </div>
 
       <div className="tr-caja">
         <div className="tr-tabla">
-          <table style={{ minWidth: 1020 }}>
+          <table style={{ minWidth: conMb51 ? 1320 : 1020 }}>
             <thead>
               <tr>
                 <th>Material</th><th>Grupo · familia</th>
                 <th className="n">Libre</th><th className="n">Control cal.</th><th className="n">Bloqueado</th><th className="n">ZEXI</th>
-                <th className="n">ZLTIC</th><th className="n">Diferencia</th><th>Estado</th>{puedeEditar && <th />}
+                <th className="n">ZLTIC</th><th className="n">Diferencia</th><th>Estado</th>{conMb51 && <th>Movimiento del día (MB51)</th>}{puedeEditar && <th />}
               </tr>
             </thead>
             <tbody>
-              {visibles.length === 0 && <tr><td className="nada" colSpan={10}>{estado === "revisar" ? "Todo cuadra." : "Nada con esos filtros."}</td></tr>}
+              {visibles.length === 0 && <tr><td className="nada" colSpan={11}>{estado === "revisar" ? "Todo cuadra." : "Nada con esos filtros."}</td></tr>}
               {visibles.map((f) => (
                 <tr key={f.material}>
                   <td><b>{f.material}</b><span className="desc">{f.descripcion}</span></td>
@@ -163,7 +192,16 @@ export function CruceZexi({ filas, error, hoy, zexi, zltic, materiales, manuales
                   <td className="n"><b>{nf0.format(f.transitos)}</b>
                     <small>{f.manual_zltic ? <span className="tr-manual">{nfS.format(f.manual_zltic)} a mano · </span> : null}{nf0.format(f.renglones)} {f.renglones === 1 ? "renglón" : "renglones"} · {nf0.format(f.facturas)} fact.</small></td>
                   <td className={"n tr-dif " + (f.diferencia > 0 ? "pos" : f.diferencia < 0 ? "neg" : "cero")}>{f.diferencia === 0 ? "0" : nfS.format(f.diferencia)}</td>
-                  <td><span className={"tr-etq " + (f.estado === "CUADRA" ? "bien" : f.estado === "DIFERENCIA" ? "mal" : "ojo")}>{f.estado}</span></td>
+                  <td>{cuadraMb51(f)
+                    ? <span className="tr-etq bien">CUADRA CON MB51</span>
+                    : <span className={"tr-etq " + (f.estado === "CUADRA" ? "bien" : f.estado === "DIFERENCIA" ? "mal" : "ojo")}>{f.estado}</span>}</td>
+                  {conMb51 && <td className={"mb-obs" + (explica.get(f.material)?.cuadra ? " si" : "")}>
+                    {(() => {
+                      const e = explica.get(f.material);
+                      if (!e) return f.diferencia === 0 ? "" : "—";
+                      return e.cuadra ? e.movs.map((m, i) => <span key={i} className="mb-doc">{m.clase || "mov."} doc <b>{m.documento}</b>{m.referencia ? <> · ref {m.referencia}</> : null} · {m.hora?.slice(0, 5) ?? "sin hora"} · {nfS.format(m.cantidad)}</span>) : <small>{e.texto}</small>;
+                    })()}
+                  </td>}
                   {puedeEditar && <td className="n"><button type="button" className="tr-mini" onClick={() => setToolbox({ material: f.material })} title="Agregar a mano para este material">＋ Manual</button></td>}
                 </tr>
               ))}
@@ -172,7 +210,8 @@ export function CruceZexi({ filas, error, hoy, zexi, zltic, materiales, manuales
         </div>
         <div className="tr-pie-tabla">
           <span><b>{nf0.format(visibles.length)}</b> materiales · ZEXI <b>{nf0.format(tot.zexi)}</b> · ZLTIC <b>{nf0.format(tot.tr)}</b> · diferencia <b>{tot.dif === 0 ? "0" : nfS.format(tot.dif)}</b></span>
-          <p className="tr-ayuda">Diferencia = ZEXI − ZLTIC. Positiva: SAP tiene stock en tránsito que la ZLTIC no explica. Negativa: la ZLTIC trae más de lo que hay.</p>
+          <p className="tr-ayuda">Diferencia = ZEXI − ZLTIC. Positiva: SAP tiene stock en tránsito que la ZLTIC no explica. Negativa: la ZLTIC trae más de lo que hay.
+            {conMb51 ? " «Cuadra con MB51»: un movimiento del almacén de tránsito, dentro del rango de horas en que se bajaron las transacciones, da exactamente la diferencia (ej. un Z11 que recibió la entrega después de bajar la ZLTIC)." : ""}</p>
         </div>
       </div>
 
@@ -199,6 +238,9 @@ export function CruceZexi({ filas, error, hoy, zexi, zltic, materiales, manuales
         </details>
       )}
 
+      {subir && <SubirMb51 hoy={hoy} almacenes={almacenes} difs={difs} zexiDespues={zexiDespues} propuesta={propuesta}
+                           actual={mb51.rango ? { desde: mb51.rango.desde, hasta: mb51.rango.hasta } : null} hayMovs={mb51.movs}
+                           cerrar={() => setSubir(false)} avisar={avisar} listo={() => router.refresh()} />}
       {toolbox && <Toolbox inicial={toolbox.material} filas={filas} materiales={materiales} cerrar={() => setToolbox(null)}
                            avisar={avisar} listo={() => router.refresh()} />}
     </>

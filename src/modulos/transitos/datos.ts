@@ -178,3 +178,20 @@ export async function leerParaT1(): Promise<{ filas: import("./t1").TransitoT1[]
   const filas = (r.error ? [] : r.data).filter((f) => { const k = `${f.entrega}|${f.pos}`; if (vistas.has(k)) return false; vistas.add(k); return true });
   return { filas, pendienteId: pend?.id ?? null, tipos };
 }
+
+/** LA MB51 DEL DÍA del Cruce ZEXI: los movimientos de hoy del almacén de tránsito y el rango de horas en que se bajaron
+ *  la ZLTIC y la ZEXI. `falta` = no se ha corrido el SQL 2026-12-transitos-mb51-dia.sql. */
+export type RangoMb51 = { desde: string; hasta: string; archivo: string | null; filas: number; subido_por_nombre: string | null; subido_en: string };
+export async function leerMb51Dia(dia: string): Promise<{ falta: boolean; movs: import("./explicar").MovDia[]; rango: RangoMb51 | null }> {
+  const sb = await createClient();
+  const [r, m] = await Promise.all([
+    sb.from("tr_mb51_dia_rango").select("desde, hasta, archivo, filas, subido_por_nombre, subido_en").eq("fecha", dia).maybeSingle(),
+    todas<import("./explicar").MovDia>((d, h) => sb.from("tr_mb51_dia").select("documento, posicion, material, texto, cantidad, um, almacen, centro, clase, referencia, usuario, hora").eq("fecha", dia).order("id").range(d, h)),
+  ]);
+  if (falta(r.error?.message) || falta(m.error)) return { falta: true, movs: [], rango: null };
+  const s = (v: unknown) => (v == null ? "" : String(v));
+  return {
+    falta: false, rango: (r.data as RangoMb51 | null) ?? null,
+    movs: m.data.map((x) => ({ ...x, cantidad: Number(x.cantidad), posicion: s(x.posicion), texto: s(x.texto), um: s(x.um), almacen: s(x.almacen), centro: s(x.centro), clase: s(x.clase), referencia: s(x.referencia), usuario: s(x.usuario) })),
+  };
+}
