@@ -74,7 +74,7 @@ export function armarTablero5S(p: {
   const repetidos = [...rp.values()].sort((a, b) => b.n - a.n || b.altas - a.altas).slice(0, 8);
 
   const planP = p.plan.filter((x) => !x.cancelada && x.hasta >= p.desde && x.desde <= p.hoy && (!p.areaF || x.area_id === p.areaF));
-  const cerradas = planP.filter((x) => x.estado === "hecha" || x.estado === "vencida");
+  const cerradas = planP.filter((x) => x.estado === "hecha" || x.estado === "vencida" || x.estado === "no_hecha");
   const hechas = cerradas.filter((x) => x.estado === "hecha").length;
   const cumplePlan = cerradas.length ? (100 * hechas) / cerradas.length : null;
 

@@ -21,6 +21,7 @@ import { useConfirmar } from "@/components/Confirmar";
 import { logoMarca, useFotoCompartir, type TipoFoto } from "@/components/FotoCompartir";
 import { leerPaleta } from "@/app/(app)/quiebra/rotura/HojaFirma";
 import { CabezaVentana } from "../CabezaVentana";
+import "./cronograma.css";
 import {
   ESTADOS, fechaLarga, hoyCo, iniciales, pct, semanaIso, tipoProg,
   type Area5S, type EstadoProg, type Formato5S, type Prioridad, type Programada5S, type Responsable5S,
@@ -123,9 +124,26 @@ export function Cronograma({ filas, areas, responsables, formatos = [], puedeEdi
 
   /* LO QUE IMPORTA DEL RANGO: cuántas, cuántas se cumplieron, cuántas se dejaron vencer y qué viene. */
   const vivas = enRango.filter((f) => f.estado !== "cancelada");
-  const cerradas = vivas.filter((f) => f.estado === "hecha" || f.estado === "vencida");
+  const cerradas = vivas.filter((f) => f.estado === "hecha" || f.estado === "vencida" || f.estado === "no_hecha");
   const cumplido = cerradas.length ? (100 * cerradas.filter((f) => f.estado === "hecha").length) / cerradas.length : null;
   const proximas = filasVer.filter((f) => !f.cancelada && f.estado !== "hecha" && f.desde <= mas(hoy, 7) && f.hasta >= hoy);
+  /* LAS VENCIDAS POR CERRAR: o se hacen tarde (Inspeccionar) o se cierran como «No se hizo», que cuenta en contra. */
+  const porCerrar = filasVer.filter((f) => f.estado === "vencida").sort((a, b) => a.hasta.localeCompare(b.hasta));
+  /* EL CUMPLIMIENTO DE CADA PERSONA en el rango: hechas sobre las que ya cerraron (hechas + vencidas + no se hizo). */
+  const porPersona = (() => {
+    const m = new Map<string, { nombre: string; total: number; hechas: number; castigadas: number; pendientes: number }>();
+    for (const f of vivas) {
+      const n = f.auditor ?? "Sin auditor";
+      const x = m.get(n) ?? { nombre: n, total: 0, hechas: 0, castigadas: 0, pendientes: 0 };
+      x.total++;
+      if (f.estado === "hecha") x.hechas++;
+      else if (f.estado === "vencida" || f.estado === "no_hecha") x.castigadas++;
+      else x.pendientes++;
+      m.set(n, x);
+    }
+    return [...m.values()].map((x) => ({ ...x, pct: x.hechas + x.castigadas ? (100 * x.hechas) / (x.hechas + x.castigadas) : null }))
+      .sort((a, b) => (a.pct ?? 101) - (b.pct ?? 101) || b.castigadas - a.castigadas || a.nombre.localeCompare(b.nombre));
+  })();
 
   /* LAS FILAS DEL GANTT: una por área (o auditor); las barras que se cruzan bajan a otro carril. */
   const grupos = useMemo(() => {
@@ -227,6 +245,16 @@ export function Cronograma({ filas, areas, responsables, formatos = [], puedeEdi
     avisar.bien(valor ? "Auditoría cancelada." : "Auditoría activa otra vez.");
     setForm(null); router.refresh();
   }
+  /* CERRAR UNA VENCIDA: queda «No se hizo» (cuenta en contra) y sale de lo pendiente. «Reabrir» la deja vencida. */
+  async function cerrarNoHecha(id: string, cerrar: boolean) {
+    const sb = createClient();
+    setOcupado(true);
+    const { error } = await sb.from("s5_cronograma").update({ cerrada_el: cerrar ? new Date().toISOString() : null }).eq("id", id);
+    setOcupado(false);
+    if (error) { avisar.mal(/cerrada_el|schema cache/i.test(error.message) ? "Falta correr en Supabase 5S-cerrar-vencidas.sql." : error.message); return }
+    avisar.bien(cerrar ? "Cerrada: queda «No se hizo» y cuenta en el cumplimiento de quien la tenía." : "Reabierta: vuelve a estar vencida.");
+    setForm(null); router.refresh();
+  }
   async function borrar() {
     if (!form?.id) return;
     if (!(await pedir({ titulo: "¿Borrar esta auditoría del cronograma?", dice: "Si solo no se va a hacer, mejor cancélala: así queda el registro.", confirmar: "Borrar", peligro: true }))) return;
@@ -259,7 +287,7 @@ export function Cronograma({ filas, areas, responsables, formatos = [], puedeEdi
       <section className="s5-kpis" aria-label="Resumen del rango">
         <div className="s5-kpi"><span>En el rango</span><b>{vivas.length}</b><small>{corta(inicio)} – {corta(fin)}</small></div>
         <div className={"s5-kpi" + (cumplido != null && cumplido < 100 ? " bajo" : "")}><span>Cumplimiento del plan</span><b>{pct(cumplido)}</b><small>{cerradas.length ? `${cerradas.filter((f) => f.estado === "hecha").length} de ${cerradas.length} hechas (las que ya cerraron)` : "aún no cierra ninguna"}</small></div>
-        <div className={"s5-kpi" + (cuenta("vencida") ? " bajo" : "")}><span>Vencidas</span><b>{cuenta("vencida")}</b><small>pasó la fecha sin inspección</small></div>
+        <div className={"s5-kpi" + (cuenta("vencida") ? " bajo" : "")}><span>Vencidas</span><b>{cuenta("vencida")}</b><small>{cuenta("vencida") ? "pasó la fecha: hazla o ciérrala abajo" : "pasó la fecha sin inspección"}{cuenta("no_hecha") ? ` · ${cuenta("no_hecha")} no se hicieron` : ""}</small></div>
         <div className="s5-kpi"><span>Próximos 7 días</span><b>{proximas.length}</b><small>{proximas.slice(0, 2).map((f) => `${f.area} · ${tipoProg(f)}`).join(", ") || "nada pendiente"}</small></div>
       </section>
 
@@ -409,6 +437,51 @@ export function Cronograma({ filas, areas, responsables, formatos = [], puedeEdi
       })()}
       {puedeEditar && grupo === "area" && areas.length > 0 && <p className="s5-sub">Doble clic en un día de la fila de un área programa una auditoría ahí.</p>}
 
+      {/* EL CUMPLIMIENTO POR PERSONA: quién cumplió lo que tenía programado y a quién se le castiga lo que no hizo. */}
+      {porPersona.length > 0 && (
+        <section className="s5-card s5-crono-per">
+          <header><h2>Cumplimiento por persona</h2><p>{corta(inicio)} – {corta(fin)} · % = hechas sobre las que ya cerraron; vencidas y «no se hizo» cuentan en contra.</p></header>
+          <div className="s5-tabla-caja">
+            <table className="s5-tabla">
+              <thead><tr><th>Persona</th><th className="num">Programadas</th><th className="num">Cumplió</th><th className="num">No se hizo</th><th className="num">Pendientes</th><th className="num">%</th></tr></thead>
+              <tbody>
+                {porPersona.map((x) => (
+                  <tr key={x.nombre}>
+                    <td><b>{x.nombre}</b></td>
+                    <td className="num">{x.total}</td>
+                    <td className="num">{x.hechas}</td>
+                    <td className={"num" + (x.castigadas ? " nc" : "")}>{x.castigadas}</td>
+                    <td className="num">{x.pendientes}</td>
+                    <td className={"num pct" + (x.pct != null && x.pct < 100 ? " bajo" : "")}>{x.pct == null ? "—" : pct(x.pct)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* LAS VENCIDAS: se hacen tarde o se cierran como «No se hizo». */}
+      {porCerrar.length > 0 && (
+        <section className="s5-card">
+          <header><h2>Vencidas por cerrar</h2><p>Pasó la fecha sin inspección. Si ya no se va a hacer, ciérrala: queda «No se hizo» y cuenta en contra.</p></header>
+          <ul className="s5-filas">
+            {porCerrar.map((f) => (
+              <li key={f.id} className="s5-fila">
+                <div>
+                  <b>{f.area}</b> <span className="s5-chip tipo">{tipoProg(f)}</span> <span className={"s5-chip est-" + f.estado}>{ESTADOS[f.estado]}</span>
+                  <small>{corta(f.desde)} – {corta(f.hasta)} · {f.auditor ?? "sin auditor"}</small>
+                </div>
+                <span className="s5-acc">
+                  <Link className="s5-bt" href={`/5s?prog=${f.id}`}>Hacerla tarde</Link>
+                  {puedeEditar && <button type="button" className="s5-bt peligro" disabled={ocupado} onClick={() => cerrarNoHecha(f.id, true)}>Cerrar · no se hizo</button>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {/* LO QUE VIENE, en lista: en el celular el Gantt es para mirar; esto es para hacer. */}
       {proximas.length > 0 && (
         <section className="s5-card">
@@ -507,7 +580,9 @@ export function Cronograma({ filas, areas, responsables, formatos = [], puedeEdi
             </fieldset>
             <footer className="s5-mo-f" style={{ justifyContent: "space-between" }}>
               <span className="s5-acc">
-                {form.id && puedeEditar && form.estado !== "hecha" && <button type="button" className="s5-bt" disabled={ocupado} onClick={() => cancelar(!form.cancelada)}>{form.cancelada ? "Reactivar" : "Cancelar auditoría"}</button>}
+                {form.id && puedeEditar && form.estado === "vencida" && <button type="button" className="s5-bt peligro" disabled={ocupado} onClick={() => cerrarNoHecha(form.id!, true)}>Cerrar · no se hizo</button>}
+                {form.id && puedeEditar && form.estado === "no_hecha" && <button type="button" className="s5-bt" disabled={ocupado} onClick={() => cerrarNoHecha(form.id!, false)}>Reabrir</button>}
+                {form.id && puedeEditar && form.estado !== "hecha" && form.estado !== "no_hecha" && <button type="button" className="s5-bt" disabled={ocupado} onClick={() => cancelar(!form.cancelada)}>{form.cancelada ? "Reactivar" : "Cancelar auditoría"}</button>}
                 {form.id && puedeEditar && <button type="button" className="s5-bt peligro" disabled={ocupado} onClick={borrar}>Borrar</button>}
               </span>
               <span className="s5-acc">

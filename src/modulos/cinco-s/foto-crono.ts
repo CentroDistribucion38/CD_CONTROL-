@@ -93,7 +93,7 @@ export function dibujarCrono5S(d: DatosCrono, o: { logo?: CanvasImageSource | nu
   /* La leyenda, con los estados que se están viendo. */
   {
     letra(ctx, 600, 12.5); let lx = W - M - 16;
-    const est: EstadoProg[] = (["programada", "en_curso", "hecha", "vencida", "cancelada"] as EstadoProg[]).filter((e) => d.visibles.includes(e));
+    const est: EstadoProg[] = (["programada", "en_curso", "hecha", "vencida", "no_hecha", "cancelada"] as EstadoProg[]).filter((e) => d.visibles.includes(e));
     for (const e of [...est].reverse()) {
       const t = ESTADOS[e]; const tw = ctx.measureText(t).width; lx -= tw;
       ctx.fillStyle = GRIS; ctx.textAlign = "left"; ctx.fillText(t, lx, Y1 + 24);
@@ -158,7 +158,7 @@ export function dibujarCrono5S(d: DatosCrono, o: { logo?: CanvasImageSource | nu
       const bx = x0 + a * px + 1.5, bw = Math.max(px - 3, (z - a) * px - 3);
       const by = y + PAD + extra / 2 + (g.lane.get(b.id) ?? 0) * CARRIL + 3, bh = CARRIL - 8;
       pintarBarra(ctx, b.estado, bx, by, bw, bh, TINTA);
-      const claro = b.estado === "hecha" || b.estado === "vencida";
+      const claro = b.estado === "hecha" || b.estado === "vencida" || b.estado === "no_hecha";
       let tx = bx + 10;
       if (b.prioridad === "alta" && b.estado !== "hecha") {
         letra(ctx, 900, 15); ctx.fillStyle = claro ? "#fff" : ROJO; ctx.textAlign = "left"; ctx.fillText("!", tx, by + bh / 2); tx += 12;
@@ -227,6 +227,7 @@ function pintarBarra(ctx: CanvasRenderingContext2D, e: EstadoProg, x: number, y:
   else if (e === "en_curso") { ctx.fillStyle = AMARILLO; ctx.fillRect(x, y, w, h); ctx.strokeStyle = OCRE; ctx.strokeRect(x + .9, y + .9, w - 1.8, h - 1.8) }
   else if (e === "hecha") { ctx.fillStyle = CARBON; ctx.fillRect(x, y, w, h) }
   else if (e === "vencida") { ctx.fillStyle = ROJO; ctx.fillRect(x, y, w, h) }
+  else if (e === "no_hecha") { ctx.fillStyle = "#7A0A1C"; ctx.fillRect(x, y, w, h) }
   else {
     ctx.fillStyle = "#F1F3F5"; ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = "#AEB6C0"; ctx.setLineDash([5, 4]); ctx.strokeRect(x + .9, y + .9, w - 1.8, h - 1.8); ctx.setLineDash([]);
