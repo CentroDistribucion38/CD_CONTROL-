@@ -77,9 +77,21 @@ export function armarTablero5S(p: {
   const cerradas = planP.filter((x) => x.estado === "hecha" || x.estado === "vencida" || x.estado === "no_hecha");
   const hechas = cerradas.filter((x) => x.estado === "hecha").length;
   const cumplePlan = cerradas.length ? (100 * hechas) / cerradas.length : null;
+  /* PROGRAMADO VS AUDITADO, POR PERSONA: lo que tenía en el cronograma, lo que auditó y lo que no se hizo (vencidas y
+     cerradas sin hacer, que cuentan en contra). % = auditadas sobre las que ya cerraron. */
+  const pp = new Map<string, { nombre: string; programadas: number; auditadas: number; noHechas: number; pendientes: number }>();
+  for (const x of planP) {
+    const n = x.auditor ?? "Sin auditor";
+    const e = pp.get(n) ?? { nombre: n, programadas: 0, auditadas: 0, noHechas: 0, pendientes: 0 };
+    e.programadas++;
+    if (x.estado === "hecha") e.auditadas++; else if (x.estado === "vencida" || x.estado === "no_hecha") e.noHechas++; else e.pendientes++;
+    pp.set(n, e);
+  }
+  const planPersona = [...pp.values()].map((e) => ({ ...e, pct: e.auditadas + e.noHechas ? (100 * e.auditadas) / (e.auditadas + e.noHechas) : null }))
+    .sort((a, b) => (a.pct ?? 101) - (b.pct ?? 101) || b.noHechas - a.noHechas || a.nombre.localeCompare(b.nombre));
 
   return {
     formato: fmt, vista, general, metaRef, porArea, bajoMeta, sinAuditar, porS, peorS, semanas, porResp, porAuditor, repetidos,
-    cerradas: cerradas.length, hechas, cumplePlan, hallazgos: vista.reduce((t, f) => t + f.no_cumple, 0),
+    cerradas: cerradas.length, hechas, cumplePlan, planPersona, hallazgos: vista.reduce((t, f) => t + f.no_cumple, 0),
   };
 }

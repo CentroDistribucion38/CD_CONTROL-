@@ -195,6 +195,12 @@ export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, res
     for (const x of ocurrencias) { const oc = enOcurrencias[x.id]; if (oc && !m.has(x.indicador_id)) m.set(x.indicador_id, oc) }
     return m;
   }, [ocurrencias, enOcurrencias]);
+  /* EL DISPARADOR ABIERTO SIN OCURRENCIA, en su renglón: «Resolver» ahí mismo, sin bajar hasta la lista. */
+  const resolverDe = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const x of ocurrencias) if (x.estado === "activo" && !enOcurrencias[x.id] && !anPor.get(x.id) && !m.has(x.indicador_id)) m.set(x.indicador_id, x.id);
+    return m;
+  }, [ocurrencias, enOcurrencias, anPor]);
 
   /* Lo que se mide son los PI: el KPI es solo el nombre que los agrupa. */
   const medibles = vista.filter((i) => i.tipo === "pi");
@@ -372,6 +378,11 @@ export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, res
                             {oc.codigo} · {oc.etapa === "cerrada" ? "Cerrada" : oc.etapa === "abierta" ? "Visto bueno ABI" : "En 5W"}
                           </Link>
                         ) })()}
+                        {!ocDeInd.get(x.i.id) && puedeOc && resolverDe.get(x.i.id) && (
+                          <Link href={`/ocurrencias/nueva?disparador=${resolverDe.get(x.i.id)}`} className="tb-oc resolver" prefetch={false} title="Disparador abierto: resolverlo en Ocurrencias">
+                            Resolver →
+                          </Link>
+                        )}
                       </td>
                       <td className="fijo f2"><button type="button" className="tb-ed val" disabled={!puedeIndicador} onClick={() => setFicha(deIndicador(x.i, turnos))}>{textoMeta({ ...x.i, unidad: "" })}{puedeIndicador && <i aria-hidden>✎</i>}</button></td>
                       <td className="fijo fu"><button type="button" className="tb-ed val" disabled={!puedeIndicador} onClick={() => setFicha(deIndicador(x.i, turnos))} title="Unidad de medida">{x.i.unidad || "—"}</button></td>
