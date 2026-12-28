@@ -1,0 +1,8 @@
+/* 5S · CRONOGRAMA · «No se hizo»: una vencida que se cerró sin hacerse. Rojo oscuro (cuenta en contra), recto. */
+.est.no_hecha i, .s5-g-bar.no_hecha { background: #7A0A1C; border: 1.5px solid #7A0A1C; color: #fff }
+.s5-g-bar.no_hecha em.tipo { background: rgba(255, 255, 255, .2) }
+.s5-g-bar.no_hecha .prio { color: #fff }
+.s5-chip.est-no_hecha { background: #7A0A1C; color: #fff }
+.s5-crono-per .s5-tabla-caja { overflow-x: auto }
+.s5-crono-per .s5-tabla { min-width: 560px }
+.s5-crono-per header p { margin: 4px 0 0; font-size: 12.5px; color: var(--s5-gris) }

@@ -52,7 +52,8 @@ export type UsuarioApp = { id: string; nombre: string; cargo?: string | null };
 export type Responsable5S = { id: string; nombre: string; cedula: string | null; cargo: string | null; activo: boolean };
 export type Area5S = { id: string; nombre: string; descripcion: string | null; responsable_id: string | null; meta: number | null; activa: boolean; orden: number };
 export type Zona5S = { id: string; area_id: string; nombre: string; activa: boolean; orden: number };
-export type EstadoProg = "programada" | "en_curso" | "hecha" | "vencida" | "cancelada";
+/** `no_hecha`: venció y se CERRÓ sin hacerse (cuenta en contra de quien la tenía; ya no se puede inspeccionar). */
+export type EstadoProg = "programada" | "en_curso" | "hecha" | "vencida" | "no_hecha" | "cancelada";
 export type Prioridad = "baja" | "media" | "alta";
 /** Una auditoría programada. El estado lo calcula la base: «hecha» = hay una inspección del área en esas fechas. */
 export type Programada5S = {
@@ -70,7 +71,7 @@ export function tipoProg(f: Pick<Programada5S, "formato" | "formato_clave" | "ac
   return /ptl/i.test(f.actividad ?? "") ? "PTL" : "5S";
 }
 export const ESTADOS: Record<EstadoProg, string> = {
-  programada: "Programada", en_curso: "En curso", hecha: "Hecha", vencida: "Vencida", cancelada: "Cancelada",
+  programada: "Programada", en_curso: "En curso", hecha: "Hecha", vencida: "Vencida", no_hecha: "No se hizo", cancelada: "Cancelada",
 };
 export type Punto5S = { id: string; formato_id: string; area_id: string | null; s: ClaveS; pregunta: string; peso: number; exige_foto: boolean; orden: number; activo: boolean };
 
