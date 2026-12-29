@@ -219,7 +219,7 @@ export function svgTablero(c: Cuentas, titulo: string, sub: string, sello: strin
     + anidar(g.svg, x + cardPad, yy + cardPad + 26);
   const ancho = col - cardPad * 2;
   const pares: [string, string, { svg: string; alto: number }][][] = [
-    [["Pareto por origen", "renglones con novedad", svgParetoV(c.origen, { ancho, unidad: "renglones" })],
+    [["Pareto por origen", "entregas (documentos) con novedad", svgParetoV(c.origen, { ancho, unidad: "entregas" })],
      ["Pareto por causal", "renglones con novedad", svgParetoV(c.causal, { ancho, unidad: "renglones" })]],
     [["Pareto por material", "renglones con novedad", svgParetoV(c.material, { ancho, unidad: "renglones" })],
      ["Tiempo para cerrar, por origen", "días promedio desde la entrada", svgPareto(c.tiempo, { ancho, unidad: "días", fmt: (v) => nf1.format(v), acumulado: false })]],
