@@ -56,6 +56,11 @@ export function svgPareto(items: Barra[], o: { ancho: number; unidad: string; fm
  *  DOS EJES QUE SON LA MISMA ESCALA: a la izquierda las cantidades (0 → el total) y a la derecha el % (0 → 100 %); el
  *  total y el 100 % caen en la misma raya, así columna y curva se leen juntas sin engañar. Encima de cada columna la
  *  cantidad y DENTRO su %. Ámbar = lo que suma el primer 80 %; durazno = el resto. */
+/* Valor del eje de cantidades: exacto (sin redondear a un entero que no corresponde a la raya). Con pocos datos lleva un decimal. */
+function ejeCant(x: number): string {
+  return Number.isInteger(x) || x >= 100 ? nf.format(x) : nf1.format(x);
+}
+
 export function svgParetoV(items: Barra[], o: { ancho: number; alto?: number; unidad: string }): { svg: string; alto: number } {
   const W = o.ancho, H = o.alto ?? 330, IZQ = 40, DER = 46, ARR = 34;
   const n = Math.max(1, items.length), slot = (W - IZQ - DER) / n;
@@ -69,7 +74,7 @@ export function svgParetoV(items: Barra[], o: { ancho: number; alto?: number; un
   for (const v of [0, 20, 40, 60, 80, 100]) {
     const y = Y(v).toFixed(1);
     out += `<line x1="${IZQ}" x2="${W - DER}" y1="${y}" y2="${y}" stroke="${v === 0 ? GRIS2 : LINEA}" stroke-width="1"/>`
-      + `<text x="${IZQ - 6}" y="${y}" dominant-baseline="central" text-anchor="end" font-size="10.5" fill="${GRIS}">${nf.format(Math.round((total * v) / 100))}</text>`
+      + `<text x="${IZQ - 6}" y="${y}" dominant-baseline="central" text-anchor="end" font-size="10.5" fill="${GRIS}">${ejeCant((total * v) / 100)}</text>`
       + `<text x="${W - DER + 6}" y="${y}" dominant-baseline="central" text-anchor="start" font-size="10.5" fill="${GRIS}">${v} %</text>`;
   }
   out += `<line x1="${IZQ}" x2="${IZQ}" y1="${ARR}" y2="${y0}" stroke="${GRIS2}" stroke-width="1"/><line x1="${W - DER}" x2="${W - DER}" y1="${ARR}" y2="${y0}" stroke="${GRIS2}" stroke-width="1"/>`; /* los dos ejes del mismo gris */
