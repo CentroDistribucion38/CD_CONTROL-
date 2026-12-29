@@ -100,7 +100,7 @@ export function TableroNov({ filas, falta, hoy }: { filas: FilaHist[]; falta: bo
 
   const ANCHO = 560;
   const g = {
-    origen: svgParetoV(c.origen, { ancho: ANCHO, unidad: "renglones" }),
+    origen: svgParetoV(c.origen, { ancho: ANCHO, unidad: "entregas" }),
     causal: svgParetoV(c.causal, { ancho: ANCHO, unidad: "renglones" }),
     material: svgParetoV(c.material, { ancho: ANCHO, unidad: "renglones" }),
     tiempo: svgPareto(c.tiempo, { ancho: ANCHO, unidad: "días", fmt: (v) => nf1.format(v), acumulado: false }),
@@ -163,16 +163,16 @@ export function TableroNov({ filas, falta, hoy }: { filas: FilaHist[]; falta: bo
           {!vista.length ? <p className="tb-vacio">No hay novedades con estos filtros.</p> : (
             <>
               <div className="tb-rejilla">
-                <section className="tb-tarjeta"><header><h2>Pareto por origen</h2><span>renglones con novedad</span></header><div className="tb-svg" dangerouslySetInnerHTML={{ __html: g.origen.svg }} /></section>
+                <section className="tb-tarjeta"><header><h2>Pareto por origen</h2><span>entregas (documentos) con novedad</span></header><div className="tb-svg" dangerouslySetInnerHTML={{ __html: g.origen.svg }} /></section>
                 <section className="tb-tarjeta"><header><h2>Pareto por causal</h2><span>renglones con novedad</span></header><div className="tb-svg" dangerouslySetInnerHTML={{ __html: g.causal.svg }} /></section>
                 <section className="tb-tarjeta"><header><h2>Pareto por material</h2><span>renglones con novedad</span></header><div className="tb-svg" dangerouslySetInnerHTML={{ __html: g.material.svg }} /></section>
                 <section className="tb-tarjeta"><header><h2>Tiempo para cerrar, por origen</h2><span>días promedio desde la entrada</span></header>
                   {c.tiempo.length ? <div className="tb-svg" dangerouslySetInnerHTML={{ __html: g.tiempo.svg }} /> : <p className="tb-vacio">Todavía no se ha cerrado ninguna en este período.</p>}</section>
               </div>
-              <p className="tb-nota">Pareto: cada columna es su % del total (encima la cantidad), la curva es el % acumulado y la raya roja marca el 80 %. En ámbar lo que suma el primer 80 %. Los días se cuentan desde la entrada del camión.</p>
+              <p className="tb-nota">Pareto: a la izquierda las cantidades y a la derecha el % acumulado (el total y el 100 % caen en la misma raya); encima de cada columna la cantidad y dentro su %; la raya roja marca el 80 % y en ámbar va lo que lo suma. Los días se cuentan desde la entrada del camión.</p>
 
               <section className="tb-tarjeta ancha">
-                <header><h2>Ranking por origen</h2><span>de más a menos renglones con novedad</span></header>
+                <header><h2>Ranking por origen</h2><span>de más a menos entregas (documentos) con novedad</span></header>
                 <div className="tb-tabla">
                   <table>
                     <thead><tr><th>#</th><th>Origen</th><th className="n">Entregas</th><th className="n">Renglones</th><th className="n">Con dif.</th><th className="n">Faltante</th><th className="n">Sobrante</th><th className="n">Abiertas</th><th className="n">Días a cerrar</th><th className="n">Días al correo</th></tr></thead>

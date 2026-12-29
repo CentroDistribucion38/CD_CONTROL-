@@ -54,7 +54,7 @@ export function cuentas(filas: FilaHist[], ahora: number) {
     abiertas: fs.filter((f) => !f.cerrada_en).length,
     diasCierre: prom(fs.map(diasCierre).filter((x): x is number => x != null)),
     diasCorreo: prom(fs.map(diasCorreo).filter((x): x is number => x != null)),
-  })).sort((a, b) => b.renglones - a.renglones || b.entregas - a.entregas || a.origen.localeCompare(b.origen, "es"));
+  })).sort((a, b) => b.entregas - a.entregas || b.renglones - a.renglones || a.origen.localeCompare(b.origen, "es"));
 
   /* Materiales: el código como nombre y la descripción como nota. */
   const notasMat = new Map<string, string>();
@@ -84,7 +84,8 @@ export function cuentas(filas: FilaHist[], ahora: number) {
     diasCorreo: prom(filas.map(diasCorreo).filter((x): x is number => x != null)),
     edadAbiertas: prom(filas.filter((f) => !f.cerrada_en).map((f) => edad(f, ahora))),
     ranking,
-    origen: pareto(cuenta(origenDe), 10),
+    /* POR ORIGEN SE CUENTAN DOCUMENTOS (entregas), no renglones: «debe ser origen por número de documento». */
+    origen: pareto(new Map([...porOrigen].map(([o, fs]) => [o, new Set(fs.map((f) => f.entrega)).size])), 10),
     causal: pareto(cuenta(causalDe), 10),
     material: pareto(cuenta((f) => f.material ?? "—"), 8, notasMat),
     tiempo,

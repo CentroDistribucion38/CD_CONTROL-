@@ -101,7 +101,7 @@ export async function armarLibroTableroNov(d: { filas: FilaHist[]; c: Cuentas; p
        { t: "DÍAS A CERRAR", num: true, fmt: D1 }, { t: "DÍAS AL CORREO", num: true, fmt: D1 }],
       c.ranking.map((r) => [r.origen, r.entregas, r.renglones, r.conDif, r.faltante, r.sobrante, r.abiertas, r.diasCierre, r.diasCorreo]), 4);
     const colsP: ColT[] = [{ t: "" }, { t: "RENGLONES", num: true, fmt: NUM }, { t: "%", num: true, fmt: PCT }, { t: "% ACUMULADO", num: true, fmt: PCT }];
-    f = tabla(h, f + 1, 2, "Pareto por origen", [{ ...colsP[0], t: "ORIGEN" }, ...colsP.slice(1)], filasPareto(c.origen));
+    f = tabla(h, f + 1, 2, "Pareto por origen (entregas)", [{ ...colsP[0], t: "ORIGEN" }, { ...colsP[1], t: "ENTREGAS" }, ...colsP.slice(2)], filasPareto(c.origen));
     f = tabla(h, f + 1, 2, "Pareto por causal", [{ ...colsP[0], t: "CAUSAL" }, ...colsP.slice(1)], filasPareto(c.causal));
     f = tabla(h, f + 1, 2, "Pareto por material", [{ ...colsP[0], t: "MATERIAL" }, ...colsP.slice(1)], filasPareto(c.material));
     tabla(h, f + 1, 2, "Tiempo para cerrar, por origen", [{ t: "ORIGEN" }, { t: "DÍAS", num: true, fmt: D1 }, { t: "CERRADAS" }],
