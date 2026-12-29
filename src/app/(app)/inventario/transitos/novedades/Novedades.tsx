@@ -229,6 +229,32 @@ export function Novedades({ filas: crudas, manuales, centros, materiales, recibo
       avisar.bien(`Tabla copiada (${visibles.length} renglones): pégala con Ctrl+V en el correo.`);
     } else avisar.mal("No se pudo copiar. Intenta de nuevo.");
   }
+  /* LA TABLA COMO FOTO (para WhatsApp): lo que se ve con los filtros, dibujado limpio y dividido por entrega. */
+  const [fotografiando, setFotografiando] = useState(false);
+  async function copiarFoto() {
+    if (!visibles.length) return;
+    setFotografiando(true);
+    try {
+      const { fotoNovedades } = await import("@/modulos/transitos/foto-tabla");
+      const nEnt = new Set(visibles.map((f) => f.entrega)).size;
+      const blob = await fotoNovedades(visibles, `NOVEDADES DE RECIBO${fOrigen ? ` · ${fOrigen.toUpperCase()}` : ""}`, `${dmy(hoy)} · ${nEnt} entrega${nEnt === 1 ? "" : "s"}`);
+      let copio = false;
+      try {
+        if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) { await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); copio = true }
+      } catch { copio = false }
+      if (copio) avisar.bien("Foto de la tabla copiada: pégala con Ctrl+V en WhatsApp.");
+      else {
+        /* Si el navegador no deja copiar imágenes, se baja la foto para adjuntarla. */
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `NOVEDADES${fOrigen ? ` ${fOrigen.toUpperCase()}` : ""} ${dmy(hoy).replace(/\//g, "-")}.png`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+        avisar.bien("Este navegador no deja copiar imágenes: la foto se descargó para adjuntarla en WhatsApp.");
+      }
+    } catch (e) { avisar.mal(`No se pudo armar la foto: ${e instanceof Error ? e.message : String(e)}`) }
+    finally { setFotografiando(false) }
+  }
   const [armando, setArmando] = useState(false);
   async function bajarExcel(listo = "Excel de novedades descargado") {
     setArmando(true);
@@ -282,6 +308,10 @@ export function Novedades({ filas: crudas, manuales, centros, materiales, recibo
           </button>
           <button type="button" className={"tr-ico fuerte" + (copiado ? " hecho" : "")} onClick={copiar} disabled={!visibles.length} title="Copiar la tabla con su diseño (para pegar en el correo)" aria-label="Copiar la tabla">
             {copiado ? <svg viewBox="0 0 24 24" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg> : <svg viewBox="0 0 24 24" aria-hidden><rect x="8" y="8" width="13" height="13" /><path d="M16 8V3H3v13h5" /></svg>}
+          </button>
+          <button type="button" className="tr-ico" onClick={copiarFoto} disabled={!visibles.length || fotografiando}
+                  title="Copiar la tabla como foto (lo que se ve con los filtros) para pegarla en WhatsApp" aria-label="Copiar la tabla como foto">
+            <svg viewBox="0 0 24 24" aria-hidden><path d="M3 8h4l2-3h6l2 3h4v11H3z" /><circle cx="12" cy="13" r="3.6" /></svg>
           </button>
           <button type="button" className="tr-ico" onClick={() => bajarExcel()} disabled={!visibles.length || armando} title="Bajar el Excel de lo que se ve" aria-label="Bajar el Excel">
             <svg viewBox="0 0 24 24" aria-hidden><rect x="4" y="3" width="16" height="18" /><path d="M8 8l4 5M12 8l-4 5M14 9h3M14 13h3M8 17h9" /></svg>
