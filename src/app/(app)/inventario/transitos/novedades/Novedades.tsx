@@ -263,7 +263,7 @@ export function Novedades({ filas: crudas, manuales, centros, materiales, recibo
             </button>
           )}
           <button type="button" className="tr-ico" onClick={() => setCorreoEnt({ entrega: null })}
-                  title="Correo de la novedad de una entrega: escoges la entrega y el verificador, y se arma la tabla" aria-label="Correo de la novedad de una entrega">
+                  title="Correo de novedades por origen: escoges el origen (o filtra la columna CD), sus entregas y el verificador, y se arma la tabla" aria-label="Correo de novedades por origen">
             <svg viewBox="0 0 24 24" aria-hidden><rect x="3" y="5" width="13" height="10" /><path d="M3 6l6.5 5L16 6" /><path d="M14 19h7M17.5 15.5v7" /></svg>
           </button>
           <button type="button" className="tr-ico" onClick={() => setConfig(true)} title="Qué sale aquí: tipos, causales y el correo" aria-label="Qué sale aquí: tipos, causales y el correo">
@@ -416,7 +416,8 @@ export function Novedades({ filas: crudas, manuales, centros, materiales, recibo
           </div>
         </div>
       )}
-      {correoEnt && <CorreoEntrega fuente={fuenteCorreo} entregaInicial={correoEnt.entrega} correo={correo} hoy={hoy} puedeEditar={puedeEditar}
+      {correoEnt && <CorreoEntrega fuente={fuenteCorreo} enNovedades={new Set(filas.map((f) => f.entrega))} entregaInicial={correoEnt.entrega}
+                                   origenInicial={colFiltros.cd?.size === 1 ? [...colFiltros.cd][0] || null : null} correo={correo} hoy={hoy} puedeEditar={puedeEditar}
                                    copiar={copiarHtml} guardarReal={guardarReal} cerrar={() => setCorreoEnt(null)} avisar={avisar} />}
       {config && <Config tipos={tipos} causales={causales} correo={correo} puedeConfigurar={puedeConfigurar}
                          cerrar={(cambio) => { setConfig(false); if (cambio) router.refresh() }} avisar={avisar} />}
