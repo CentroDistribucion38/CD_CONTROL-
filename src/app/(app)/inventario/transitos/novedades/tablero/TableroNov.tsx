@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Selector, type OpcionSel } from "@/components/Selector";
 import { causalDe, cuentas, diaDe, origenDe, type FilaHist } from "@/modulos/transitos/historial-cuentas";
-import { dias, selloDataUrl, svgPareto, svgSemanas, svgTablero, svgAPng } from "@/modulos/transitos/graficas-nov";
+import { dias, selloDataUrl, svgPareto, svgParetoV, svgSemanas, svgTablero, svgAPng } from "@/modulos/transitos/graficas-nov";
 
 /**
  * NOVEDADES · TABLERO.
@@ -100,9 +100,9 @@ export function TableroNov({ filas, falta, hoy }: { filas: FilaHist[]; falta: bo
 
   const ANCHO = 560;
   const g = {
-    origen: svgPareto(c.origen, { ancho: ANCHO, unidad: "renglones" }),
-    causal: svgPareto(c.causal, { ancho: ANCHO, unidad: "renglones" }),
-    material: svgPareto(c.material, { ancho: ANCHO, unidad: "renglones" }),
+    origen: svgParetoV(c.origen, { ancho: ANCHO, unidad: "renglones" }),
+    causal: svgParetoV(c.causal, { ancho: ANCHO, unidad: "renglones" }),
+    material: svgParetoV(c.material, { ancho: ANCHO, unidad: "renglones" }),
     tiempo: svgPareto(c.tiempo, { ancho: ANCHO, unidad: "días", fmt: (v) => nf1.format(v), acumulado: false }),
     semanas: svgSemanas(c.semanas, { ancho: 1160, alto: 170 }),
   };
@@ -169,7 +169,7 @@ export function TableroNov({ filas, falta, hoy }: { filas: FilaHist[]; falta: bo
                 <section className="tb-tarjeta"><header><h2>Tiempo para cerrar, por origen</h2><span>días promedio desde la entrada</span></header>
                   {c.tiempo.length ? <div className="tb-svg" dangerouslySetInnerHTML={{ __html: g.tiempo.svg }} /> : <p className="tb-vacio">Todavía no se ha cerrado ninguna en este período.</p>}</section>
               </div>
-              <p className="tb-nota">Pareto: en ámbar lo que suma el primer 80 %; a la derecha, el % acumulado. Los días se cuentan desde la entrada del camión.</p>
+              <p className="tb-nota">Pareto: cada columna es su % del total (encima la cantidad), la curva es el % acumulado y la raya roja marca el 80 %. En ámbar lo que suma el primer 80 %. Los días se cuentan desde la entrada del camión.</p>
 
               <section className="tb-tarjeta ancha">
                 <header><h2>Ranking por origen</h2><span>de más a menos renglones con novedad</span></header>

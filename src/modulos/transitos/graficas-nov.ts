@@ -13,7 +13,9 @@ const nf = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 });
 const nf1 = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 const esc = (t: unknown) => String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const corta = (t: string, n: number) => (t.length > n ? t.slice(0, Math.max(1, n - 1)) + "…" : t);
-export const FUENTE = `'Segoe UI', 'IBM Plex Sans', Arial, sans-serif`;
+/* LA LETRA DE LOS OTROS GRÁFICOS DE CONTROL (Pasivos, Casco): IBM Plex Sans para el texto y Archivo para las cifras grandes. */
+export const FUENTE = `'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif`;
+export const FUENTE_TITULO = `Archivo, system-ui, 'Segoe UI', Arial, sans-serif`;
 const TINTA = "#111111", GRIS = "#5B6B7F", GRIS2 = "#8A94A3", LINEA = "#E6EAF0", AMB = "#FFC300", ROJO = "#B0001E";
 /* LOS TONOS DE PASIVOS Y CASCO DE VIDRIO (la gama ámbar de la hoja PARTIR): ámbar para lo que pesa (el primer 80 % del
    Pareto, la semana actual), durazno claro para el resto y oro oscuro para el tiempo. */
@@ -48,6 +50,69 @@ export function svgPareto(items: Barra[], o: { ancho: number; unidad: string; fm
     + (acum ? `<text x="${W}" y="9" text-anchor="end" font-size="9.5" font-weight="700" letter-spacing=".06em" fill="${GRIS2}">ACUM.</text>` : "");
   const vacio = items.length ? "" : `<text x="0" y="${CAB + 13}" dominant-baseline="central" font-size="12" fill="${GRIS}">Sin datos en este período.</text>`;
   return { alto, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${alto}" width="${W}" height="${alto}" font-family="${FUENTE}">${cab}${filas}${vacio}</svg>` };
+}
+
+/** EL PARETO CLÁSICO: columnas de mayor a menor y la curva del % acumulado con sus puntos, más la raya del 80 %.
+ *  UN SOLO EJE (0–100 %): cada columna es su % del total (encima lleva la cantidad y el %) y la curva es el acumulado,
+ *  así las dos se leen en la misma escala, sin un segundo eje. Ámbar = lo que suma el primer 80 %; durazno = el resto. */
+export function svgParetoV(items: Barra[], o: { ancho: number; alto?: number; unidad: string }): { svg: string; alto: number } {
+  const W = o.ancho, H = o.alto ?? 320, IZQ = 38, DER = 12, ARR = 30;
+  const n = Math.max(1, items.length), slot = (W - IZQ - DER) / n;
+  /* Se inclinan los nombres solo si el más largo no cabe derecho en su columna. */
+  const girar = Math.max(0, ...items.map((b) => b.nombre.length)) * 6.6 > slot - 6;
+  const ABA = girar ? 78 : 40, alto = H, ph = H - ARR - ABA, y0 = ARR + ph;
+  const total = items.reduce((a, b) => a + b.valor, 0);
+  const Y = (pct: number) => y0 - (pct / 100) * ph;
+  let out = "";
+  /* Rejilla y eje en %. */
+  for (const v of [0, 20, 40, 60, 80, 100]) {
+    out += `<line x1="${IZQ}" x2="${W - DER}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="${v === 0 ? GRIS2 : LINEA}" stroke-width="1"/>`
+      + `<text x="${IZQ - 6}" y="${Y(v).toFixed(1)}" dominant-baseline="central" text-anchor="end" font-size="10.5" fill="${GRIS}">${v} %</text>`;
+  }
+  /* La raya del 80 %. */
+  out += `<line x1="${IZQ}" x2="${W - DER}" y1="${Y(80).toFixed(1)}" y2="${Y(80).toFixed(1)}" stroke="${ROJO}" stroke-width="1.5" stroke-dasharray="6 4"/>`
+    + `<text x="${W - DER}" y="${(Y(80) - 6).toFixed(1)}" text-anchor="end" font-size="10.5" font-weight="700" fill="${ROJO}">80 %</text>`;
+  let corrido = 0, vital = true;
+  const puntos: [number, number, number][] = [];
+  const bw = Math.min(56, slot * 0.62);
+  items.forEach((b, i) => {
+    const pct = total ? (b.valor / total) * 100 : 0;
+    corrido += b.valor;
+    const acum = total ? (corrido / total) * 100 : 0;
+    const esVital = vital; if (acum >= 80) vital = false;
+    const otros = b.nombre.startsWith("Otros (");
+    const cx = IZQ + slot * i + slot / 2, x = cx - bw / 2, y = Y(pct);
+    const nombre = b.nota ? `${b.nombre} · ${b.nota}` : b.nombre;
+    out += `<g><title>${esc(nombre)}: ${nf.format(b.valor)} ${esc(o.unidad)} · ${Math.round(pct)} % · acumulado ${Math.round(acum)} %</title>`
+      + `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${(y0 - y).toFixed(1)}" fill="${esVital && !otros ? AMB : DURAZNO}"/>`
+      /* La cantidad y el %: DENTRO de la columna si es alta (así no los tapa la curva, que arranca en el borde de la
+         primera), encima si es bajita. */
+      + (y0 - y >= 40
+        ? `<text x="${cx.toFixed(1)}" y="${(y + 17).toFixed(1)}" text-anchor="middle" font-size="12.5" font-weight="800" fill="${TINTA}">${nf.format(b.valor)}</text>`
+          + `<text x="${cx.toFixed(1)}" y="${(y + 31).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="600" fill="${TINTA}">${Math.round(pct)} %</text>`
+        : `<text x="${cx.toFixed(1)}" y="${(y - 18).toFixed(1)}" text-anchor="middle" font-size="12.5" font-weight="800" fill="${TINTA}">${nf.format(b.valor)}</text>`
+          + `<text x="${cx.toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="10" fill="${GRIS}">${Math.round(pct)} %</text>`);
+    /* El nombre debajo: derecho si cabe; inclinado si son muchas columnas. */
+    const etq = esc(corta(b.nombre, girar ? 16 : Math.max(4, Math.floor(slot / 6.6))));
+    out += girar
+      ? `<text x="${cx.toFixed(1)}" y="${y0 + 12}" text-anchor="end" font-size="11" font-weight="600" fill="${otros ? GRIS : TINTA}" transform="rotate(-35 ${cx.toFixed(1)} ${y0 + 12})">${etq}</text></g>`
+      : `<text x="${cx.toFixed(1)}" y="${y0 + 16}" text-anchor="middle" font-size="11" font-weight="600" fill="${otros ? GRIS : TINTA}">${etq}</text></g>`;
+    puntos.push([cx, Y(acum), acum]);
+  });
+  /* La curva del acumulado, con sus puntos y su %. */
+  if (puntos.length) {
+    out += `<polyline points="${puntos.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ")}" fill="none" stroke="${ORO}" stroke-width="2.5" stroke-linejoin="round"/>`;
+    puntos.forEach(([x, y, a], i) => {
+      out += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" fill="${ORO}" stroke="#FFFFFF" stroke-width="2"/>`;
+      if (i > 0) out += `<text x="${(x + 6).toFixed(1)}" y="${(y - 8).toFixed(1)}" font-size="10.5" font-weight="700" fill="${ORO}">${Math.round(a)} %</text>`;
+    });
+  }
+  /* Leyenda corta (dos marcas: columna y curva). */
+  out += `<rect x="${IZQ}" y="6" width="12" height="10" fill="${AMB}"/><text x="${IZQ + 17}" y="11" dominant-baseline="central" font-size="10.5" fill="${GRIS}">${esc(o.unidad)} (% del total)</text>`
+    + `<line x1="${IZQ + 150}" x2="${IZQ + 170}" y1="11" y2="11" stroke="${ORO}" stroke-width="2.5"/><circle cx="${IZQ + 160}" cy="11" r="3.5" fill="${ORO}"/>`
+    + `<text x="${IZQ + 176}" y="11" dominant-baseline="central" font-size="10.5" fill="${GRIS}">% acumulado</text>`;
+  if (!items.length) out = `<text x="0" y="20" font-size="12" fill="${GRIS}">Sin datos en este período.</text>`;
+  return { alto, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${alto}" width="${W}" height="${alto}" font-family="${FUENTE}">${out}</svg>` };
 }
 
 /** Columnas por semana (una sola serie: sin leyenda; el valor encima de cada columna). */
@@ -121,7 +186,7 @@ export function svgTablero(c: Cuentas, titulo: string, sub: string, sello: strin
   let tx = M;
   if (sello) { out += `<image href="${sello}" x="${M}" y="${(BANDA - 34) / 2}" width="34" height="34"/>`; tx = M + 34 + 18 }
   out += `<text x="${tx}" y="27" font-size="10" font-weight="700" letter-spacing=".16em" fill="#FFE08A">INVENTARIO · TRÁNSITOS · NOVEDADES</text>`;
-  out += `<text x="${tx}" y="58" font-size="27" font-weight="900" fill="#FFFFFF">${esc(titulo)}</text>`;
+  out += `<text x="${tx}" y="58" font-family="${FUENTE_TITULO}" font-size="27" font-weight="900" fill="#FFFFFF">${esc(titulo)}</text>`;
   out += `<text x="${tx}" y="86" font-size="12.5" font-weight="500" fill="rgba(255,255,255,.9)">${esc(`${sub} · foto de las ${hhmm(gen)}`)}</text>`;
   y = BANDA + 5 + 24;
   /* Fichas. */
@@ -138,7 +203,7 @@ export function svgTablero(c: Cuentas, titulo: string, sub: string, sello: strin
     const x = M + i * (fw + G);
     out += `<rect x="${x}" y="${y}" width="${fw}" height="92" fill="#FFFFFF" stroke="${LINEA}"/><rect x="${x}" y="${y}" width="${fw}" height="3" fill="${i === 1 && c.conDif ? ROJO : AMB}"/>`;
     out += `<text x="${x + 14}" y="${y + 24}" font-size="10" font-weight="800" letter-spacing=".08em" fill="${GRIS}">${t}</text>`;
-    out += `<text x="${x + 14}" y="${y + 58}" font-size="30" font-weight="800" fill="${i === 1 && c.conDif ? ROJO : TINTA}">${esc(v)}</text>`;
+    out += `<text x="${x + 14}" y="${y + 58}" font-family="${FUENTE_TITULO}" font-size="30" font-weight="900" fill="${i === 1 && c.conDif ? ROJO : TINTA}">${esc(v)}</text>`;
     out += `<text x="${x + 14}" y="${y + 80}" font-size="11" fill="${GRIS}">${esc(p)}</text>`;
   });
   y += 92 + G;
@@ -150,9 +215,9 @@ export function svgTablero(c: Cuentas, titulo: string, sub: string, sello: strin
     + anidar(g.svg, x + cardPad, yy + cardPad + 26);
   const ancho = col - cardPad * 2;
   const pares: [string, string, { svg: string; alto: number }][][] = [
-    [["Pareto por origen", "renglones con novedad", svgPareto(c.origen, { ancho, unidad: "renglones" })],
-     ["Pareto por causal", "renglones con novedad", svgPareto(c.causal, { ancho, unidad: "renglones" })]],
-    [["Pareto por material", "renglones con novedad", svgPareto(c.material, { ancho, unidad: "renglones" })],
+    [["Pareto por origen", "renglones con novedad", svgParetoV(c.origen, { ancho, unidad: "renglones" })],
+     ["Pareto por causal", "renglones con novedad", svgParetoV(c.causal, { ancho, unidad: "renglones" })]],
+    [["Pareto por material", "renglones con novedad", svgParetoV(c.material, { ancho, unidad: "renglones" })],
      ["Tiempo para cerrar, por origen", "días promedio desde la entrada", svgPareto(c.tiempo, { ancho, unidad: "días", fmt: (v) => nf1.format(v), acumulado: false })]],
   ];
   for (const [a, b] of pares) {
@@ -170,7 +235,7 @@ export function svgTablero(c: Cuentas, titulo: string, sub: string, sello: strin
   const se = svgSemanas(c.semanas, { ancho: W - M * 2, alto: 160 });
   out += anidar(se.svg, M, y + 30);
   y += 30 + se.alto + 18;
-  out += `<text x="${M}" y="${y + 6}" font-size="11" fill="${GRIS}">Pareto: en ámbar lo que suma el primer 80 %. Días contados desde la entrada del camión.</text>`;
+  out += `<text x="${M}" y="${y + 6}" font-size="11" fill="${GRIS}">Pareto: columnas = % del total (encima la cantidad); curva = % acumulado; raya roja = 80 %. En ámbar lo que suma el primer 80 %. Días contados desde la entrada del camión.</text>`;
   out += `<text x="${W - M}" y="${y + 6}" text-anchor="end" font-size="11" fill="${GRIS}">CONTROL · CD38 — generado el ${gen.toLocaleDateString("es-CO", { timeZone: "America/Bogota" })} ${hhmm(gen)}</text>`;
   y += 22;
   return { ancho: W, alto: y, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${y}" width="${W}" height="${y}" font-family="${FUENTE}">${out}</svg>` };
