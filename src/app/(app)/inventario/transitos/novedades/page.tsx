@@ -1,5 +1,6 @@
 import { misPermisos } from "@/lib/permisos";
 import { hoyBogota, leerCorreo, leerListas, leerMaestroTr, leerMaterialesRecibo, leerNovManual, leerTransitos } from "@/modulos/transitos/datos";
+import { registrarNovedades } from "@/modulos/transitos/historial";
 import "../../fefo.css";
 import "../transitos.css";
 import "./novedades.css";
@@ -13,7 +14,9 @@ export const dynamic = "force-dynamic";
  * columna para poner lo que EN REALIDAD llegó; se filtra como en Excel, se baja en Excel y se copia el correo (Jeremy).
  */
 export default async function NovedadesTransitosPage() {
-  const [permisos, listas, datos, correo, manuales, maestro, recibo] = await Promise.all([misPermisos(), leerListas(), leerTransitos(), leerCorreo(), leerNovManual(), leerMaestroTr(), leerMaterialesRecibo()]);
+  const [permisos, listas, datos, correo, manuales, maestro, recibo] = await Promise.all([misPermisos(), leerListas(), leerTransitos(), leerCorreo(), leerNovManual(), leerMaestroTr(), leerMaterialesRecibo(),
+    /* Cada vez que se abre, lo que sale en Novedades queda guardado para el Tablero (y se cierra lo que ya no sale). */
+    registrarNovedades()]);
   if (listas.falta || datos.falta) return <FaltaSql ojo="INVENTARIO · TRÁNSITOS · NOVEDADES" />;
   return (
     <div className="fe tr">
