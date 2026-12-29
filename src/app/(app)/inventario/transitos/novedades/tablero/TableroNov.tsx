@@ -169,7 +169,7 @@ export function TableroNov({ filas, falta, hoy }: { filas: FilaHist[]; falta: bo
                 <section className="tb-tarjeta"><header><h2>Tiempo para cerrar, por origen</h2><span>días promedio desde la entrada</span></header>
                   {c.tiempo.length ? <div className="tb-svg" dangerouslySetInnerHTML={{ __html: g.tiempo.svg }} /> : <p className="tb-vacio">Todavía no se ha cerrado ninguna en este período.</p>}</section>
               </div>
-              <p className="tb-nota">Pareto: cada columna es su % del total (encima la cantidad), la curva es el % acumulado y la raya roja marca el 80 %. En ámbar lo que suma el primer 80 %. Los días se cuentan desde la entrada del camión.</p>
+              <p className="tb-nota">Pareto: a la izquierda las cantidades y a la derecha el % acumulado (el total y el 100 % caen en la misma raya); encima de cada columna la cantidad y dentro su %; la raya roja marca el 80 % y en ámbar va lo que lo suma. Los días se cuentan desde la entrada del camión.</p>
 
               <section className="tb-tarjeta ancha">
                 <header><h2>Ranking por origen</h2><span>de más a menos renglones con novedad</span></header>
