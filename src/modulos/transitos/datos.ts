@@ -113,6 +113,21 @@ export async function leerMaestroTr(): Promise<{ centros: CentroTr[]; materiales
   return { centros: (c.data ?? []) as CentroTr[], materiales: m.data.map((x) => ({ ...x, unidades_estiba: x.unidades_estiba == null ? null : Number(x.unidades_estiba) })) };
 }
 
+/** El maestro de Verificación (recibo_materiales): cada material con su BOOM (canasta con envase) y lo que amarra el boom:
+ *  la caja, cuántos envases lleva cada caja y cuántas cajas trae una estiba. Para «Llegó otro material» por boom. */
+export type MaterialRecibo = {
+  codigo: string; boom: string | null; descripcion: string; familia: string; cajas_estiba: number | null;
+  boom_caja: string | null; boom_unidades: number | null;
+};
+/** null = no se pudo leer (falta el permiso de lectura para Tránsitos: TRANSITOS-boom-novedades.sql). */
+export async function leerMaterialesRecibo(): Promise<MaterialRecibo[] | null> {
+  const sb = await createClient();
+  const { data, error } = await sb.from("recibo_materiales").select("codigo, boom, descripcion, familia, cajas_estiba, boom_caja, boom_unidades").eq("activo", true).order("orden");
+  if (error) return null;
+  const filas = (data ?? []).map((x) => ({ ...x, cajas_estiba: x.cajas_estiba == null ? null : Number(x.cajas_estiba), boom_unidades: x.boom_unidades == null ? null : Number(x.boom_unidades) })) as MaterialRecibo[];
+  return filas.length ? filas : null;
+}
+
 export type CruceZexi = {
   material: string; descripcion: string | null; centro: string | null; almacen: string | null; umb: string | null;
   libre: number; control_cal: number; bloqueado: number; zexi: number; transitos: number; renglones: number; facturas: number;

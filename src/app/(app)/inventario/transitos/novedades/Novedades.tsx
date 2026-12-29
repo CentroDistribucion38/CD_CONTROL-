@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { useAvisos } from "@/components/Aviso";
-import type { CausalNov, CentroTr, CorreoTr, MaterialTr, TipoNov, Transito } from "@/modulos/transitos/datos";
+import type { CausalNov, CentroTr, CorreoTr, MaterialRecibo, MaterialTr, TipoNov, Transito } from "@/modulos/transitos/datos";
 import { diferenciaReal, enNovedades, estadoNov, horaCorta, manualAFila, type NovManual } from "@/modulos/transitos/novedades";
 import { CamionManual, type OtroMaterial } from "./CamionManual";
 import { CorreoEntrega } from "./CorreoEntrega";
@@ -103,8 +103,10 @@ function copiarHtml(html: string): boolean {
   return ok;
 }
 
-export function Novedades({ filas: crudas, manuales, centros, materiales, tipos, causales, correo, hoy, puedeEditar, puedeConfigurar }: {
+export function Novedades({ filas: crudas, manuales, centros, materiales, recibo = null, tipos, causales, correo, hoy, puedeEditar, puedeConfigurar }: {
   filas: Transito[];
+  /** El maestro de Verificación con los booms (null = no se pudo leer). */
+  recibo?: MaterialRecibo[] | null;
   /** Los camiones agregados a mano (no salen en la ZLTIC). null = falta correr TR-novedades-a-mano.sql. */
   manuales: NovManual[] | null; centros: CentroTr[]; materiales: MaterialTr[];
   tipos: TipoNov[]; causales: CausalNov[]; correo: CorreoTr; hoy: string; puedeEditar: boolean; puedeConfigurar: boolean;
@@ -385,7 +387,7 @@ export function Novedades({ filas: crudas, manuales, centros, materiales, tipos,
         )}
       </section>
 
-      {camion && <CamionManual tipos={tipos} causales={causales} centros={centros} materiales={materiales} hoy={hoy} avisar={avisar}
+      {camion && <CamionManual tipos={tipos} causales={causales} centros={centros} materiales={materiales} recibo={recibo} hoy={hoy} avisar={avisar}
                                 inicial={camion.grupo ? (manuales ?? []).filter((m) => m.grupo === camion.grupo) : undefined} otro={camion.otro}
                                 cerrar={(cambio) => { setCamion(null); if (cambio) router.refresh() }} />}
       {avisoFaltan && (
