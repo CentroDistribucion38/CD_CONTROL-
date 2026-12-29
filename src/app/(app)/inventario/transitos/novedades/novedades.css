@@ -64,3 +64,45 @@
 .fe.tr .nv-tabla .nv-mano-bt { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer }
 .fe.tr .nv-tabla .nv-mano-bt:hover b { text-decoration: underline }
 .fe.tr .nv-tabla .nv-mano-bt small { font: 800 9.5px var(--fe-texto, inherit); letter-spacing: .1em; color: #7A5B00 }
+
+/* «LLEGÓ OTRO MATERIAL»: sin columna de facturado; la casilla para poner lo facturado en 0; el botón debajo de la entrega. */
+.nv-cm.otro .nv-cm-tabla th:nth-child(3) { width: 130px } .nv-cm.otro .nv-cm-tabla th:nth-child(4) { width: 34px }
+.nv-cm .nv-cm-cero { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 10px; padding: 9px 10px; border: 1px solid #FFC300; background: #FFFBEB; font-size: 12.5px; line-height: 1.4; color: var(--c-04203f); cursor: pointer }
+.nv-cm .nv-cm-cero input { margin-top: 2px; accent-color: #111 }
+.fe.tr .nv-tabla .nv-otro-bt { display: block; margin-top: 3px; padding: 0; border: 0; background: none; font: 800 9.5px var(--fe-texto, inherit); letter-spacing: .08em; text-transform: uppercase; color: #7A5B00; cursor: pointer; white-space: nowrap }
+.fe.tr .nv-tabla .nv-otro-bt:hover { color: #111; text-decoration: underline }
+.fe.tr .nv-tabla tr.nv-mano.nv-sinfac td { background: #FFF6D6 }
+
+/* EL CORREO DE UNA ENTREGA (toolbox) */
+.nv-ce .nv-ce-ancho { grid-column: span 2 }
+@media (max-width: 760px) { .nv-ce .nv-ce-ancho { grid-column: 1 / -1 } }
+.nv-ce .nv-ce-tabla th:nth-child(1) { width: 34px } .nv-ce .nv-ce-tabla th:nth-child(2) { width: 90px }
+.nv-ce .nv-ce-tabla th:nth-child(3) { width: auto } .nv-ce .nv-ce-tabla th:nth-child(4), .nv-ce .nv-ce-tabla th:nth-child(5), .nv-ce .nv-ce-tabla th:nth-child(6) { width: 110px }
+.nv-ce .nv-ce-tabla td { padding: 0 8px; height: 38px }
+.nv-ce .nv-ce-tabla td.chk { text-align: center; padding: 0 }
+.nv-ce .nv-ce-tabla td.chk input { width: 16px; height: 16px; accent-color: #111 }
+.nv-ce .nv-ce-tabla td.n { text-align: right; font-variant-numeric: tabular-nums }
+.nv-ce .nv-ce-tabla td.n input { padding: 0 }
+.nv-ce .nv-ce-tabla td.dif { color: #B0001E } .nv-ce .nv-ce-tabla td.ok { color: #0B6B3A }
+.nv-ce .nv-ce-tabla tr.fuera td { color: #8A94A3 } .nv-ce .nv-ce-tabla tr.fuera td b { font-weight: 600 }
+.nv-ce .nv-ce-sinfac { color: #7A5B00; font-weight: 700 }
+.nv-ce .nv-ce-textos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin-top: 10px }
+@media (max-width: 760px) { .nv-ce .nv-ce-textos { grid-template-columns: 1fr } }
+.nv-ce .nv-ce-vista { margin-top: 10px; border: 1px solid #D5DCE5 }
+.nv-ce .nv-ce-vista summary { padding: 8px 10px; font: 800 10.5px "IBM Plex Sans", system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; background: #FAFBFC }
+.nv-ce .nv-ce-vista > div { padding: 10px; overflow: auto; background: #fff }
+.nv-ce .nv-ce-rank { margin: 0; padding: 6px 10px 10px 34px; font-size: 12.5px }
+.nv-ce .nv-ce-rank li { padding: 3px 0; border-bottom: 1px solid #EEF1F5 }
+.nv-ce .nv-ce-rank li span { display: inline-block; min-width: 70% }
+.nv-ce .nv-ce-rank li b { font-variant-numeric: tabular-nums }
+
+/* FALTAN POR REVISAR: el botón de la barra, la marca de la fila y la ventana que no deja enviar. */
+.fe.tr .nv-faltan-bt { border-color: #C8102E; color: #C8102E; font-weight: 800 }
+.fe.tr .nv-faltan-bt.on { background: #111; border-color: #111; color: #fff }
+.fe.tr .nv-tabla tr.nv-falta td.nv-real { box-shadow: inset 3px 0 0 #C8102E }
+.cf-caja.nv-faltan { max-width: 760px; width: min(760px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto }
+.nv-faltan .nv-faltan-lista { margin-top: 10px; max-height: 50vh; overflow: auto; border: 1px solid #D5DCE5 }
+.nv-faltan .nv-faltan-lista table { width: 100%; border-collapse: collapse; font-size: 12.5px }
+.nv-faltan .nv-faltan-lista th { position: sticky; top: 0; background: #FFC300; color: #111; text-align: left; padding: 6px 8px; font: 800 10.5px "IBM Plex Sans", system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; border-bottom: 1.5px solid #111 }
+.nv-faltan .nv-faltan-lista td { padding: 6px 8px; border-bottom: 1px solid #E6EAF0 }
+.nv-faltan .nv-faltan-lista .n { text-align: right; font-variant-numeric: tabular-nums }
