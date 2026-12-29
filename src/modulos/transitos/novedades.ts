@@ -5,12 +5,16 @@
  */
 import type { CausalNov, TipoNov, Transito } from "./datos";
 
-/** ¿Este renglón sale en Novedades? Tipo marcado y (sin causal, o con una causal que no se quitó). */
+/** Los barriles (INOX, BBC…): «debe mostrar en Novedades lo de los barriles». */
+export const esBarril = (f: Pick<Transito, "descripcion">) => /barril/i.test(f.descripcion ?? "");
+
+/** ¿Este renglón sale en Novedades? Tipo marcado y (sin causal, o con una causal que no se quitó). Los BARRILES salen con
+ *  cualquier causal de un tipo marcado (p. ej. Facturación · Origen, que para lo demás está quitada). */
 export function enNovedades(f: Transito, tipos: TipoNov[], causales: CausalNov[]) {
   if (!f.tipo_id) return false;
   const t = tipos.find((x) => x.id === f.tipo_id);
   if (!t?.en_novedades) return false;
-  if (!f.causal_id) return true;
+  if (!f.causal_id || esBarril(f)) return true;
   return causales.find((c) => c.id === f.causal_id)?.en_novedades !== false;
 }
 

@@ -467,7 +467,7 @@ function Config({ tipos, causales, correo, puedeConfigurar, cerrar, avisar }: {
     <div className="cf-velo" role="dialog" aria-modal="true" aria-labelledby="nv-cfg-t" onClick={(e) => { if (e.target === e.currentTarget && !guardando) cerrar(false) }}>
       <div className="cf-caja nv-cfg">
         <h2 id="nv-cfg-t">Qué sale en Novedades</h2>
-        <div className="cf-dice">Marca los tipos de novedad que salen aquí y, dentro de cada uno, las causales.{!puedeConfigurar && " Solo lo cambia quien edita el Maestro de Tránsitos."}</div>
+        <div className="cf-dice">Marca los tipos de novedad que salen aquí y, dentro de cada uno, las causales. Los barriles salen con cualquier causal de un tipo marcado.{!puedeConfigurar && " Solo lo cambia quien edita el Maestro de Tránsitos."}</div>
         <div className="nv-cfg-tipos">
           {activos.map((x) => {
             const cs = causales.filter((k) => k.tipo_id === x.id && k.activo !== false);
