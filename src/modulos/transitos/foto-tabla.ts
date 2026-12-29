@@ -35,8 +35,13 @@ const COLS: Col[] = [
   { t: "OBSERVACIÓN", al: "left", min: 120, max: 300, fx: [500, 11.5], v: (f) => f.observacion ?? "" },
 ];
 
+/** El sello de la marca de la banda negra (el mismo del Cierre de turno). */
+async function traerSello(): Promise<ImageBitmap | null> {
+  try { const r = await fetch("/marca/logo-b.png"); if (!r.ok) return null; return await createImageBitmap(await r.blob()) } catch { return null }
+}
+
 export async function fotoNovedades(filas: Transito[], titulo: string, sub: string): Promise<Blob> {
-  const ESC = 2, PAD = 10, FILA = 30, CAB = 30, ARRIBA = 64, ABAJO = 34, MARGEN = 18;
+  const ESC = 2, PAD = 10, FILA = 30, CAB = 30, BANDA = 108, ARRIBA = BANDA + 5 + 18, ABAJO = 34, MARGEN = 18;
   const medir = document.createElement("canvas").getContext("2d")!;
   const ancho = (t: string, peso = 500, px = 12.5) => { medir.font = `${peso} ${px}px ${FAM}`; return medir.measureText(t).width };
 
@@ -47,7 +52,10 @@ export async function fotoNovedades(filas: Transito[], titulo: string, sub: stri
   /* Ancho de cada columna: lo que ocupe su texto más largo, entre su mínimo y su máximo. */
   const anchos = COLS.map((c) => Math.min(c.max, Math.ceil(Math.max(c.min, ancho(c.t, 800, 10.5) + PAD * 2,
     ...filas.map((f) => ancho(c.v(f), c.fx[0], c.fx[1]) + PAD * 2 + (c.t === "ESTADO" ? 14 : 2))))));
-  const W = anchos.reduce((a, b) => a + b, 0) + MARGEN * 2;
+  const W = Math.max(760, anchos.reduce((a, b) => a + b, 0) + MARGEN * 2);
+  /* Si la foto queda más ancha que la tabla (pocas columnas), la tabla se reparte en todo el ancho. */
+  const sobra = W - MARGEN * 2 - anchos.reduce((a, b) => a + b, 0);
+  if (sobra > 0) { const i = COLS.findIndex((c) => c.t === "DESCRIPCIÓN"); anchos[i] += sobra }
   const H = ARRIBA + CAB + filas.length * FILA + ABAJO;
 
   const cv = document.createElement("canvas");
@@ -67,12 +75,22 @@ export async function fotoNovedades(filas: Transito[], titulo: string, sub: stri
     g.fillText(s, al === "left" ? x + PAD : al === "right" ? x + w - PAD : x + w / 2, y);
   };
 
-  /* Fondo y encabezado: banda negra con raya ámbar, título y subtítulo. */
+  /* Fondo y encabezado: LA BANDA DEL CIERRE DE TURNO — negra con la trama fina, el sello de la marca, el ojo en ámbar, el
+     título grande y el subtítulo con la hora de la foto; debajo la raya ámbar. */
   g.fillStyle = "#FFFFFF"; g.fillRect(0, 0, W, H);
-  g.fillStyle = NEG; g.fillRect(0, 0, W, 44);
-  g.fillStyle = AMB; g.fillRect(0, 44, W, 4);
-  letra(800, 17); g.fillStyle = "#FFFFFF"; g.textAlign = "left"; g.fillText(titulo, MARGEN, 23);
-  letra(600, 12); g.fillStyle = AMB; g.textAlign = "right"; g.fillText(sub, W - MARGEN, 23);
+  g.fillStyle = NEG; g.fillRect(0, 0, W, BANDA);
+  g.save(); g.beginPath(); g.rect(0, 0, W, BANDA); g.clip();
+  g.strokeStyle = "rgba(255,255,255,.03)"; g.lineWidth = 2;
+  for (let i = -BANDA; i < W; i += 20) { g.beginPath(); g.moveTo(i, BANDA); g.lineTo(i + BANDA * 0.49, 0); g.stroke() }
+  g.restore();
+  g.fillStyle = AMB; g.fillRect(0, BANDA, W, 5);
+  let tx = MARGEN;
+  const sello = await traerSello();
+  if (sello) { try { g.drawImage(sello, MARGEN, (BANDA - 34) / 2, 34, 34); tx = MARGEN + 34 + 18 } catch { /* sin sello */ } }
+  const gen = new Date(), hora = gen.toLocaleTimeString("es-CO", { timeZone: "America/Bogota", hour: "2-digit", minute: "2-digit" });
+  letra(700, 10); g.fillStyle = "#FFE08A"; g.textAlign = "left"; g.fillText("INVENTARIO · TRÁNSITOS · NOVEDADES", tx, 27);
+  letra(900, 27); g.fillStyle = "#FFFFFF"; g.fillText(recorta(titulo, W - tx - MARGEN), tx, 56);
+  letra(500, 12.5); g.fillStyle = "rgba(255,255,255,.9)"; g.fillText(recorta(`${sub} · foto de las ${hora}`, W - tx - MARGEN), tx, 84);
 
   /* Cabecera de la tabla. */
   let x = MARGEN; const y0 = ARRIBA;
@@ -138,7 +156,7 @@ export async function fotoNovedades(filas: Transito[], titulo: string, sub: stri
   const conDif = filas.filter((f) => (diferenciaReal(f) ?? 0) !== 0).length;
   letra(600, 11.5); g.fillStyle = GRIS; g.textAlign = "left";
   g.fillText(`${bloques.length} entrega${bloques.length === 1 ? "" : "s"} · ${filas.length} renglones · ${conDif} con diferencia`, MARGEN, y + ABAJO / 2 + 2);
-  g.textAlign = "right"; g.fillText("CONTROL · CD38", W - MARGEN, y + ABAJO / 2 + 2);
+  g.textAlign = "right"; g.fillText(`CONTROL · CD38 — generado el ${gen.toLocaleDateString("es-CO", { timeZone: "America/Bogota" })} ${hora}`, W - MARGEN, y + ABAJO / 2 + 2);
 
   return new Promise((ok, mal) => cv.toBlob((b) => (b ? ok(b) : mal(new Error("No se pudo dibujar la imagen."))), "image/png"));
 }

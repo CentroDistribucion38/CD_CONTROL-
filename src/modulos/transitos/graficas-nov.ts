@@ -14,7 +14,10 @@ const nf1 = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 1, minimumFr
 const esc = (t: unknown) => String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const corta = (t: string, n: number) => (t.length > n ? t.slice(0, Math.max(1, n - 1)) + "…" : t);
 export const FUENTE = `'Segoe UI', 'IBM Plex Sans', Arial, sans-serif`;
-const TINTA = "#111111", TINTA2 = "#1F2937", GRIS = "#5B6B7F", GRIS2 = "#8A94A3", MUDO = "#C9D1DB", LINEA = "#E6EAF0", AMB = "#FFC300", ROJO = "#B0001E";
+const TINTA = "#111111", GRIS = "#5B6B7F", GRIS2 = "#8A94A3", LINEA = "#E6EAF0", AMB = "#FFC300", ROJO = "#B0001E";
+/* LOS TONOS DE PASIVOS Y CASCO DE VIDRIO (la gama ámbar de la hoja PARTIR): ámbar para lo que pesa (el primer 80 % del
+   Pareto, la semana actual), durazno claro para el resto y oro oscuro para el tiempo. */
+const ORO = "#B58200", DURAZNO = "#FFDCA3";
 
 /** Pareto horizontal. `fmt` da el texto del valor (por defecto número entero). */
 export function svgPareto(items: Barra[], o: { ancho: number; unidad: string; fmt?: (v: number) => string; acumulado?: boolean }): { svg: string; alto: number } {
@@ -36,7 +39,7 @@ export function svgPareto(items: Barra[], o: { ancho: number; unidad: string; fm
     return `<g><title>${esc(nombre)}: ${esc(fmt(b.valor))} ${esc(o.unidad)}${acum ? ` · acumulado ${Math.round(p * 100)} %` : ""}</title>`
       + `<rect x="0" y="${y}" width="${W}" height="${FILA}" fill="transparent"/>`
       + `<text x="0" y="${y + FILA / 2}" dominant-baseline="central" font-size="12" font-weight="${otros ? 500 : 600}" fill="${otros ? GRIS : TINTA}">${esc(corta(nombre, Math.floor(lab / 7.4)))}</text>`
-      + `<rect x="${x0}" y="${y + 6}" width="${w.toFixed(1)}" height="14" fill="${esVital && !otros ? TINTA2 : MUDO}"/>`
+      + `<rect x="${x0}" y="${y + 6}" width="${w.toFixed(1)}" height="14" fill="${!acum ? ORO : esVital && !otros ? AMB : DURAZNO}"/>`
       + `<text x="${x0 + area + val}" y="${y + FILA / 2}" dominant-baseline="central" text-anchor="end" font-size="12.5" font-weight="700" fill="${TINTA}">${esc(fmt(b.valor))}</text>`
       + (acum ? `<text x="${W}" y="${y + FILA / 2}" dominant-baseline="central" text-anchor="end" font-size="11" fill="${GRIS}">${Math.round(p * 100)} %</text>` : "")
       + `<line x1="0" x2="${W}" y1="${y + FILA}" y2="${y + FILA}" stroke="${LINEA}" stroke-width="1"/></g>`;
@@ -54,11 +57,11 @@ export function svgSemanas(items: Barra[], o: { ancho: number; alto?: number }):
   const cols = items.map((b, i) => {
     const h = (b.valor / max) * (H - abajo - arriba), x = i * paso + (paso - ancho) / 2, y = H - abajo - h, ult = i === items.length - 1;
     return `<g><title>Semana del ${esc(b.nombre)}: ${nf.format(b.valor)} renglones</title>`
-      + `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${ancho.toFixed(1)}" height="${h.toFixed(1)}" fill="${ult ? TINTA2 : MUDO}"/>`
+      + `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${ancho.toFixed(1)}" height="${h.toFixed(1)}" fill="${ult ? AMB : DURAZNO}"/>`
       + `<text x="${(x + ancho / 2).toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="11.5" font-weight="700" fill="${TINTA}">${nf.format(b.valor)}</text>`
       + `<text x="${(x + ancho / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="10.5" fill="${GRIS}">${esc(b.nombre)}</text></g>`;
   }).join("");
-  const base = `<line x1="0" x2="${W}" y1="${H - abajo}" y2="${H - abajo}" stroke="${MUDO}" stroke-width="1"/>`;
+  const base = `<line x1="0" x2="${W}" y1="${H - abajo}" y2="${H - abajo}" stroke="${GRIS2}" stroke-width="1"/>`;
   const vacio = items.length ? "" : `<text x="0" y="${H / 2}" font-size="12" fill="${GRIS}">Sin datos en este período.</text>`;
   return { alto: H, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="${FUENTE}">${base}${cols}${vacio}</svg>` };
 }
@@ -93,17 +96,34 @@ function svgRanking(r: FilaRanking[], W: number): { svg: string; alto: number } 
   return { alto, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${alto}" width="${W}" height="${alto}" font-family="${FUENTE}">${cab}${cuerpo}<rect x="0.5" y="0.5" width="${W - 1}" height="${alto - 1}" fill="none" stroke="${TINTA}" stroke-width="1.5"/></svg>` };
 }
 
-/** EL TABLERO ENTERO COMO UN SOLO SVG (para la foto). */
-export function svgTablero(c: Cuentas, titulo: string, sub: string): { svg: string; ancho: number; alto: number } {
+/** El sello de la marca (el mismo de la banda del Cierre de turno), como data URL para meterlo dentro del SVG. */
+export async function selloDataUrl(): Promise<string | null> {
+  try {
+    const r = await fetch("/marca/logo-b.png"); if (!r.ok) return null;
+    const b = await r.blob();
+    return await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result)); fr.onerror = () => ok(null); fr.readAsDataURL(b) });
+  } catch { return null }
+}
+const hhmm = (d: Date) => d.toLocaleTimeString("es-CO", { timeZone: "America/Bogota", hour: "2-digit", minute: "2-digit" });
+
+/** EL TABLERO ENTERO COMO UN SOLO SVG (para la foto). La banda de arriba es la del Cierre de turno: negra con la trama
+ *  fina, el sello de la marca, el ojo en ámbar, el título grande y el período con la hora de la foto. */
+export function svgTablero(c: Cuentas, titulo: string, sub: string, sello: string | null = null): { svg: string; ancho: number; alto: number } {
   const W = 1400, M = 28, G = 24, col = (W - M * 2 - G) / 2, cardPad = 18;
   const anidar = (svg: string, x: number, y: number) => svg.replace("<svg ", `<svg x="${x}" y="${y}" `);
   let y = 0;
   let out = `<rect width="${W}" height="100%" fill="#FFFFFF"/>`;
-  out += `<rect x="0" y="0" width="${W}" height="64" fill="${TINTA}"/><rect x="0" y="64" width="${W}" height="5" fill="${AMB}"/>`;
-  out += `<text x="${M}" y="24" font-size="11" font-weight="800" letter-spacing=".12em" fill="${AMB}">INVENTARIO · TRÁNSITOS · NOVEDADES</text>`;
-  out += `<text x="${M}" y="48" font-size="22" font-weight="800" fill="#FFFFFF">${esc(titulo)}</text>`;
-  out += `<text x="${W - M}" y="48" text-anchor="end" font-size="13" font-weight="600" fill="${AMB}">${esc(sub)}</text>`;
-  y = 92;
+  const BANDA = 108, gen = new Date();
+  out += `<rect x="0" y="0" width="${W}" height="${BANDA}" fill="${TINTA}"/>`;
+  let trama = "";
+  for (let i = -BANDA; i < W; i += 20) trama += `<line x1="${i}" y1="${BANDA}" x2="${(i + BANDA * 0.49).toFixed(1)}" y2="0" stroke="rgba(255,255,255,.03)" stroke-width="2"/>`;
+  out += `<g>${trama}</g><rect x="0" y="${BANDA}" width="${W}" height="5" fill="${AMB}"/>`;
+  let tx = M;
+  if (sello) { out += `<image href="${sello}" x="${M}" y="${(BANDA - 34) / 2}" width="34" height="34"/>`; tx = M + 34 + 18 }
+  out += `<text x="${tx}" y="27" font-size="10" font-weight="700" letter-spacing=".16em" fill="#FFE08A">INVENTARIO · TRÁNSITOS · NOVEDADES</text>`;
+  out += `<text x="${tx}" y="58" font-size="27" font-weight="900" fill="#FFFFFF">${esc(titulo)}</text>`;
+  out += `<text x="${tx}" y="86" font-size="12.5" font-weight="500" fill="rgba(255,255,255,.9)">${esc(`${sub} · foto de las ${hhmm(gen)}`)}</text>`;
+  y = BANDA + 5 + 24;
   /* Fichas. */
   const fichas: [string, string, string][] = [
     ["NOVEDADES", nf.format(c.renglones), `${nf.format(c.entregas)} entregas`],
@@ -150,8 +170,8 @@ export function svgTablero(c: Cuentas, titulo: string, sub: string): { svg: stri
   const se = svgSemanas(c.semanas, { ancho: W - M * 2, alto: 160 });
   out += anidar(se.svg, M, y + 30);
   y += 30 + se.alto + 18;
-  out += `<text x="${M}" y="${y + 6}" font-size="11" fill="${GRIS}">Pareto: en tinta lo que suma el primer 80 %. Días contados desde la entrada del camión.</text>`;
-  out += `<text x="${W - M}" y="${y + 6}" text-anchor="end" font-size="11" font-weight="700" fill="${GRIS}">CONTROL · CD38</text>`;
+  out += `<text x="${M}" y="${y + 6}" font-size="11" fill="${GRIS}">Pareto: en ámbar lo que suma el primer 80 %. Días contados desde la entrada del camión.</text>`;
+  out += `<text x="${W - M}" y="${y + 6}" text-anchor="end" font-size="11" fill="${GRIS}">CONTROL · CD38 — generado el ${gen.toLocaleDateString("es-CO", { timeZone: "America/Bogota" })} ${hhmm(gen)}</text>`;
   y += 22;
   return { ancho: W, alto: y, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${y}" width="${W}" height="${y}" font-family="${FUENTE}">${out}</svg>` };
 }

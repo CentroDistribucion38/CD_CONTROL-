@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Selector, type OpcionSel } from "@/components/Selector";
 import { causalDe, cuentas, diaDe, origenDe, type FilaHist } from "@/modulos/transitos/historial-cuentas";
-import { dias, svgPareto, svgSemanas, svgTablero, svgAPng } from "@/modulos/transitos/graficas-nov";
+import { dias, selloDataUrl, svgPareto, svgSemanas, svgTablero, svgAPng } from "@/modulos/transitos/graficas-nov";
 
 /**
  * NOVEDADES · TABLERO.
@@ -74,7 +74,7 @@ export function TableroNov({ filas, falta, hoy }: { filas: FilaHist[]; falta: bo
   async function copiarFoto() {
     setTrabajando("foto");
     try {
-      const t = svgTablero(c, titulo.toUpperCase(), [subtitulo, filtro].filter(Boolean).join(" · "));
+      const t = svgTablero(c, titulo, [subtitulo, filtro].filter(Boolean).join(" · "), await selloDataUrl());
       const blob = await svgAPng(t.svg, t.ancho, t.alto);
       let copio = false;
       try { if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) { await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); copio = true } } catch { copio = false }
@@ -169,7 +169,7 @@ export function TableroNov({ filas, falta, hoy }: { filas: FilaHist[]; falta: bo
                 <section className="tb-tarjeta"><header><h2>Tiempo para cerrar, por origen</h2><span>días promedio desde la entrada</span></header>
                   {c.tiempo.length ? <div className="tb-svg" dangerouslySetInnerHTML={{ __html: g.tiempo.svg }} /> : <p className="tb-vacio">Todavía no se ha cerrado ninguna en este período.</p>}</section>
               </div>
-              <p className="tb-nota">Pareto: en tinta lo que suma el primer 80 %; a la derecha, el % acumulado. Los días se cuentan desde la entrada del camión.</p>
+              <p className="tb-nota">Pareto: en ámbar lo que suma el primer 80 %; a la derecha, el % acumulado. Los días se cuentan desde la entrada del camión.</p>
 
               <section className="tb-tarjeta ancha">
                 <header><h2>Ranking por origen</h2><span>de más a menos renglones con novedad</span></header>
@@ -190,7 +190,7 @@ export function TableroNov({ filas, falta, hoy }: { filas: FilaHist[]; falta: bo
               </section>
 
               <section className="tb-tarjeta ancha">
-                <header><h2>Novedades por semana de entrada</h2><span>renglones · la semana actual en tinta</span></header>
+                <header><h2>Novedades por semana de entrada</h2><span>renglones · la semana actual en ámbar</span></header>
                 <div className="tb-svg" dangerouslySetInnerHTML={{ __html: g.semanas.svg }} />
               </section>
             </>
