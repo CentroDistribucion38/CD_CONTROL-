@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import Link from "next/link";
 import { useAvisos } from "@/components/Aviso";
 import type { CargaTr, CausalNov, CorreoTr, CruceZexi, TipoNov, Transito } from "@/modulos/transitos/datos";
-import { cuadranConMb51, textoMov, type Explicacion, type MovDia } from "@/modulos/transitos/explicar";
+import { cuadranConMb51, type Explicacion, type MovDia } from "@/modulos/transitos/explicar";
 import { seccionesCorreo, textoSeccion } from "@/modulos/transitos/secciones";
 import { ordenTransito, posNum } from "@/modulos/transitos/orden";
 import { COLOR_AG40, SEMAFORO_BASE, horasAg40, nivelAg40, primeraAg40, semaforoDe, tiempoAg40, type Semaforo } from "@/modulos/transitos/ag40";
@@ -120,7 +120,14 @@ function resumenRelacion(cruce: CruceZexi[]) {
 function conMb51(cruce: CruceZexi[], ex: Map<string, Explicacion>): CruceZexi[] {
   return ex.size ? cruce.map((c) => (ex.has(c.material) ? { ...c, estado: "CUADRA" as const } : c)) : cruce;
 }
-function htmlRelacion(cruce: CruceZexi[], texto: string, ex: Map<string, Explicacion> = new Map()) {
+/* En el correo, lo que cuadra con la MB51 sale cuadrado del todo: la ZEXI se lleva al momento de la ZLTIC (se le quita el
+ *  movimiento hecho mientras se bajaban), así ZEXI = TRÁNSITOS y la diferencia es 0. El detalle de la MB51 queda solo por dentro. */
+function alMomentoZltic(cruce: CruceZexi[], ex: Map<string, Explicacion>): CruceZexi[] {
+  return ex.size ? cruce.map((c) => (ex.has(String(c.material))
+    ? { ...c, libre: c.libre - c.diferencia, zexi: c.zexi - c.diferencia, diferencia: 0, estado: "CUADRA" as const } : c)) : cruce;
+}
+function htmlRelacion(cruce0: CruceZexi[], texto: string, ex: Map<string, Explicacion> = new Map()) {
+  const cruce = alMomentoZltic(cruce0, ex);
   const r = resumenRelacion(cruce);
   const dif = cruce.reduce((a, c) => a + c.diferencia, 0);
   const filas: Celda[][] = cruce.map((c) => {
@@ -135,8 +142,7 @@ function htmlRelacion(cruce: CruceZexi[], texto: string, ex: Map<string, Explica
     + textoHtml(`${frase}, ${r.texto}.`)
     + tablaHtml([["MATERIAL", "right"], ["DESCRIPCIÓN", "left"], ["CE."], ["ALM."], ["LIBRE UTILIZ.", "right"], ["CONTROL CAL.", "right"], ["BLOQUEADO", "right"],
       ["TOTAL ZEXI", "right"], ["UMB"], ["TRÁNSITOS", "right"], ["DIFERENCIA", "right"], ["CHECK"]], filas,
-      { texto: `TOTAL · ${r.total} materiales · ${r.total - r.malos} cuadran · ${r.malos} con diferencia`, valor: nf3.format(dif), span: 10, despues: 1 })
-    + (ex.size ? textoHtml(`Cuadran con movimientos de la MB51 del día (hechos mientras se bajaban las transacciones): ${[...ex].map(([m, e]) => `${m} · ${e.movs.map(textoMov).join(" + ")}`).join("; ")}.`) : "");
+      { texto: `TOTAL · ${r.total} materiales · ${r.total - r.malos} cuadran · ${r.malos} con diferencia`, valor: nf3.format(dif), span: 10, despues: 1 });
 }
 
 const subSeccion = (s: Seccion) => s.tipo.detalle === "item"
