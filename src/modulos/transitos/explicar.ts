@@ -130,3 +130,21 @@ export function explicarConMb51(
   }
   return out;
 }
+
+/**
+ * Los materiales del cruce que CUADRAN CON LA MB51 (con su explicación): para que el correo, el Excel y la pantalla
+ * los cuenten como «CUADRA». Mismo cálculo que el Cruce ZEXI: almacenes de la ZEXI, el rango de horas guardado y si
+ * la ZEXI se cargó después de la ZLTIC.
+ */
+export function cuadranConMb51(
+  cruce: { material: string; diferencia: number; almacen: string | null }[],
+  mb51: { movs: MovDia[]; rango: { desde: string; hasta: string } | null },
+  zexiTs: string | null | undefined, zlticTs: string | null | undefined,
+): Map<string, Explicacion> {
+  if (!mb51.movs.length) return new Map();
+  const almacenes = [...new Set(cruce.map((c) => c.almacen).filter(Boolean) as string[])];
+  const zexiDespues = !zexiTs || !zlticTs || zexiTs >= zlticTs;
+  const ex = explicarConMb51(cruce.filter((c) => c.diferencia !== 0).map((c) => ({ material: c.material, diferencia: c.diferencia })),
+    mb51.movs, almacenes, mb51.rango, zexiDespues);
+  return new Map([...ex].filter(([, e]) => e.cuadra));
+}

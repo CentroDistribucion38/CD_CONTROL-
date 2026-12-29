@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import Link from "next/link";
 import { useAvisos } from "@/components/Aviso";
 import type { CargaTr, CausalNov, CorreoTr, CruceZexi, TipoNov, Transito } from "@/modulos/transitos/datos";
+import { cuadranConMb51, textoMov, type Explicacion, type MovDia } from "@/modulos/transitos/explicar";
 import { seccionesCorreo, textoSeccion } from "@/modulos/transitos/secciones";
 import { ordenTransito, posNum } from "@/modulos/transitos/orden";
 import { COLOR_AG40, SEMAFORO_BASE, horasAg40, nivelAg40, primeraAg40, semaforoDe, tiempoAg40, type Semaforo } from "@/modulos/transitos/ag40";
@@ -115,7 +116,11 @@ function resumenRelacion(cruce: CruceZexi[]) {
   const malos = cruce.filter((c) => c.estado !== "CUADRA").length;
   return { malos, total: cruce.length, texto: malos ? `con ${malos} ${malos === 1 ? "novedad" : "novedades"}` : "sin novedades" };
 }
-function htmlRelacion(cruce: CruceZexi[], texto: string) {
+/* Lo que cuadra con la MB51 del día cuenta como «CUADRA»: la diferencia es un movimiento hecho mientras se bajaban. */
+function conMb51(cruce: CruceZexi[], ex: Map<string, Explicacion>): CruceZexi[] {
+  return ex.size ? cruce.map((c) => (ex.has(c.material) ? { ...c, estado: "CUADRA" as const } : c)) : cruce;
+}
+function htmlRelacion(cruce: CruceZexi[], texto: string, ex: Map<string, Explicacion> = new Map()) {
   const r = resumenRelacion(cruce);
   const dif = cruce.reduce((a, c) => a + c.diferencia, 0);
   const filas: Celda[][] = cruce.map((c) => {
@@ -130,7 +135,8 @@ function htmlRelacion(cruce: CruceZexi[], texto: string) {
     + textoHtml(`${frase}, ${r.texto}.`)
     + tablaHtml([["MATERIAL", "right"], ["DESCRIPCIÓN", "left"], ["CE."], ["ALM."], ["LIBRE UTILIZ.", "right"], ["CONTROL CAL.", "right"], ["BLOQUEADO", "right"],
       ["TOTAL ZEXI", "right"], ["UMB"], ["TRÁNSITOS", "right"], ["DIFERENCIA", "right"], ["CHECK"]], filas,
-      { texto: `TOTAL · ${r.total} materiales · ${r.total - r.malos} cuadran · ${r.malos} con diferencia`, valor: nf3.format(dif), span: 10, despues: 1 });
+      { texto: `TOTAL · ${r.total} materiales · ${r.total - r.malos} cuadran · ${r.malos} con diferencia`, valor: nf3.format(dif), span: 10, despues: 1 })
+    + (ex.size ? textoHtml(`Cuadran con movimientos de la MB51 del día (hechos mientras se bajaban las transacciones): ${[...ex].map(([m, e]) => `${m} · ${e.movs.map(textoMov).join(" + ")}`).join("; ")}.`) : "");
 }
 
 const subSeccion = (s: Seccion) => s.tipo.detalle === "item"
@@ -224,11 +230,15 @@ function copiarHtml(html: string): boolean {
   return ok;
 }
 
-export function Resumen({ filas: crudas, tipos, causales, cruce, hoy, ultima, correo, ahora0 }: { filas: Transito[]; tipos: TipoNov[]; causales: CausalNov[]; cruce: CruceZexi[]; hoy: string; ultima: CargaTr | null; correo: CorreoTr;
+export function Resumen({ filas: crudas, tipos, causales, cruce: cruceBase, hoy, ultima, correo, ahora0, zexiCarga, mb51 }: { filas: Transito[]; tipos: TipoNov[]; causales: CausalNov[]; cruce: CruceZexi[]; hoy: string; ultima: CargaTr | null; correo: CorreoTr;
+  zexiCarga: CargaTr | null; mb51: { movs: MovDia[]; rango: { desde: string; hasta: string } | null };
   /** La hora del servidor al armar la página: el tiempo en AG40 parte de ahí y el reloj sigue solo cada minuto. */
   ahora0: number }) {
   const [avisar, avisos] = useAvisos();
   const filas = useMemo(() => [...crudas].sort(ordenTransito), [crudas]);
+  /* LA MB51 DEL DÍA: lo que explica la diferencia cuenta como «CUADRA» en el correo y en el Excel. */
+  const exMb51 = useMemo(() => cuadranConMb51(cruceBase, mb51, zexiCarga?.creado_en, ultima?.creado_en), [cruceBase, mb51, zexiCarga, ultima]);
+  const cruce = useMemo(() => conMb51(cruceBase, exMb51), [cruceBase, exMb51]);
   const [ahora, setAhora] = useState(ahora0);
   useEffect(() => { const t = setInterval(() => setAhora(Date.now()), 60_000); return () => clearInterval(t) }, []);
   RELOJ.ahora = ahora; RELOJ.sem = semaforoDe(correo); RELOJ.hay = filas.some((f) => f.ag40_en);
@@ -348,7 +358,7 @@ export function Resumen({ filas: crudas, tipos, causales, cruce, hoy, ultima, co
       ]);
       const buf = await armarLibroTransitos({
         hoy, transitos: filas, tipos, causales, correo,
-        cruce: cruce.map((c) => ({ ...c, libre: N(c.libre), control_cal: N(c.control_cal), bloqueado: N(c.bloqueado), zexi: N(c.zexi), transitos: N(c.transitos), diferencia: N(c.diferencia),
+        cruce: cruce.map((c) => ({ ...c, ...(exMb51.has(String(c.material)) ? { estado: "CUADRA" } : {}), libre: N(c.libre), control_cal: N(c.control_cal), bloqueado: N(c.bloqueado), zexi: N(c.zexi), transitos: N(c.transitos), diferencia: N(c.diferencia),
           manual_zexi: N(c.manual_zexi), manual_zltic: N(c.manual_zltic), manuales: N(c.manuales), renglones: N(c.renglones), facturas: N(c.facturas) })) as never,
         zcr1: zcr1.map((z) => ({ ...z, caj_ent: z.caj_ent == null ? null : N(z.caj_ent), caj_sal: z.caj_sal == null ? null : N(z.caj_sal) })) as never,
         zexi: zexi.map((z) => ({ ...z, libre: N(z.libre), control_cal: N(z.control_cal), bloqueado: N(z.bloqueado), total: N(z.total) })) as never,
@@ -392,7 +402,7 @@ export function Resumen({ filas: crudas, tipos, causales, cruce, hoy, ultima, co
   const asunto2 = `Relación de inventario ZLTIC contra AG40 - ${dmy(hoy).slice(0, 5)}`;
   const correo2Html = () => {
     const saludo = correo.saludo?.trim() ? `<p style="margin:0 0 6px;${FUENTE};font-size:11pt">${esc(correo.saludo.trim())}</p>` : "";
-    return saludo + htmlRelacion(cruce, correo.texto_zexi ?? "");
+    return saludo + htmlRelacion(cruce, correo.texto_zexi ?? "", exMb51);
   };
   function copiarRelacion() { copiar(correo2Html(), "relacion", "Relación ZLTIC contra ZEXI AG40 copiada") }
   function abrirCorreo2() {
@@ -507,7 +517,7 @@ export function Resumen({ filas: crudas, tipos, causales, cruce, hoy, ultima, co
           : (
             <details className="tr-plegable" style={{ margin: "0 18px 16px" }}>
               <summary>Ver la relación <em>{nf0.format(cruce.length)} materiales · {resumenRelacion(cruce).texto}</em></summary>
-              <div className="tr-rs-vista" dangerouslySetInnerHTML={{ __html: htmlRelacion(cruce, correo.texto_zexi ?? "") }} />
+              <div className="tr-rs-vista" dangerouslySetInnerHTML={{ __html: htmlRelacion(cruce, correo.texto_zexi ?? "", exMb51) }} />
             </details>
           )}
       </section>
