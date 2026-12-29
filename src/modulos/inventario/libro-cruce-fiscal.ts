@@ -244,7 +244,7 @@ export async function armarCruceFiscal(o0: InsumosCruce): Promise<ArrayBuffer> {
         });
         const e = row.getCell(6); e.font = letra(9, BLANCO, true); e.fill = relleno(m.sin_acceso ? ROJO : NARANJA);
       });
-    mk.views = [{ showGridLines: false, state: "frozen", ySplit: 7 }];
+    mk.views = [{ showGridLines: false}];
   }
   wb.calcProperties = { fullCalcOnLoad: true };
   /* Para imprimir: horizontal y todas las columnas en el ancho de la hoja. */
@@ -283,7 +283,7 @@ export async function armarCruceFiscal(o0: InsumosCruce): Promise<ArrayBuffer> {
   });
   const dUlt = DF0 + todas.length;
   if (todas.length > 0) d.autoFilter = { from: { row: DF0, column: 2 }, to: { row: dUlt, column: 1 + DC.length } };
-  d.views = [{ showGridLines: false, state: "frozen", ySplit: DF0, xSplit: 2 }];
+  d.views = [{ showGridLines: false}];
   const dr = (col: string) => `'${S_DET}'!$${col}$${DF0 + 1}:$${col}$${Math.max(dUlt, DF0 + 1)}`;
 
   /* =================== RESUMEN =================== */
@@ -436,7 +436,7 @@ export async function armarCruceFiscal(o0: InsumosCruce): Promise<ArrayBuffer> {
     c.alignment = { vertical: "top", wrapText: true, indent: 1 };
     rs.getRow(N0 + i).height = i === 0 ? 16 : 18;
   });
-  rs.views = [{ showGridLines: false, state: "frozen", ySplit: RF0 }];
+  rs.views = [{ showGridLines: false}];
 
   /* =================== DIFERENCIAS =================== */
   const FC = ["Hoja", "Pareja (operador · Bavaria)", "Estado del cruce", "Sitio", "Código", "Material", "Vence", "Cajas operador", "Cajas Bavaria", "Diferencia (operador − Bavaria)", "Quién contó más",
@@ -471,7 +471,7 @@ export async function armarCruceFiscal(o0: InsumosCruce): Promise<ArrayBuffer> {
     const c = df.getCell(FF0 + 1, 2); c.value = listas ? "Todo coincide: no hay diferencias." : "Todavía no hay hojas cruzadas."; c.font = letra(12, listas ? VERDE : P.GRIS, true); c.alignment = { indent: 1, vertical: "middle" };
     df.getRow(FF0 + 1).height = 30;
   } else df.autoFilter = { from: { row: FF0, column: 2 }, to: { row: FF0 + mal.length, column: 1 + FC.length } };
-  df.views = [{ showGridLines: false, state: "frozen", ySplit: FF0 }];
+  df.views = [{ showGridLines: false}];
 
   /* =================== CONCILIADO =================== */
   /* El cruce DESPUÉS de lo que decidió el fiscal: lo compensado o aprobado queda en 0 y se ve el conteo definitivo. Lo que no se resolvió sigue en rojo.
@@ -626,7 +626,7 @@ export async function armarCruceFiscal(o0: InsumosCruce): Promise<ArrayBuffer> {
       "Conteo definitivo = el que el fiscal dejó (si no escogió, el del operador); «Estibas definitivas» y «Cajas definitivas» son las de ese conteo. " +
       "Cajas = estibas × cajas por estiba + saldo + cajas sueltas + unidades sueltas (como fracción de caja). La hora es la de Colombia.";
     nt.font = letra(8.5, P.GRIS); nt.alignment = { vertical: "top", wrapText: true, indent: 1 }; cn.getRow(tr + 2).height = 44;
-    cn.views = [{ showGridLines: false, state: "frozen", ySplit: 7, xSplit: 5 }];
+    cn.views = [{ showGridLines: false}];
   }
 
   /* =================== POR MATERIAL =================== */
@@ -656,7 +656,7 @@ export async function armarCruceFiscal(o0: InsumosCruce): Promise<ArrayBuffer> {
     const e = row.getCell(10); e.font = letra(10, BLANCO, true); e.fill = relleno(colorPct(ex)); e.alignment = { vertical: "middle", horizontal: "center" };
   });
   if (mats.length) pm.autoFilter = { from: { row: MF0, column: 2 }, to: { row: MF0 + mats.length, column: 1 + MC.length } };
-  pm.views = [{ showGridLines: false, state: "frozen", ySplit: MF0 }];
+  pm.views = [{ showGridLines: false}];
 
   /* =================== POR PERSONA =================== */
   /* Los conteos de cada persona bajan SIEMPRE, hasta donde hayan llegado: la hoja no necesita estar cruzada. */
@@ -717,7 +717,7 @@ export async function armarCruceFiscal(o0: InsumosCruce): Promise<ArrayBuffer> {
     }
   });
   if (o.hojas.length) pp.autoFilter = { from: { row: 7, column: 2 }, to: { row: rp, column: 1 + PC.length } };
-  pp.views = [{ showGridLines: false, state: "frozen", ySplit: 7, xSplit: 2 }];
+  pp.views = [{ showGridLines: false}];
   if (!conHojas.length) { rp += 2; aviso(pp, 1 + PC.length, rp) }
 
   /* =================== CONTEOS POR PERSONA (renglón por renglón) =================== */
@@ -741,7 +741,7 @@ export async function armarCruceFiscal(o0: InsumosCruce): Promise<ArrayBuffer> {
   });
   if (todosCon.length) cp.autoFilter = { from: { row: CONF0, column: 2 }, to: { row: CONF0 + todosCon.length, column: 1 + CC.length } };
   else aviso(cp, 1 + CC.length, CONF0 + 1);
-  cp.views = [{ showGridLines: false, state: "frozen", ySplit: CONF0, xSplit: 2 }];
+  cp.views = [{ showGridLines: false}];
 
   wb.views = [{ x: 0, y: 0, width: 12000, height: 8000, firstSheet: 0, activeTab: 0, visibility: "visible" }];
   return (await wb.xlsx.writeBuffer()) as ArrayBuffer;

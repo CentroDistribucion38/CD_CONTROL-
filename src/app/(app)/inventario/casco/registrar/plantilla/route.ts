@@ -48,7 +48,7 @@ export async function GET(req: Request) {
 
   const wb = new ExcelJS.Workbook();
   wb.creator = "CONTROL · Casco de vidrio"; wb.created = new Date();
-  const ws = wb.addWorksheet("Baja", { views: [{ state: "frozen", ySplit: ENC, showGridLines: false }], properties: { tabColor: { argb: AMARILLO } } });
+  const ws = wb.addWorksheet("Baja", { views: [{ showGridLines: false }], properties: { tabColor: { argb: AMARILLO } } });
   ws.columns = COLS.map((c) => ({ width: c.w }));
   const n = COLS.length;
 

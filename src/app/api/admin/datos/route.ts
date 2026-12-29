@@ -66,7 +66,7 @@ export async function GET(req: Request) {
       h = libro.addWorksheet(hoja.slice(0, 31));
       h.columns = Object.keys(fila).map((k) => ({ header: k, key: k, width: Math.min(40, Math.max(12, k.length + 2)) }));
       h.getRow(1).font = { bold: true };
-      h.views = [{ state: "frozen", ySplit: 1 }];
+      h.views = [{ }];
       hojas.set(hoja, h);
     }
     h.addRow(Object.fromEntries(Object.entries(fila).map(([k, v]) =>

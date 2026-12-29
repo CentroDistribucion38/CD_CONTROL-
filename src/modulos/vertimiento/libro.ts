@@ -92,7 +92,7 @@ function tabla(ws: ExcelJS.Worksheet, fila0: number, cols: Col[], datos: Record<
 }
 
 function hoja(wb: ExcelJS.Workbook, nombre: string, color: string, cols: Col[], titulo: string, sub: string, datos: Record<string, ExcelJS.CellValue>[], fijas = 1) {
-  const ws = wb.addWorksheet(nombre, { views: [{ state: "frozen", xSplit: fijas, ySplit: 4, showGridLines: false }], properties: { tabColor: { argb: color } } });
+  const ws = wb.addWorksheet(nombre, { views: [{ showGridLines: false }], properties: { tabColor: { argb: color } } });
   ws.columns = cols.map((c) => ({ width: c.w }));
   banda(ws, cols.length, titulo, sub);
   const r = tabla(ws, 4, cols, datos);

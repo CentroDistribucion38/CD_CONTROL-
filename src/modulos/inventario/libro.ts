@@ -435,7 +435,7 @@ export async function armarLibroDia(entrada: InsumosDia): Promise<Buffer> {
     });
     totales(h, fin + 1, 7, fin, SUMAS_B.map((k) => K[k]), CB.length, "TOTAL (lo filtrado)", { [K.hl]: "#,##0.00", [K.cajas]: FC, [K.plast]: FC });
     h.autoFilter = `A6:${col(CB.length)}${fin}`;
-    h.views = [{ state: "frozen", xSplit: 9, ySplit: 6, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "6:6" };
     /* Los nombres con que se arma una tabla dinámica en dos clics:
        Insertar › Tabla dinámica › escribir el nombre. */
@@ -472,7 +472,7 @@ export async function armarLibroDia(entrada: InsumosDia): Promise<Buffer> {
     const fn = 6 + Math.max(idx.length, 1);
     totales(h, fn + 1, 7, fn, SUMAS_B.filter((k) => keys.includes(k)).map((k) => keys.indexOf(k) + 1), cs.length, "TOTAL (lo filtrado)", { [keys.indexOf("hl") + 1]: "#,##0.00", [keys.indexOf("cajas") + 1]: FC, [keys.indexOf("plast") + 1]: FC });
     h.autoFilter = `A6:${col(cs.length)}${fn}`;
-    h.views = [{ state: "frozen", xSplit: 9, ySplit: 6, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "6:6" };
     wb.definedNames.add(`'${nombre}'!$A$6:$${col(cs.length)}$${fn}`, nombreRango);
   };
@@ -664,7 +664,7 @@ export async function armarLibroDia(entrada: InsumosDia): Promise<Buffer> {
     cruce("Por recorrido y clase", "Recorrido", unicos((x) => x.l.conteo), todas, (x) => x.l.conteo);
     cruce("Envase por estado (retorno, lavado…)", "Estado envase", unicos((x) => x.l.tipo_material !== "ENVASE" ? "" : (x.l.estado_envase ?? "")).filter((e) => e !== ""), ["Envase", "Libre", "Otro envase"], (x) => x.l.estado_envase ?? "", undefined);
     cruce("Producto por franja de vencimiento", "Franja", FRANJAS.map((x) => x.rot), ["Producto"], (x) => rotFr(franja(x.l)), "Producto");
-    h.views = [{ showGridLines: false, state: "frozen", ySplit: 9 }];
+    h.views = [{ showGridLines: false}];
   }
 
   /* ================= UBICACIONES POR ESTADO =================
@@ -843,7 +843,7 @@ export async function armarLibroDia(entrada: InsumosDia): Promise<Buffer> {
       }
     }
     altos.forEach((a, k) => { h.getRow(F0 + k).height = Math.min(409, a) });
-    h.views = [{ state: "frozen", ySplit: F0 - 1, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${F0 - 1}:${F0 - 1}` };
     h.pageSetup.printArea = `A1:M${F1}`;
   }
@@ -883,7 +883,7 @@ export async function armarLibroDia(entrada: InsumosDia): Promise<Buffer> {
     const fm = 6 + Math.max(mats.length, 1);
     totales(h, fm + 1, 7, fm, [6, 8, 9, 10, 14, 15], C.length, "TOTAL (lo filtrado)", { 9: FC, 14: FC, 15: "#,##0.00" });
     h.autoFilter = `A6:${col(C.length)}${fm}`;
-    h.views = [{ state: "frozen", xSplit: 2, ySplit: 6, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "6:6" };
   }
 
@@ -911,7 +911,7 @@ export async function armarLibroDia(entrada: InsumosDia): Promise<Buffer> {
     });
     totales(h, finU + 1, 7, finU, [5, 6, 7, 8, 9, 10, 12, 14], C.length, "TOTAL (lo filtrado)", { 12: FC });
     h.autoFilter = `A6:${col(C.length)}${finU}`;
-    h.views = [{ state: "frozen", ySplit: 6, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
   }
 
   /* ================= 5 · VALIDAR ================= */
@@ -934,7 +934,7 @@ export async function armarLibroDia(entrada: InsumosDia): Promise<Buffer> {
     if (!orden2.length) { const c = h.getCell(7, 1); c.value = "✓ Nada para validar: la base del día está limpia."; c.font = letra(10, VERDE, true) }
     const fin = 6 + Math.max(orden2.length, 1);
     h.autoFilter = `A6:${col(C.length)}${fin}`;
-    h.views = [{ state: "frozen", ySplit: 6, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
   }
 
   /* ================= 6 · SIN CONTAR ================= */
@@ -951,7 +951,7 @@ export async function armarLibroDia(entrada: InsumosDia): Promise<Buffer> {
     });
     const fin = 6 + Math.max(sinContar.length, 1);
     h.autoFilter = `A6:${col(C.length)}${fin}`;
-    h.views = [{ state: "frozen", ySplit: 6, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
   }
 
   /* ================= MAESTRO · lo que la base consulta =================
@@ -973,7 +973,7 @@ export async function armarLibroDia(entrada: InsumosDia): Promise<Buffer> {
       for (const c of [4, 5, 6]) r.getCell(c).fill = relleno(FR.quince.fondo);   // lo que se puede corregir
     });
     h.autoFilter = `A6:${col(C.length)}${finM}`;
-    h.views = [{ state: "frozen", ySplit: 6, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
   }
 
   /* ================= 6B · CÓMO LEER (las notas que antes iban al pie del resumen) ================= */
@@ -1028,7 +1028,7 @@ export async function armarLibroDia(entrada: InsumosDia): Promise<Buffer> {
       h.addImage(id, { tl: { col: C.length - 1 + 0.04, row: 6 + i + 0.03 } as ExcelJS.Anchor, ext: { width: Math.round(aw * k), height: Math.round(ah * k) }, editAs: "oneCell" });
     });
     h.autoFilter = `A6:${col(C.length)}${6 + ordenadas.length}`;
-    h.views = [{ state: "frozen", ySplit: 6, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
   }
 
   /* ANCHOS A LA MEDIDA: cada columna se ensancha hasta que quepa lo más largo que trae (título, texto o cifra

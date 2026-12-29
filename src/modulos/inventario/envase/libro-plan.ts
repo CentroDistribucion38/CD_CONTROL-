@@ -242,7 +242,7 @@ export async function armarLibroPlan(d: InsumosLibroPlan): Promise<ArrayBuffer> 
       ? "Cada celda es vigente − inicial: verde si el plan subió, rojo si bajó. Las líneas se pliegan con los botones − / + de la izquierda."
       : `El color de cada celda dice cuánto pesa (más amarillo = más ${d.unidad}). Las celdas con nota (triángulo rojo) cambiaron contra el plan inicial: pasa el mouse para ver cuánto. Las líneas se pliegan con los botones − / + de la izquierda.`;
     h.mergeCells(r + 2, 1, r + 2, ancho); nota.font = letra(8.5, GRIS, false, true); nota.alignment = { wrapText: true, vertical: "top", indent: 1 }; h.getRow(r + 2).height = 26;
-    h.views = [{ state: "frozen", xSplit: 2, ySplit: H + 1, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, printTitlesRow: `${H}:${H + 1}`, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } };
     h.headerFooter = { oddFooter: `&L&8CONTROL · ${sem} · ${nomVista}&R&8Página &P de &N` };
   }
@@ -286,7 +286,7 @@ export async function armarLibroPlan(d: InsumosLibroPlan): Promise<ArrayBuffer> 
       }
       h.autoFilter = `A${H}:${h.getColumn(ancho).letter}${ult}`;
     } else { const x = h.getCell(H + 1, 1); x.value = "Ningún SKU cambió del plan inicial al vigente esta semana."; x.font = letra(10.5, VERDE, true) }
-    h.views = [{ state: "frozen", xSplit: 2, ySplit: H, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, printTitlesRow: `${H}:${H}` };
   }
 
@@ -312,7 +312,7 @@ export async function armarLibroPlan(d: InsumosLibroPlan): Promise<ArrayBuffer> 
       }
     });
     if (r > H + 1) h.autoFilter = `A${H}:I${r - 1}`;
-    h.views = [{ state: "frozen", ySplit: H, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, printTitlesRow: `${H}:${H}` };
   }
 

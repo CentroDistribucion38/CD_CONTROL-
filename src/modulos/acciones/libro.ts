@@ -200,7 +200,7 @@ export async function armarLibro(d: {
      HOJA 2 · ACCIONES
      ------------------------------------------------------------------ */
   const h = libro.addWorksheet("Acciones", {
-    views: [{ state: "frozen", ySplit: 1, showGridLines: false }],
+    views: [{ showGridLines: false }],
     pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
   });
   const COLS = [
@@ -266,7 +266,7 @@ export async function armarLibro(d: {
      HOJA 3 · REINCIDENCIA
      ------------------------------------------------------------------ */
   const re = libro.addWorksheet("Reincidencia", {
-    views: [{ state: "frozen", ySplit: 3, showGridLines: false }],
+    views: [{ showGridLines: false }],
   });
   re.columns = [
     { width: 3 }, { width: 30 }, { width: 26 }, { width: 9 }, { width: 11 },

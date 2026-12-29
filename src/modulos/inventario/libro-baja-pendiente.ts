@@ -117,7 +117,7 @@ export async function armarLibroBajaPendiente(d: { fecha: string; filas: FilaBaj
   wb.creator = "CONTROL · Balance"; wb.created = new Date();
 
   /* ---------- 1 · CONTEOS: la plantilla ---------- */
-  const h = wb.addWorksheet("Conteos", { views: [{ state: "frozen", ySplit: 1 }] });
+  const h = wb.addWorksheet("Conteos", { views: [{ }] });
   h.columns = ANCHOS.map((w) => ({ width: w }));
   const cab = h.getRow(1); cab.height = 24;
   ENCABEZADOS.forEach((t, i) => {

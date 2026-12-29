@@ -15,7 +15,7 @@ const BORDES = { top: borde, left: borde, bottom: borde, right: borde };
 type Col = { h: string; w: number; req?: boolean; nota: string; lista?: string; formato?: string };
 
 function hoja(wb: ExcelJS.Workbook, nombre: string, cols: Col[], color: string, filas = 1000) {
-  const ws = wb.addWorksheet(nombre, { views: [{ state: "frozen", ySplit: 1, xSplit: 1 }], properties: { tabColor: { argb: color } } });
+  const ws = wb.addWorksheet(nombre, { views: [{ }], properties: { tabColor: { argb: color } } });
   ws.columns = cols.map((c) => ({ width: c.w }));
   const f = ws.getRow(1);
   f.height = 34;

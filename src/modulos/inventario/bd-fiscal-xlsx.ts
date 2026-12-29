@@ -97,7 +97,7 @@ function pie(h: ExcelJS.Worksheet, ult: number, cols: number, texto: string, fil
   const nota = h.getCell(ult + 3, 1);
   nota.value = texto;
   h.mergeCells(ult + 3, 1, ult + 3, cols); nota.font = letra(9, GRIS, false, true); nota.alignment = { wrapText: true, vertical: "top", indent: 1 }; h.getRow(ult + 3).height = 32;
-  h.views = [{ state: "frozen", ySplit: filaEnc, showGridLines: false }];
+  h.views = [{ showGridLines: false }];
   h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, printTitlesRow: `${filaEnc}:${filaEnc}` };
 }
 function pintarEstado(x: ExcelJS.Cell, tipo: "ok" | "comp" | "mal" | "ambar" | "neutro") {
@@ -287,7 +287,7 @@ export async function armarBdExcel(o: { nombre: string; fecha: string; quien?: s
       });
     } else { const x = h.getCell(8, 1); x.value = "Todavía no hay renglones contados."; x.font = letra(10, GRIS, false, true) }
     pie(h, ult, cols.length, "Igual que la pantalla de la BD: a la izquierda lo del operador, a la derecha lo de Bavaria, y al final la diferencia (operador − Bavaria). Un código con varios renglones (p. ej. NUEVO y RETORNO) ocupa varias líneas y su suma va en la primera. «no anotó» = esa persona no contó ese código. Cajas = estibas × cajas por estiba + saldo + sueltas. La hora es la de Colombia.");
-    h.views = [{ state: "frozen", ySplit: 7, xSplit: 4, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, printTitlesRow: "6:7" };
   }
 

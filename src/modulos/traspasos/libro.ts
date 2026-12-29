@@ -386,7 +386,7 @@ export async function armarInformeTraspasos(d: InsumosInforme): Promise<Buffer> 
     const fin = 6 + Math.max(dias.length, 1);
     totales(h, fin + 1, 7, fin, [3, 4, 5, 6, 9, 10], C.length);
     h.autoFilter = `A6:${col(C.length)}${fin}`;
-    h.views = [{ state: "frozen", xSplit: 2, ySplit: 6, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "6:6" };
   }
 
@@ -410,7 +410,7 @@ export async function armarInformeTraspasos(d: InsumosInforme): Promise<Buffer> 
     const fin = 6 + Math.max(tipos.length, 1);
     totales(h, fin + 1, 7, fin, [2, 3, 4, 5, 8, 9], C.length);
     h.autoFilter = `A6:${col(C.length)}${fin}`;
-    h.views = [{ state: "frozen", xSplit: 1, ySplit: 6, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "6:6" };
   }
 
@@ -449,7 +449,7 @@ export async function armarInformeTraspasos(d: InsumosInforme): Promise<Buffer> 
     const fin = 6 + Math.max(orden.length, 1);
     totales(h, fin + 1, 7, fin, [9, 10], C.length);
     h.autoFilter = `A6:${col(C.length)}${fin}`;
-    h.views = [{ state: "frozen", xSplit: 3, ySplit: 6, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "6:6" };
   }
 

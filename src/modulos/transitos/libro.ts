@@ -56,7 +56,7 @@ const letra = (n: number) => { let s = ""; for (n++; n > 0; n = Math.floor((n - 
 export function hojaTabla(libro: ExcelJS.Workbook, nombre: string, cols: Col[], filasEn: unknown[][],
   opciones: { estadoCol?: number; tabla?: string; pestaña?: string; formulas?: Formula[] } = {}) {
   /* SIN CUADRÍCULA: las líneas las ponen los bordes de la tabla, no la rejilla gris de Excel. */
-  const ws = libro.addWorksheet(nombre, { views: [{ state: "frozen", ySplit: 1, showGridLines: false }], properties: { tabColor: { argb: opciones.pestaña ?? AMB } },
+  const ws = libro.addWorksheet(nombre, { views: [{ showGridLines: false }], properties: { tabColor: { argb: opciones.pestaña ?? AMB } },
     pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "1:1" } });
   /* TODO EN UNA LÍNEA: el título no se parte en dos renglones; la columna se abre lo que pida el título
      (más el botón del filtro). */
