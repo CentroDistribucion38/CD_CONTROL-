@@ -89,6 +89,7 @@ export default async function InventarioBasePage() {
         enviadas={d.enviadas}
         abiertas={d.abiertas}
         conteos={d.conteos}
+        cargados={d.cargados}
         fiscalesVisibles={fiscalesVisibles}
         tope={d.tope}
         manda={permisos.manda}

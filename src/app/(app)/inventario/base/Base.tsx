@@ -57,12 +57,14 @@ import { leerPaleta } from "../informe";
 import { armarVistaXlsx } from "@/modulos/inventario/vista-xlsx";
 import { bajarFotosZip } from "./fotos-zip";
 import { FiltroCampo, VACIAS } from "./FiltroCampo";
+import { diaCorto, hora, diaDe, hoyColombia, ddmm, rangoTexto, COLUMNAS } from "./columnas";
+import type { Col } from "./columnas";
+import { cargarRenglonesBase } from "./actions";
 
 const nf = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 });
 const POR_PAGINA = 100;
 /** El recorrido que sale de aprobar una hoja del inventario fiscal (código FISCAL-AAAAMMDD-Hnn). */
 const esFiscal = (c: { codigo?: string | null }) => (c.codigo ?? "").startsWith("FISCAL-");
-const TZ = "America/Bogota";
 
 /** Un renglón de la tabla: el que vale (o el borrador) con lo que hace falta para pintarlo, calculado una vez. */
 type Fila = Vigente & {
@@ -84,124 +86,6 @@ type Fila = Vigente & {
   reemplazo: string | null;
 };
 
-const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-/** «1 oct», en hora de Colombia. Los meses van escritos: `toLocaleDateString` de es-CO devuelve «1 de oct» y
- *  «30 de sept», y la maqueta —y el ojo de quien cuadra— quiere «1 oct» y «30 sep». */
-const diaCorto = (iso: string) => {
-  const p = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, day: "numeric", month: "numeric" }).formatToParts(new Date(iso));
-  return `${Number(p.find((x) => x.type === "day")?.value)} ${MESES[Number(p.find((x) => x.type === "month")?.value) - 1]}`;
-};
-/** «9:34», 24 horas, en hora de Colombia. */
-const hora = (iso: string | null) => {
-  if (!iso) return "";
-  const p = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "numeric", minute: "2-digit", hourCycle: "h23" })
-    .formatToParts(new Date(iso));
-  return `${Number(p.find((x) => x.type === "hour")?.value)}:${p.find((x) => x.type === "minute")?.value}`;
-};
-/** «30 sep» de un día AAAA-MM-DD (sin hora: no pasa por el huso). */
-const diaDe = (f: string) => `${Number(f.slice(8, 10))} ${MESES[Number(f.slice(5, 7)) - 1]}`;
-/** El día de HOY en Colombia, AAAA-MM-DD. */
-const hoyColombia = () => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-const ddmm = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}`;
-const rangoTexto = (d: string, h: string) => {
-  const y = (f: string) => f.slice(0, 4);
-  return d === h ? `${diaDe(d)} ${y(d)}` : y(d) === y(h) ? `${diaDe(d)} – ${diaDe(h)} ${y(h)}` : `${diaDe(d)} ${y(d)} – ${diaDe(h)} ${y(h)}`;
-};
-
-const fecha = (s: string | null) =>
-  s ? new Date(s + (s.length === 10 ? "T00:00:00" : "")).toLocaleDateString("es-CO") : "";
-const fechaHora = (s: string | null) =>
-  s ? new Date(s).toLocaleString("es-CO", {
-    day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
-  }) : "";
-const siNo = (v: boolean | null) => (v == null ? "" : v ? "Sí" : "No");
-
-/* ---------------------------------------------------------------------
-   LAS COLUMNAS, COMO DATOS Y NO COMO JSX
-
-   Escritas a mano en el `<thead>`, otra vez en el `<tbody>` y otra vez en
-   el CSV serían TRES listas que hay que acordarse de cambiar juntas — y la
-   que se olvida no da error: saca la tabla con una columna corrida, con
-   los títulos de una y los datos de la de al lado. Aquí hay una sola
-   lista por vista y las tres cosas salen de ella.
-
-   `texto` sirve para la celda Y para el Excel: así lo que se baja es
-   exactamente lo que se ve, no una segunda versión con otro formato.
-   `valor` solo existe donde ordenar por el texto daría un orden raro —un
-   número se ordena como número y una fecha como fecha, no alfabéticamente.
-   --------------------------------------------------------------------- */
-type Col<T> = {
-  k: string;
-  t: string;
-  num?: boolean;
-  texto: (r: T) => string;
-  valor?: (r: T) => number | string;
-  pinta?: (r: T) => ReactNode;
-};
-
-const COLUMNAS: Col<Renglon>[] = [
-  { k: "calle", t: "Calle", texto: (r) => r.calle ?? "" },
-  { k: "modulo", t: "Módulo", texto: (r) => r.modulo ?? "" },
-  { k: "lado", t: "Lado", texto: (r) => r.lado ?? "" },
-  { k: "ubicacion_combinada", t: "Ubicación", texto: (r) => r.ubicacion_combinada ?? r.ubicacion ?? "",
-    pinta: (r) => <>{r.ubicacion_combinada ?? r.ubicacion ?? ""}</> },
-  { k: "codigo", t: "Código", texto: (r) => r.codigo },
-  { k: "material", t: "Material", texto: (r) => r.material },
-  { k: "familia", t: "Familia", texto: (r) => r.familia ?? "" },
-  { k: "tipo_material", t: "Tipo", texto: (r) => r.tipo_material },
-  { k: "vencimiento", t: "Vence", texto: (r) => fecha(r.vencimiento),
-    valor: (r) => (r.vencimiento ? Date.parse(r.vencimiento) : Number.MAX_SAFE_INTEGER) },
-  /* LA DE FÁBRICA SIGUE SALIENDO aunque hoy no se teclee: hubo un tramo
-     en que se anotaba esa y esos renglones están en la base. Esconder
-     una columna con datos dentro es la manera de que alguien jure que
-     nunca se anotó. */
-  { k: "fabricacion", t: "Se fabricó", texto: (r) => fecha(r.fabricacion),
-    valor: (r) => (r.fabricacion ? Date.parse(r.fabricacion) : 0) },
-  /* «DÍAS PARA SALIR» ES LA CIFRA DEL FEFO y va marcada: en negativo ya
-     se pasó, aunque falten meses para vencer. */
-  { k: "dias_para_salir", t: "Días para salir", num: true,
-    texto: (r) => (r.dias_para_salir == null ? "" : String(r.dias_para_salir)),
-    valor: (r) => r.dias_para_salir ?? Number.MAX_SAFE_INTEGER,
-    pinta: (r) => (
-      <span className={r.dias_para_salir != null && r.dias_para_salir < 0 ? "ba-mal" : undefined}>
-        {r.dias_para_salir ?? "—"}
-      </span>
-    ) },
-  { k: "dias_para_vencer", t: "Días para vencer", num: true,
-    texto: (r) => (r.dias_para_vencer == null ? "" : String(r.dias_para_vencer)),
-    valor: (r) => r.dias_para_vencer ?? Number.MAX_SAFE_INTEGER },
-  { k: "estibas", t: "Estibas", num: true,
-    texto: (r) => (r.estibas == null ? "" : String(r.estibas)), valor: (r) => r.estibas ?? -1 },
-  { k: "saldo", t: "Saldo", num: true,
-    texto: (r) => (r.saldo == null ? "" : String(r.saldo)), valor: (r) => r.saldo ?? -1 },
-  { k: "cajas", t: "Cajas sueltas", num: true,
-    texto: (r) => (r.cajas == null ? "" : String(r.cajas)), valor: (r) => r.cajas ?? -1 },
-  { k: "sueltas", t: "Unid. sueltas", num: true,
-    texto: (r) => (Number(r.unidades) ? String(Number(r.unidades)) : ""), valor: (r) => Number(r.unidades) || 0 },
-  { k: "total_cajas", t: "Total cajas", num: true,
-    texto: (r) => String(r.total_cajas), valor: (r) => Number(r.total_cajas),
-    pinta: (r) => <b>{nf.format(Number(r.total_cajas))}</b> },
-  { k: "factor_estibado", t: "Factor", num: true,
-    texto: (r) => (r.factor_estibado == null ? "" : String(r.factor_estibado)),
-    valor: (r) => r.factor_estibado ?? -1 },
-  { k: "capacidad", t: "Capacidad", num: true,
-    texto: (r) => (r.capacidad == null ? "" : String(r.capacidad)),
-    valor: (r) => r.capacidad ?? -1 },
-  { k: "rotacion", t: "Rota", texto: (r) => siNo(r.rotacion) },
-  { k: "averia", t: "Avería", texto: (r) => siNo(r.averia) },
-  { k: "pnc", t: "PNC", texto: (r) => siNo(r.pnc) },
-  { k: "estado_envase", t: "Estado envase", texto: (r) => r.estado_envase ?? "" },
-  { k: "nota", t: "Observación", texto: (r) => r.nota ?? "" },
-  /* DE QUÉ RECORRIDO, QUIÉN Y CUÁNDO VAN AL FINAL. El renglón se lee en
-     el orden en que se llena —dónde estoy, qué es, cuándo vence, cuánto
-     hay, cómo está— y eso es lo que se compara contra la hoja. Quién lo
-     anotó y en qué recorrido es lo que se mira DESPUÉS, cuando un
-     renglón no cuadra y hay que ir a preguntar. */
-  { k: "conteo", t: "Recorrido", texto: (r) => r.conteo ?? "" },
-  { k: "conto", t: "Quién contó", texto: (r) => r.conto ?? "" },
-  { k: "contado_en", t: "Cuándo", texto: (r) => fechaHora(r.contado_en),
-    valor: (r) => (r.contado_en ? Date.parse(r.contado_en) : 0) },
-];
 
 /* ---------------------------------------------------------------------
    EL EXCEL
@@ -288,10 +172,12 @@ const valorFiltro = (c: Col<Fila>, r: Fila) => c.texto(r).trim() || VACIAS;
 const selloDescarga = () => new Date().toLocaleString("sv", { timeZone: "America/Bogota" }).replace(/[-:]/g, "").replace(" ", "-").slice(0, 13);
 
 export function Base({
-  enviadas: enviadasBruto, abiertas: abiertasBruto, conteos: conteosBruto, fiscalesVisibles = null, tope, manda = false, bodega = null, uxc = {}, hlu = {},
+  enviadas: enviadasIni, abiertas: abiertasBruto, conteos: conteosBruto, cargados: cargadosIni = null, fiscalesVisibles = null, tope, manda = false, bodega = null, uxc = {}, hlu = {},
   pasados = [], pasadosOk = true, puedeMarcar = false,
 }: {
   enviadas: Renglon[]; abiertas: Renglon[]; conteos: ConteoFefo[]; tope: boolean;
+  /** Los recorridos enviados cuyos renglones vinieron con la página (el último día). null = vinieron todos. */
+  cargados?: string[] | null;
   /** Fechas (AAAAMMDD) de los inventarios fiscales que están «Visibles en Contar» (Control fiscal). Los recorridos FISCAL-… de los demás no salen en la BD. null = no se pudo saber (se ve todo, como antes). */
   fiscalesVisibles?: string[] | null;
   /** Quien administra la plataforma: es el único que puede eliminar FEFOs y renglones. */
@@ -310,6 +196,14 @@ export function Base({
   puedeMarcar?: boolean;
 }) {
   const [pestania, setPestania] = useState<"base" | "borradores">("base");
+  /* ABRE CON EL ÚLTIMO DÍA Y LO DEMÁS SE PIDE AQUÍ ADENTRO: la página trae solo los renglones del último día enviado; al
+     escoger días atrás en el calendario se piden los de esos recorridos y se suman a lo que ya está. Si la página se
+     recarga (después de editar o eliminar), se empieza otra vez desde lo que trae, para no quedarse con renglones viejos. */
+  const [extra, setExtra] = useState<{ base: Renglon[]; filas: Renglon[]; ids: ReadonlySet<string> }>({ base: enviadasIni, filas: [], ids: new Set() });
+  const vigente = extra.base === enviadasIni ? extra : { base: enviadasIni, filas: [] as Renglon[], ids: new Set<string>() as ReadonlySet<string> };
+  const cargados = useMemo(() => (cargadosIni ? new Set([...cargadosIni, ...vigente.ids]) : null), [cargadosIni, vigente.ids]);
+  const enviadasBruto = useMemo(() => (vigente.filas.length ? [...enviadasIni, ...vigente.filas] : enviadasIni), [enviadasIni, vigente.filas]);
+  const pedidos = useRef<{ base: Renglon[]; ids: Set<string> }>({ base: enviadasIni, ids: new Set() });
   /* SOLO FISCAL (botón): deja únicamente lo que salió del fiscal (recorridos FISCAL-… visibles en Contar, y los renglones que el fiscal
      tiene todavía por pasar en Borradores). Por defecto se ve TODO EL SISTEMA. */
   const [soloFiscalSel, setSoloFiscal] = useState(false);
@@ -393,14 +287,41 @@ export function Base({
       || (b.enviado_en ?? "").localeCompare(a.enviado_en ?? "")
       || b.codigo.localeCompare(a.codigo, "es", { numeric: true })), [conteos, desde, hasta]);
   const incluidos = useMemo(() => delPeriodo.filter((c) => !quitados.has(c.id)), [delPeriodo, quitados]);
+
+  /* LO QUE FALTA DEL PERÍODO ESCOGIDO: se pide de a 40 recorridos y se va sumando. */
+  const faltan = useMemo(() => (cargados ? delPeriodo.filter((c) => !cargados.has(c.id)).map((c) => c.id) : []), [delPeriodo, cargados]);
+  useEffect(() => {
+    if (pedidos.current.base !== enviadasIni) pedidos.current = { base: enviadasIni, ids: new Set() };
+    const p = pedidos.current;
+    const nuevos = faltan.filter((id) => !p.ids.has(id));
+    if (!nuevos.length) return;
+    nuevos.forEach((id) => p.ids.add(id));
+    (async () => {
+      for (let i = 0; i < nuevos.length; i += 40) {
+        const t = nuevos.slice(i, i + 40);
+        let r: { filas: Renglon[]; error: string | null };
+        try { r = await cargarRenglonesBase(t) } catch { r = { filas: [], error: "No se pudo traer los renglones de esos días. Revisa la conexión e intenta otra vez." } }
+        if (pedidos.current !== p) return;
+        if (r.error) { t.forEach((id) => p.ids.delete(id)); setMal(r.error); continue }
+        setExtra((x) => {
+          const v = x.base === enviadasIni ? x : { base: enviadasIni, filas: [] as Renglon[], ids: new Set<string>() };
+          return { base: enviadasIni, filas: [...v.filas, ...r.filas], ids: new Set([...v.ids, ...t]) };
+        });
+      }
+    })();
+  }, [faltan, enviadasIni]);
+  const cargandoRango = faltan.length > 0;
   const alterna = (id: string) =>
     setQuitados((x) => { const y = new Set(x); if (y.has(id)) y.delete(id); else y.add(id); return y });
 
   /* EL CRUCE: de cada ubicación vale el último recorrido DE CADA PERSONA; personas distintas se suman. */
+  /* Mientras llegan los renglones de los días escogidos se sigue viendo el cruce anterior: cruzar a medias daría cifras que no son. */
+  const ultimoCruce = useRef<ReturnType<typeof cruzar> | null>(null);
   const cruce = useMemo(() => {
+    if (cargandoRango && ultimoCruce.current) return ultimoCruce.current;
     const ids = new Set(incluidos.map((c) => c.id));
-    return cruzar(enviadas.filter((r) => ids.has(r.conteo_id)), incluidos);
-  }, [enviadas, incluidos]);
+    return (ultimoCruce.current = cruzar(enviadas.filter((r) => ids.has(r.conteo_id)), incluidos));
+  }, [enviadas, incluidos, cargandoRango]);
 
   const porId = useMemo(() => new Map(conteos.map((c) => [c.id, c])), [conteos]);
   const yaPasados = useMemo(() => new Set(pasados), [pasados]);
@@ -968,7 +889,11 @@ export function Base({
           </button>
         </div>
 
-        {filas.length === 0 ? (
+        {pestania === "base" && cargandoRango ? (
+          <p className="ba-vacio ba-cargando" role="status">
+            Trayendo los renglones de {nf.format(faltan.length)} {faltan.length === 1 ? "recorrido" : "recorridos"} de esas fechas…
+          </p>
+        ) : filas.length === 0 ? (
           <p className="ba-vacio">
             {crudas.length === 0
               ? pestania === "base"

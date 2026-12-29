@@ -432,7 +432,7 @@ const TOPE_RECORRIDOS = 500;
 export async function baseFefo(bodegaId: string | null) {
   const vacio = {
     falta: false, enviadas: [] as Renglon[], abiertas: [] as Renglon[],
-    conteos: [] as ConteoFefo[], tope: false,
+    conteos: [] as ConteoFefo[], tope: false, cargados: [] as string[],
   };
   if (!bodegaId) return vacio;
   const supabase = await createClient();
@@ -466,8 +466,14 @@ export async function baseFefo(bodegaId: string | null) {
      servidor. Dos consultas costaban el doble de espera para partir por
      una columna que ya viene en cada fila. */
   const idsFiscal = new Set(fiscalFilas.map((r) => r.conteo_id));
-  const ids = [...enviados, ...abiertos].map((x) => x.id).filter((id) => !idsFiscal.has(id));
-  if (ids.length === 0 && fiscalFilas.length === 0) return { ...vacio, conteos };
+  /* ABRE CON LO DE HOY, NO CON TODO: «no debe demorar absolutamente nada en abrir». La pantalla arranca en el último día
+     enviado, así que solo bajan los renglones de ese día (y los borradores); los recorridos de las cabeceras van todos (son
+     pocas filas) para que el calendario marque cada día. Lo de días atrás lo pide la pantalla cuando se escoge en el
+     calendario (`renglonesBase`). Antes bajaban los ~60.000 renglones de tres meses con cada entrada. */
+  const ultimoDia = enviados.reduce((m, x) => ((x.fecha_analisis ?? "") > m ? (x.fecha_analisis ?? "") : m), "");
+  const recientes = enviados.filter((x) => (x.fecha_analisis ?? "") === ultimoDia);
+  const ids = [...recientes, ...abiertos].map((x) => x.id).filter((id) => !idsFiscal.has(id));
+  if (ids.length === 0 && fiscalFilas.length === 0) return { ...vacio, conteos, cargados: [] as string[] };
 
   const { data: lineas } = ids.length > 0
     ? await porTandas<Renglon>(ids, (t, d, h) =>
@@ -482,7 +488,20 @@ export async function baseFefo(bodegaId: string | null) {
     enviadas: await conReclasificaciones(lineas.filter((r) => deEnviados.has(r.conteo_id))),
     abiertas: [...lineas.filter((r) => !deEnviados.has(r.conteo_id)), ...fiscalFilas],
     tope: false,
+    /** Los recorridos enviados cuyos renglones ya vienen: los demás los pide la pantalla al escogerlos. */
+    cargados: recientes.map((x) => x.id),
   };
+}
+
+/** LOS RENGLONES DE UNOS RECORRIDOS ENVIADOS, con lo reclasificado en el Balance: lo que «La base» pide cuando se escogen
+ *  días atrás en el calendario. Pasa por la sesión de quien mira, así que la base aplica sus mismos permisos. */
+export async function renglonesBase(ids: string[]): Promise<{ filas: Renglon[]; error: string | null }> {
+  if (!ids.length) return { filas: [], error: null };
+  const supabase = await createClient();
+  const { data, error } = await porTandas<Renglon>(ids, (t, d, h) =>
+    supabase.from("v_conteo_fefo").select("*").in("conteo_id", t).order("id").range(d, h));
+  if (error) return { filas: [], error };
+  return { filas: await conReclasificaciones(data), error: null };
 }
 
 /* =====================================================================
