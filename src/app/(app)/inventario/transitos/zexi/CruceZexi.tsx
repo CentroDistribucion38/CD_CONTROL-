@@ -22,7 +22,7 @@ import { SubirMb51 } from "./Mb51Dia";
  * se sabe y SAP todavía no muestra. Entra al cruce de una vez y queda en la lista del final, con quién y cuándo.
  *
  * «MB51 DEL DÍA»: los movimientos de hoy del almacén de tránsito con el rango de horas en que se bajaron la ZLTIC y la
- * ZEXI. Si un movimiento de ese rato da exactamente la diferencia, el material sale «CUADRA CON MB51» y la observación
+ * ZEXI. Si un movimiento de ese rato da exactamente la diferencia, el material CUADRA (cuenta como «Cuadra») y la observación
  * dice el documento (la referencia). No cambia las cantidades: explica por qué no cuadran.
  */
 
@@ -32,7 +32,7 @@ const nf0 = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 3 });
 const nfS = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 3, signDisplay: "exceptZero" });
 const cuando = (ts: string) => new Date(ts).toLocaleString("es-CO", { day: "2-digit", month: "short", hour: "numeric", minute: "2-digit" });
 const sinTilde = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-const NOMBRE: Record<Estado, string> = { revisar: "Por revisar", DIFERENCIA: "Diferencia", "SOLO ZEXI": "Solo ZEXI", "SOLO ZLTIC": "Solo ZLTIC", MB51: "Cuadra con MB51", CUADRA: "Cuadra", todos: "Todos" };
+const NOMBRE: Record<Estado, string> = { revisar: "Por revisar", DIFERENCIA: "Diferencia", "SOLO ZEXI": "Solo ZEXI", "SOLO ZLTIC": "Solo ZLTIC", MB51: "Con MB51", CUADRA: "Cuadra", todos: "Todos" };
 const LADO: Record<Lado, string> = { zltic: "Tránsito (ZLTIC)", zexi: "Stock (ZEXI)" };
 /** «1.234,5» / «1234.5» / «-200» → número. Como en Colombia: punto de miles y coma decimal. */
 function leerNum(t: string): number | null {
@@ -71,18 +71,19 @@ export function CruceZexi({ filas, error, hoy, zexi, zltic, materiales, manuales
 
   const cuenta = useMemo(() => {
     const c: Record<Estado, number> = { revisar: 0, DIFERENCIA: 0, "SOLO ZEXI": 0, "SOLO ZLTIC": 0, MB51: 0, CUADRA: 0, todos: filas.length };
-    for (const f of filas) { c[f.estado]++; if (cuadraMb51(f)) c.MB51++; else if (f.estado !== "CUADRA") c.revisar++ }
+    /* Lo que cuadra con la MB51 CUENTA COMO «CUADRA» (no como diferencia): «Con MB51» es solo para ver cuáles fueron. */
+    for (const f of filas) { if (cuadraMb51(f)) { c.CUADRA++; c.MB51++ } else { c[f.estado]++; if (f.estado !== "CUADRA") c.revisar++ } }
     return c;
   }, [filas, explica]); // eslint-disable-line react-hooks/exhaustive-deps
   const visibles = useMemo(() => {
     const t = sinTilde(q.trim());
     return filas
-      .filter((f) => estado === "todos" || (estado === "revisar" ? f.estado !== "CUADRA" && !cuadraMb51(f) : estado === "MB51" ? cuadraMb51(f) : f.estado === estado))
+      .filter((f) => estado === "todos" || (estado === "revisar" ? f.estado !== "CUADRA" && !cuadraMb51(f) : estado === "MB51" ? cuadraMb51(f) : estado === "CUADRA" ? f.estado === "CUADRA" || cuadraMb51(f) : f.estado === estado && !cuadraMb51(f)))
       .filter((f) => !t || sinTilde(`${f.material} ${f.descripcion ?? ""} ${f.grupo ?? ""} ${f.familia ?? ""}`).includes(t))
       .sort((a, b) => Math.abs(b.diferencia) - Math.abs(a.diferencia) || a.material.localeCompare(b.material));
   }, [filas, estado, q, explica]); // eslint-disable-line react-hooks/exhaustive-deps
   const tot = useMemo(() => visibles.reduce((a, f) => ({ zexi: a.zexi + f.zexi, tr: a.tr + f.transitos, dif: a.dif + f.diferencia }), { zexi: 0, tr: 0, dif: 0 }), [visibles]);
-  const pct = filas.length ? Math.round(((cuenta.CUADRA + cuenta.MB51) / filas.length) * 100) : 0;
+  const pct = filas.length ? Math.round((cuenta.CUADRA / filas.length) * 100) : 0;
 
   /* EL EXCEL, CON EL DISEÑO DE LA CASA: banda con logo y raya ámbar, Resumen con fichas, tablas con filtro y totales.
      Lo que cuadra con un movimiento de la MB51 sale «CUADRA» (el documento queda en «Referencia MB51»). */
@@ -165,13 +166,13 @@ export function CruceZexi({ filas, error, hoy, zexi, zltic, materiales, manuales
           <div className="corte" />
           <div className="rot">MATERIALES QUE CUADRAN</div>
           <div className="num">{pct} %</div>
-          <div className="pie">{nf0.format(cuenta.CUADRA)} de {nf0.format(filas.length)}{cuenta.MB51 ? ` · ${nf0.format(cuenta.MB51)} con la MB51` : ""} · {nf0.format(cuenta.revisar)} por revisar</div>
+          <div className="pie">{nf0.format(cuenta.CUADRA)} de {nf0.format(filas.length)}{cuenta.MB51 ? ` (${nf0.format(cuenta.MB51)} con la MB51)` : ""} · {nf0.format(cuenta.revisar)} por revisar</div>
         </div>
       </section>
 
       <div className="fe-barra">
         <div className="fe-pes" role="tablist" style={{ flexWrap: "wrap" }}>
-          {(["revisar", "DIFERENCIA", "SOLO ZEXI", "SOLO ZLTIC", ...(conMb51 ? ["MB51"] : []), "CUADRA", "todos"] as Estado[]).map((e) => (
+          {(["revisar", "DIFERENCIA", "SOLO ZEXI", "SOLO ZLTIC", "CUADRA", ...(conMb51 ? ["MB51"] : []), "todos"] as Estado[]).map((e) => (
             <button key={e} type="button" role="tab" aria-selected={estado === e} className={estado === e ? "on" : ""} onClick={() => setEstado(e)}>
               {NOMBRE[e]} <em>{nf0.format(cuenta[e])}</em>
             </button>
@@ -210,7 +211,7 @@ export function CruceZexi({ filas, error, hoy, zexi, zltic, materiales, manuales
                     <small>{f.manual_zltic ? <span className="tr-manual">{nfS.format(f.manual_zltic)} a mano · </span> : null}{nf0.format(f.renglones)} {f.renglones === 1 ? "renglón" : "renglones"} · {nf0.format(f.facturas)} fact.</small></td>
                   <td className={"n tr-dif " + (f.diferencia > 0 ? "pos" : f.diferencia < 0 ? "neg" : "cero")}>{f.diferencia === 0 ? "0" : nfS.format(f.diferencia)}</td>
                   <td>{cuadraMb51(f)
-                    ? <span className="tr-etq bien">CUADRA CON MB51</span>
+                    ? <span className="tr-etq bien" title="La diferencia es un movimiento de la MB51 del día (ver la columna MB51)">CUADRA</span>
                     : <span className={"tr-etq " + (f.estado === "CUADRA" ? "bien" : f.estado === "DIFERENCIA" ? "mal" : "ojo")}>{f.estado}</span>}</td>
                   {conMb51 && <td className={"mb-obs" + (explica.get(f.material)?.cuadra ? " si" : "")}>
                     {(() => {
