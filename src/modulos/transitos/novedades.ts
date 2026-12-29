@@ -45,5 +45,6 @@ export function manualAFila(m: NovManual, tipos: TipoNov[], causales: CausalNov[
   };
 }
 
-/** El estado que se muestra: el de tránsitos, o «A MANO» si el camión no viene en la ZLTIC. */
-export const estadoNov = (f: Pick<Transito, "estado" | "manual">) => f.manual ? "A MANO" : f.estado;
+/** El estado que se muestra: el de tránsitos; «SIN FACTURAR» si es un material agregado a mano que llegó sin estar en la
+ *  factura (facturado 0, p. ej. llegó en lugar de otro); «A MANO» si el camión no viene en la ZLTIC. */
+export const estadoNov = (f: Pick<Transito, "estado" | "manual" | "cantidad">) => f.manual ? (Number(f.cantidad) === 0 ? "SIN FACTURAR" : "A MANO") : f.estado;

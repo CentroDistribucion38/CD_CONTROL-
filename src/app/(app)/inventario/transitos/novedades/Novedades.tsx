@@ -7,7 +7,8 @@ import { createClient } from "@/lib/supabase/client";
 import { useAvisos } from "@/components/Aviso";
 import type { CausalNov, CentroTr, CorreoTr, MaterialTr, TipoNov, Transito } from "@/modulos/transitos/datos";
 import { diferenciaReal, enNovedades, estadoNov, horaCorta, manualAFila, type NovManual } from "@/modulos/transitos/novedades";
-import { CamionManual } from "./CamionManual";
+import { CamionManual, type OtroMaterial } from "./CamionManual";
+import { CorreoEntrega } from "./CorreoEntrega";
 import { ordenTransito } from "@/modulos/transitos/orden";
 import { FiltroExcel, type ValorFiltro } from "../FiltroExcel";
 
@@ -57,7 +58,7 @@ const FUENTE = "font-family:Calibri,'Segoe UI',Arial,sans-serif;font-size:10.5pt
 /* El estado con el rojo o verde suave del correo de tránsitos. */
 const ESTILO_ESTADO: Record<string, string> = {
   ATRASADO: "background:#FBDDE0;color:#B0001E", "A TIEMPO": "background:#DDF2E5;color:#0B6B3A", "SIN ETA": "background:#FFF1C7;color:#7A5B00",
-  "A MANO": "background:#FFF1C7;color:#7A5B00",
+  "A MANO": "background:#FFF1C7;color:#7A5B00", "SIN FACTURAR": "background:#FFF1C7;color:#7A5B00",
 };
 function htmlCorreo(filas: Transito[], saludo: string, texto: string) {
   const th = (t: string, al = "center") => `<th bgcolor="${AMB}" style="background:${AMB};color:${NEG};padding:6px 11px;${FUENTE};font-size:9.5pt;font-weight:bold;text-align:${al};border:1px solid ${NEG};white-space:nowrap">${esc(t)}</th>`;
@@ -112,16 +113,45 @@ export function Novedades({ filas: crudas, manuales, centros, materiales, tipos,
   const router = useRouter();
   /* Lo real que se va poniendo en esta pantalla (encima de lo que vino de la base). */
   const [reales, setReales] = useState<Map<string, number | null>>(new Map());
-  /* Lo de la ZLTIC (en su orden de siempre) y, al final, los camiones agregados a mano (en el orden en que se agregaron). */
-  const filas = useMemo(() => [
-    ...crudas.filter((f) => enNovedades(f, tipos, causales)).sort(ordenTransito),
+  /* Lo de la ZLTIC (en su orden de siempre). Lo agregado a mano con la MISMA entrega («llegó otro material») va justo
+     debajo de su entrega; los camiones que no salen en tránsitos, al final (en el orden en que se agregaron). */
+  const deZltic = useMemo(() => crudas.filter((f) => enNovedades(f, tipos, causales)).sort(ordenTransito), [crudas, tipos, causales]);
+  const filas = useMemo(() => {
+    const entregas = new Set(deZltic.map((f) => f.entrega));
+    const debajo = new Map<string, Transito[]>(), sueltos: Transito[] = [];
+    for (const m of manuales ?? []) {
+      const f = manualAFila(m, tipos, causales);
+      if (entregas.has(f.entrega)) debajo.set(f.entrega, [...(debajo.get(f.entrega) ?? []), f]); else sueltos.push(f);
+    }
+    const out: Transito[] = [];
+    deZltic.forEach((f, i) => {
+      out.push(f);
+      if (deZltic[i + 1]?.entrega !== f.entrega) out.push(...(debajo.get(f.entrega) ?? []));
+    });
+    return [...out, ...sueltos].map((f) => reales.has(llave(f)) ? { ...f, cantidad_real: reales.get(llave(f)) ?? null } : f);
+  }, [deZltic, manuales, tipos, causales, reales]);
+  /* EL CORREO DE UNA ENTREGA: de TODO tránsitos (no solo lo que sale aquí) y lo agregado a mano, con lo real puesto. */
+  const [correoEnt, setCorreoEnt] = useState<{ entrega: string | null } | null>(null);
+  const fuenteCorreo = useMemo(() => [
+    ...[...crudas].sort(ordenTransito),
     ...(manuales ?? []).map((m) => manualAFila(m, tipos, causales)),
   ].map((f) => reales.has(llave(f)) ? { ...f, cantidad_real: reales.get(llave(f)) ?? null } : f), [crudas, manuales, tipos, causales, reales]);
-  /* La ventana del camión a mano: nuevo (null) o el grupo que se corrige. */
-  const [camion, setCamion] = useState<{ grupo: string | null } | null>(null);
-  function abrirCamion(grupo: string | null) {
-    if (manuales === null) { avisar.mal("Falta correr en Supabase el SQL TR-novedades-a-mano.sql para agregar camiones a mano."); return }
-    setCamion({ grupo });
+  /* La ventana: camión a mano nuevo (grupo null), el grupo que se corrige, o «llegó otro material» de una entrega. */
+  const [camion, setCamion] = useState<{ grupo: string | null; otro?: OtroMaterial } | null>(null);
+  /** La cabecera y lo facturado de una entrega de tránsitos (para «llegó otro material»). */
+  function otroDe(entrega: string): OtroMaterial | undefined {
+    const fs = filas.filter((x) => x.entrega === entrega && !x.manual);
+    const f = fs[0];
+    if (!f) return undefined;
+    return { entrega, factura: f.factura, alm_origen: f.alm_origen, cd: f.cd, f_entrada: f.f_entrada, h_entrada: f.h_entrada, tipo_id: f.tipo_id, causal_id: f.causal_id,
+      facturados: fs.map((x) => ({ entrega: x.entrega, pos: x.pos, material: x.material, descripcion: x.descripcion, cantidad: x.cantidad, cantidad_real: x.cantidad_real ?? null })) };
+  }
+  function abrirCamion(grupo: string | null, entregaOtro?: string) {
+    if (manuales === null) { avisar.mal("Falta correr en Supabase el SQL TR-novedades-a-mano.sql para agregar a mano."); return }
+    /* Un grupo con la misma entrega de tránsitos y todo en facturado 0 es un «llegó otro material»: abre así para corregirlo. */
+    const g = grupo ? (manuales ?? []).filter((m) => m.grupo === grupo) : [];
+    const e = entregaOtro ?? (g.length && g.every((m) => Number(m.cantidad) === 0) ? (g[0].entrega ?? "").trim() : "");
+    setCamion({ grupo, otro: e ? otroDe(e) : undefined });
   }
 
   /* FILTROS COMO EN EXCEL (por columna) y una búsqueda. */
@@ -134,9 +164,16 @@ export function Novedades({ filas: crudas, manuales, centros, materiales, tipos,
   };
   const pasaColumnas = (f: Transito, menos?: string) =>
     Object.entries(colFiltros).every(([c, s]) => c === menos || s.has(COLS.find((x) => x.id === c)!.valor(f).trim()));
-  const visibles = useMemo(() => filas.filter((f) => pasaBusqueda(f) && pasaColumnas(f)),
+  /* «FALTAN POR REVISAR»: los renglones a los que todavía no se les puso lo que en realidad llegó (los nuevos). */
+  const [soloFaltan, setSoloFaltan] = useState(false);
+  const filtradas = useMemo(() => filas.filter((f) => pasaBusqueda(f) && pasaColumnas(f)),
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [filas, q, colFiltros]);
+  const porRevisar = useMemo(() => filtradas.filter((f) => f.cantidad_real == null), [filtradas]);
+  const visibles = soloFaltan && porRevisar.length ? porRevisar : filtradas;
+  useEffect(() => { if (!porRevisar.length) setSoloFaltan(false) }, [porRevisar.length]);
+  /* La ventana que avisa, antes de copiar o abrir el correo, qué falta por revisar. No deja enviar hasta revisarlos. */
+  const [avisoFaltan, setAvisoFaltan] = useState(false);
   const valoresDe = (col: string): ValorFiltro[] => {
     const c = COLS.find((x) => x.id === col)!;
     const m = new Map<string, number>();
@@ -173,6 +210,7 @@ export function Novedades({ filas: crudas, manuales, centros, materiales, tipos,
   const [copiado, setCopiado] = useState(false);
   function copiar() {
     if (!visibles.length) return;
+    if (porRevisar.length) { setAvisoFaltan(true); return }
     if (copiarHtml(htmlCorreo(visibles, correo.saludo ?? "", correo.texto_nov ?? ""))) {
       setCopiado(true); setTimeout(() => setCopiado(false), 1600);
       avisar.bien(`Tabla copiada (${visibles.length} renglones): pégala con Ctrl+V en el correo.`);
@@ -196,6 +234,7 @@ export function Novedades({ filas: crudas, manuales, centros, materiales, tipos,
   /** Un clic: copia la tabla, abre el correo (Para, CC y asunto) y baja el Excel para adjuntarlo. */
   function abrirOutlook() {
     if (!visibles.length) return;
+    if (porRevisar.length) { setAvisoFaltan(true); return }
     const copio = copiarHtml(`<div style="font-family:Calibri,'Segoe UI',Arial,sans-serif;color:#111">${htmlCorreo(visibles, correo.saludo ?? "", correo.texto_nov ?? "")}</div>`);
     const qs = [cc.length ? `cc=${cc.map(encodeURIComponent).join(";")}` : "", `subject=${encodeURIComponent(asunto)}`].filter(Boolean).join("&");
     window.location.href = `mailto:${para.map(encodeURIComponent).join(";")}?${qs}`;
@@ -221,6 +260,10 @@ export function Novedades({ filas: crudas, manuales, centros, materiales, tipos,
               <svg viewBox="0 0 24 24" aria-hidden><path d="M2 7h11v9H2zM13 10h4l3 3v3h-7" /><circle cx="6" cy="17.5" r="1.6" /><circle cx="16.5" cy="17.5" r="1.6" /><path d="M19 2v6M16 5h6" /></svg>
             </button>
           )}
+          <button type="button" className="tr-ico" onClick={() => setCorreoEnt({ entrega: null })}
+                  title="Correo de la novedad de una entrega: escoges la entrega y el verificador, y se arma la tabla" aria-label="Correo de la novedad de una entrega">
+            <svg viewBox="0 0 24 24" aria-hidden><rect x="3" y="5" width="13" height="10" /><path d="M3 6l6.5 5L16 6" /><path d="M14 19h7M17.5 15.5v7" /></svg>
+          </button>
           <button type="button" className="tr-ico" onClick={() => setConfig(true)} title="Qué sale aquí: tipos, causales y el correo" aria-label="Qué sale aquí: tipos, causales y el correo">
             <svg viewBox="0 0 24 24" aria-hidden><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><rect x="14" y="4" width="4" height="4" /><rect x="8" y="10" width="4" height="4" /><rect x="16" y="16" width="4" height="4" /></svg>
           </button>
@@ -247,6 +290,12 @@ export function Novedades({ filas: crudas, manuales, centros, materiales, tipos,
         <div className="nv-barra">
           <input type="search" className="nv-buscar" placeholder="Buscar entrega, factura, material, observación…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar" />
           {nFiltros > 0 && <button type="button" className="tr-mini" onClick={() => setColFiltros({})}>Quitar filtros ({nFiltros})</button>}
+          {porRevisar.length > 0 && (
+            <button type="button" className={"tr-mini nv-faltan-bt" + (soloFaltan ? " on" : "")} aria-pressed={soloFaltan} onClick={() => setSoloFaltan((x) => !x)}
+                    title="Los renglones que todavía no tienen la cantidad real (los nuevos)">
+              {soloFaltan ? "Ver todo" : `Faltan por revisar (${nf.format(porRevisar.length)})`}
+            </button>
+          )}
           <span className="nv-cuenta">{visibles.length === filas.length ? `${nf.format(filas.length)} renglones` : `${nf.format(visibles.length)} de ${nf.format(filas.length)} renglones`}</span>
         </div>
         {filtroAbierto && (
@@ -279,13 +328,23 @@ export function Novedades({ filas: crudas, manuales, centros, materiales, tipos,
                   const d = diferenciaReal(f);
                   const nueva = i === 0 || visibles[i - 1].entrega !== f.entrega;
                   return (
-                    <tr key={llave(f)} className={(nueva && i > 0 ? "nueva " : "") + (f.manual ? "nv-mano" : "")}>
+                    <tr key={llave(f)} className={(nueva && i > 0 ? "nueva " : "") + (f.manual ? "nv-mano" + (f.cantidad === 0 ? " nv-sinfac" : "") : "") + (f.cantidad_real == null ? " nv-falta" : "")}>
                       <td>
                         {f.manual && puedeEditar ? (
-                          <button type="button" className="nv-mano-bt" onClick={() => abrirCamion(f.manual!.grupo)} title="Corregir o quitar este camión agregado a mano">
-                            <b>{f.entrega}</b><small>A MANO · CORREGIR</small>
+                          <button type="button" className="nv-mano-bt" onClick={() => abrirCamion(f.manual!.grupo)}
+                                  title={f.cantidad === 0 ? "Corregir o quitar este material que llegó sin estar facturado" : "Corregir o quitar este camión agregado a mano"}>
+                            <b>{f.entrega}</b><small>{f.cantidad === 0 ? "LLEGÓ · CORREGIR" : "A MANO · CORREGIR"}</small>
                           </button>
                         ) : <b>{f.entrega}</b>}
+                        {/* EN LA PRIMERA FILA DE CADA ENTREGA DE TRÁNSITOS: «llegaron otros SKU por otras cantidades». */}
+                        {!f.manual && nueva && puedeEditar && (
+                          <button type="button" className="nv-otro-bt" onClick={() => abrirCamion(null, f.entrega)}
+                                  title="Llegaron otros materiales en lugar de lo facturado: agrégalos con la cantidad que llegó">＋ Llegó otro material</button>
+                        )}
+                        {!f.manual && nueva && (
+                          <button type="button" className="nv-otro-bt" onClick={() => setCorreoEnt({ entrega: f.entrega })}
+                                  title="Armar el correo de la novedad de esta entrega (con el verificador)">✉ Correo de la entrega</button>
+                        )}
                       </td>
                       <td>{f.factura}</td>
                       <td>{f.alm_origen}</td>
@@ -327,8 +386,36 @@ export function Novedades({ filas: crudas, manuales, centros, materiales, tipos,
       </section>
 
       {camion && <CamionManual tipos={tipos} causales={causales} centros={centros} materiales={materiales} hoy={hoy} avisar={avisar}
-                                inicial={camion.grupo ? (manuales ?? []).filter((m) => m.grupo === camion.grupo) : undefined}
+                                inicial={camion.grupo ? (manuales ?? []).filter((m) => m.grupo === camion.grupo) : undefined} otro={camion.otro}
                                 cerrar={(cambio) => { setCamion(null); if (cambio) router.refresh() }} />}
+      {avisoFaltan && (
+        <div className="cf-velo" role="dialog" aria-modal="true" aria-labelledby="nv-fa-t" onClick={(e) => { if (e.target === e.currentTarget) setAvisoFaltan(false) }}>
+          <div className="cf-caja nv-faltan">
+            <h2 id="nv-fa-t">Te faltan {nf.format(porRevisar.length)} {porRevisar.length === 1 ? "renglón" : "renglones"} por revisar</h2>
+            <div className="cf-dice">Antes de enviar el correo ponle a cada uno lo que en realidad llegó (0 si no llegó). Son los nuevos, sin cantidad real:</div>
+            <div className="nv-faltan-lista">
+              <table>
+                <thead><tr><th>NoENTREGA</th><th>Material</th><th>Descripción</th><th className="n">Facturado</th><th>Tipo · causal</th></tr></thead>
+                <tbody>
+                  {porRevisar.map((f) => (
+                    <tr key={llave(f)}><td><b>{f.entrega}</b></td><td><b>{f.material}</b></td><td>{f.descripcion}</td><td className="n">{nf.format(f.cantidad)}</td>
+                      <td>{[f.tipo, f.causal].filter(Boolean).join(" · ")}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="cf-botones">
+              <button type="button" className="cf-btn plano" onClick={() => setAvisoFaltan(false)}>Cerrar</button>
+              <button type="button" className="cf-btn" onClick={() => {
+                setAvisoFaltan(false); setSoloFaltan(true);
+                setTimeout(() => { const el = document.querySelector<HTMLInputElement>('input.nv-in[data-fila="0"]'); el?.focus(); el?.select() }, 60);
+              }}>Revisarlos ahora</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {correoEnt && <CorreoEntrega fuente={fuenteCorreo} entregaInicial={correoEnt.entrega} correo={correo} hoy={hoy} puedeEditar={puedeEditar}
+                                   copiar={copiarHtml} guardarReal={guardarReal} cerrar={() => setCorreoEnt(null)} avisar={avisar} />}
       {config && <Config tipos={tipos} causales={causales} correo={correo} puedeConfigurar={puedeConfigurar}
                          cerrar={(cambio) => { setConfig(false); if (cambio) router.refresh() }} avisar={avisar} />}
     </>
