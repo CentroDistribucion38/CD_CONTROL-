@@ -164,7 +164,7 @@ function agregarHojasAjustes(wb: ExcelJS.Workbook, d: InsumosLibroAjustes) {
     const nota = h.getCell(ult + 3, 1);
     nota.value = "Cantidad en las unidades de cada Cuadre SAP (envase en unidades, cajas plásticas en cajas). «Efecto en SAP de AG22»: − lo que salió de AG22, + lo que entró. «Entra al análisis» = No para producto y cajas plásticas (ya cuadran en el Cuadre SAP de su almacén).";
     h.mergeCells(ult + 3, 1, ult + 3, cols.length); nota.font = letra(9, GRIS, false, true); nota.alignment = { wrapText: true, vertical: "top", indent: 1 }; h.getRow(ult + 3).height = 30;
-    h.views = [{ state: "frozen", ySplit: 7, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, printTitlesRow: "7:7" };
   }
 
@@ -189,7 +189,7 @@ function agregarHojasAjustes(wb: ExcelJS.Workbook, d: InsumosLibroAjustes) {
       total(h, ult + 1, cols.length, "TOTAL (lo filtrado)", { 8: { desde: 8, hasta: ult, valor: ds.reduce((t, m) => t + (m.queda ?? 0), 0), fmt: SIG } });
       h.autoFilter = `A7:I${ult}`;
     } else { const x = h.getCell(8, 1); x.value = "Ningún almacén quedó con descuadre ese día."; x.font = letra(10, VERDE, true) }
-    h.views = [{ state: "frozen", ySplit: 7, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, printTitlesRow: "7:7" };
   }
 
@@ -276,7 +276,7 @@ function agregarHojasAjustes(wb: ExcelJS.Workbook, d: InsumosLibroAjustes) {
       9: { desde: 8, hasta: ult, valor: sum(xs, (f) => f.ajuste), fmt: SIG },
     });
     if (xs.length) h.autoFilter = `A7:K${ult}`;
-    h.views = [{ state: "frozen", ySplit: 7, xSplit: 2, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, printTitlesRow: "7:7" };
   };
   hojaLista("Ajustes", "Todos los códigos", TINTA, A, "No hay análisis guardado.");
@@ -424,7 +424,7 @@ export async function armarLibroAnalisis(d: InsumosLibroAnalisis): Promise<Array
     const nota = h.getCell(n, 1);
     nota.value = `${OL ? "En unidades. Lo que contó el operador NO suma: es para comparar con el conteo de Bavaria." : "En unidades; cajas plásticas y estibas por unidad."} Diferencia = CONTEO − SAP. De dónde sale cada cifra: hoja «Base» (y «Detalle» para lo que se ajusta).${d.noEntran.length ? ` No entran: ${d.noEntran.join(", ")}.` : ""}`;
     h.mergeCells(n, 1, n, cols.length); nota.font = letra(9, GRIS, false, true); nota.alignment = { wrapText: true, vertical: "top", indent: 1 }; h.getRow(n).height = 30;
-    h.views = [{ state: "frozen", ySplit: 10, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     h.pageSetup = { orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, printTitlesRow: "10:10" };
   }
 
@@ -447,7 +447,7 @@ export async function armarLibroAnalisis(d: InsumosLibroAnalisis): Promise<Array
     const ult = 7 + base.length;
     total(h, ult + 1, cols.length, "TOTAL (lo filtrado) · filtra por Lado para ver SAP o CONTEO", { 6: { desde: 8, hasta: ult, valor: base.reduce((t, v) => t + (Number(v[5]) || 0), 0), fmt: NUM } });
     if (base.length) h.autoFilter = `A7:F${ult}`;
-    h.views = [{ state: "frozen", ySplit: 7, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     h.pageSetup = { orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, printTitlesRow: "7:7" };
   }
 
@@ -465,7 +465,7 @@ export async function armarLibroAnalisis(d: InsumosLibroAnalisis): Promise<Array
       total(h, ult + 1, cols.length, "TOTAL (lo filtrado) · filtra por Código o Ubicación", { 5: { desde: 8, hasta: ult, valor: ub.reduce((t, v) => t + (Number(v[4]) || 0), 0), fmt: NUM } });
       h.autoFilter = `A7:E${ult}`;
     }
-    h.views = [{ state: "frozen", ySplit: 7, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     h.pageSetup = { orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, printTitlesRow: "7:7" };
   }
 
@@ -522,7 +522,7 @@ export async function armarLibroHistorico(dias: DiaLibro[], detalle: FilaLibroHi
       8: { desde: 8, hasta: ult, valor: dias.reduce((t, x) => t + x.neto, 0), fmt: SIG },
     });
     if (xs.length) h.autoFilter = `A7:N${ult}`;
-    h.views = [{ state: "frozen", ySplit: 7, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
   }
   {
@@ -544,7 +544,7 @@ export async function armarLibroHistorico(dias: DiaLibro[], detalle: FilaLibroHi
       9: { desde: 8, hasta: ult, valor: xs.reduce((t, f) => t + f.ajuste, 0), fmt: SIG },
     });
     if (xs.length) h.autoFilter = `A7:K${ult}`;
-    h.views = [{ state: "frozen", ySplit: 7, xSplit: 3, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
   }
   {
     /* LA MATRIZ: cada código en una fila, cada día en una columna, el ajuste en la celda. Se ve qué código
@@ -564,7 +564,7 @@ export async function armarLibroHistorico(dias: DiaLibro[], detalle: FilaLibroHi
       vals.forEach((x, k) => { if (x) { const cel = r.getCell(4 + k); cel.fill = relleno(x > 0 ? VERDE_F : ROJO_F); cel.font = letra(9, x > 0 ? VERDE : ROJO, true) } });
       r.getCell(4 + fechas.length).font = letra(10, tot > 0 ? VERDE : tot < 0 ? ROJO : GRIS, true);
     });
-    h.views = [{ state: "frozen", ySplit: 7, xSplit: 3, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
   }
   ponerLogos(wb, logo);
   return wb.xlsx.writeBuffer() as Promise<ArrayBuffer>;
@@ -644,7 +644,7 @@ export async function armarLibroFinal(d: InsumosLibroAjustes & { finalEn: string
       if (i >= 3 && i <= 9) x.numFmt = [4, 5, 8, 9].includes(i) ? SIG : NUM;
     });
     if (!xs.length) { const x = h.getCell(11, 1); x.value = "Nada pendiente: todo cuadra."; x.font = letra(10, VERDE, true) }
-    h.views = [{ state: "frozen", ySplit: 10, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, printTitlesRow: "10:10" };
   };
   hoja("Análisis final", "Análisis final", BANDA, F, true);
@@ -698,7 +698,7 @@ export async function armarLibroValor(d: { fechaLarga: string; guardadoEn: strin
     12: { desde: 11, hasta: ult, valor: sum((f) => f.difFinal), fmt: SIG }, 13: { desde: 11, hasta: ult, valor: sum((f) => f.vFinal), fmt: PES },
   });
   if (xs.length) h.autoFilter = `A10:N${ult}`;
-  h.views = [{ state: "frozen", ySplit: 10, xSplit: 2, showGridLines: false }];
+  h.views = [{ showGridLines: false }];
   h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, printTitlesRow: "10:10" };
   ponerLogos(wb, logo);
   return wb.xlsx.writeBuffer() as Promise<ArrayBuffer>;
@@ -762,7 +762,7 @@ export async function armarLibroComparar(d: InsumosLibroComparar): Promise<Array
     total(h, Math.max(12, ult + 1), cols.length, "TOTAL (lo filtrado)", sumas);
   }
   if (d.filas.length) h.autoFilter = { from: { row: 10, column: 1 }, to: { row: ult, column: cols.length } };
-  h.views = [{ state: "frozen", ySplit: 10, xSplit: 3, showGridLines: false }];
+  h.views = [{ showGridLines: false }];
   h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, printTitlesRow: "10:10" };
   ponerLogos(wb, logo);
   return wb.xlsx.writeBuffer() as Promise<ArrayBuffer>;

@@ -285,7 +285,7 @@ export async function armarLibroRevisionAi(d: InsumosRevisionAi): Promise<ArrayB
     }
     const ci = tot.getCell(15); ci.value = { formula: `IFERROR(M${ult + 1}/L${ult + 1},0)`, result: indice }; ci.numFmt = PCT; ci.alignment = { horizontal: "right", vertical: "middle" };
     h.autoFilter = `A8:${col(N)}${Math.max(9, ult)}`;
-    h.views = [{ state: "frozen", xSplit: 4, ySplit: 8, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, printTitlesRow: "8:8" };
   }
 
@@ -344,7 +344,7 @@ export async function armarLibroRevisionAi(d: InsumosRevisionAi): Promise<ArrayB
       const cel = pr.getCell(c); cel.value = { formula: `IFERROR(${col(c)}${ult + 1}/$E$${ult + 1},0)` }; cel.numFmt = PCT; cel.font = letra(9, GRIS, false, true); cel.alignment = { horizontal: "center" };
     }
     h.autoFilter = `A8:${col(N)}${Math.max(9, ult)}`;
-    h.views = [{ state: "frozen", xSplit: 3, ySplit: 8, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, printTitlesRow: "8:8" };
   }
 
@@ -400,7 +400,7 @@ export async function armarLibroRevisionAi(d: InsumosRevisionAi): Promise<ArrayB
         h.addImage(id, { tl: { col: 3 + 0.04, row: fila - 1 + 0.04 } as ExcelJS.Anchor, ext: { width: Math.round(foto.ancho * esc), height: Math.round(foto.alto * esc) }, editAs: "oneCell" });
       }
     });
-    h.views = [{ state: "frozen", ySplit: 8, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
   }
 

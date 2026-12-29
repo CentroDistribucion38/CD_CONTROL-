@@ -64,7 +64,7 @@ export async function GET(req: Request) {
 
   const wb = new ExcelJS.Workbook();
   wb.creator = "CONTROL · Vertimiento"; wb.created = new Date();
-  const ws = wb.addWorksheet(tipo === "baja" ? "Baja" : "Inventario", { views: [{ state: "frozen", ySplit: ENC, showGridLines: false }], properties: { tabColor: { argb: AMARILLO } } });
+  const ws = wb.addWorksheet(tipo === "baja" ? "Baja" : "Inventario", { views: [{ showGridLines: false }], properties: { tabColor: { argb: AMARILLO } } });
   ws.columns = COLS.map((c) => ({ width: c.w }));
 
   ws.mergeCells(1, 1, 1, n);

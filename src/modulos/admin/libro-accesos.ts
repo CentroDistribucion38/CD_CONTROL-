@@ -286,7 +286,7 @@ export async function armarUsuarios(o: {
       "«Provisional» es la que se le dio y aún no ha cambiado; «Propia» la cambió ella. Si alguien necesita una, usa «Nueva clave» en la pantalla Usuarios.";
     n.font = letra(9, P.GRIS, false, { italic: true });
   }
-  h.views = [{ state: "frozen", ySplit: F0, xSplit: comp ? 2 : 0, showGridLines: false }];
+  h.views = [{ showGridLines: false }];
   h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${F0}:${F0}`, horizontalCentered: true };
 
   if (comp) {
@@ -330,7 +330,7 @@ export async function armarUsuarios(o: {
         c.alignment = { horizontal: "center", vertical: "middle" }; c.border = raya;
       });
     });
-    M.views = [{ state: "frozen", ySplit: 7, xSplit: 3, showGridLines: false }];
+    M.views = [{ showGridLines: false }];
     M.autoFilter = { from: { row: 6, column: 2 }, to: { row: 6 + Math.max(comp.acceso.length, 1) + 1, column: 3 + nP } };
     M.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "6:7" };
 
@@ -353,7 +353,7 @@ export async function armarUsuarios(o: {
       rr.font = letra(9.5, res === "Le abre" ? "FF0B5D2E" : res === "Le cierra" ? "FFA30D25" : P.GRIS, true);
     });
     if (!comp.aMano.length) { const c = A.getCell(7, 2); c.value = "Nadie tiene permisos puestos a mano: todos entran solo por su rol."; c.font = letra(10, P.GRIS, false, { italic: true }) }
-    A.views = [{ state: "frozen", ySplit: 6, showGridLines: false }];
+    A.views = [{ showGridLines: false }];
     A.autoFilter = { from: { row: 6, column: 2 }, to: { row: 6 + Math.max(comp.aMano.length, 1), column: 8 } };
     A.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
 
@@ -375,7 +375,7 @@ export async function armarUsuarios(o: {
       r.getCell(2).numFmt = "dd/mm/yyyy hh:mm";
     });
     if (!comp.historial.length) { const c = H.getCell(7, 2); c.value = "Todavía no hay movimientos (o falta correr el SQL del historial)."; c.font = letra(10, P.GRIS, false, { italic: true }) }
-    H.views = [{ state: "frozen", ySplit: 6, showGridLines: false }];
+    H.views = [{ showGridLines: false }];
     H.autoFilter = { from: { row: 6, column: 2 }, to: { row: 6 + Math.max(comp.historial.length, 1), column: 7 } };
     H.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "6:6" };
   }
@@ -399,7 +399,7 @@ export async function armarUsuarios(o: {
       });
     r.getCell(2).fill = relleno("FF" + rc.fondo); r.getCell(2).font = letra(9.5, "FF" + rc.letra, true);
   });
-  R.views = [{ state: "frozen", ySplit: 6, showGridLines: false }];
+  R.views = [{ showGridLines: false }];
   R.pageSetup = { orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
   return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
 }

@@ -47,7 +47,7 @@ export async function armarVistaXlsx(e: EntradaVista): Promise<Blob> {
     return { width: Math.max(8, Math.min(40, mayor + 3)) };
   });
 
-  h.views = [{ state: "frozen", xSplit: 0, ySplit: 6, showGridLines: false }];
+  h.views = [{ showGridLines: false }];
   h.getRow(1).height = 6;
   for (let c = 1; c <= n; c++) h.getRow(1).getCell(c).fill = relleno(BANDA);
   h.getRow(2).height = 8; h.getRow(3).height = 26; h.getRow(4).height = 16; h.getRow(5).height = 8;

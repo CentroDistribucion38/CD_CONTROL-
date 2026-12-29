@@ -548,7 +548,7 @@ export async function armarLibroRoturas(d: InsumosRoturas): Promise<ArrayBuffer>
     /* Las columnas de ayuda del Tablero van ocultas (se pueden mostrar). */
     COLS.forEach((c, i) => { if (c.oculta) h.getColumn(i + 1).hidden = true });
     h.autoFilter = `A8:${col(N)}${Math.max(9, ult)}`;
-    h.views = [{ state: "frozen", xSplit: 1, ySplit: 8, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, printTitlesRow: "7:8" };
   }
 
@@ -628,7 +628,7 @@ export async function armarLibroRoturas(d: InsumosRoturas): Promise<ArrayBuffer>
       h.getRow(f).height = Math.min(120, 18 + Math.floor(sinFoto.length / 14) * 14);
       f++;
     }
-    h.views = [{ state: "frozen", ySplit: 8, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
   }
 
@@ -656,7 +656,7 @@ export async function armarLibroRoturas(d: InsumosRoturas): Promise<ArrayBuffer>
       });
     });
     h.autoFilter = `A8:G${8 + Math.max(1, nMaestro)}`;
-    h.views = [{ state: "frozen", ySplit: 8, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
   }
 
   const buf = (await wb.xlsx.writeBuffer()) as ArrayBuffer;

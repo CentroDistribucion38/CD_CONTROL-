@@ -83,7 +83,7 @@ function hojaSitio(wb: ExcelJS.Workbook, r: SitioResultado, fecha: string, nombr
   const L: Record<string, string> = {};
   cols.forEach((c, i) => { L[c.k] = letra(i + 1) });
   const n = cols.length;
-  const ws = wb.addWorksheet(nombre, { views: [{ state: "frozen", xSplit: 2, ySplit: 4, showGridLines: false }], properties: { tabColor: { argb: r.revisar ? ROJO : AMARILLO } } });
+  const ws = wb.addWorksheet(nombre, { views: [{ showGridLines: false }], properties: { tabColor: { argb: r.revisar ? ROJO : AMARILLO } } });
   ws.columns = cols.map((c) => ({ width: c.w }));
   banda(ws, n, `${r.sitio.nombre} · ayer + bajas = hoy`,
     `Control del ${fechaLarga(fecha)}. «Ayer» = ${r.diaAyer ? "el último día anterior con registros (" + fechaLarga(r.diaAyer) + ")" : "no hay un día anterior"}. ` +
@@ -269,7 +269,7 @@ export function construirLibroCuadre(c: Cuadre): ExcelJS.Workbook {
   for (const h of hojas) hojaSitio(wb, h.r, c.fecha, h.nombre);
 
   // ---- BAJAS DEL DÍA ----
-  const wb2 = wb.addWorksheet("Bajas del día", { views: [{ state: "frozen", ySplit: 4, showGridLines: false }] });
+  const wb2 = wb.addWorksheet("Bajas del día", { views: [{ showGridLines: false }] });
   const HB = ["Tabla de Control", "Material", "Descripción", "Texto", "Va a", "Unidades", "Estibas", "Documento", "Fecha SAP"];
   wb2.columns = [24, 12, 34, 30, 16, 12, 11, 16, 13].map((w) => ({ width: w }));
   banda(wb2, HB.length, `Bajas registradas · Control del ${fechaLarga(c.fecha)}`, `${c.bajas.length} fila${c.bajas.length === 1 ? "" : "s"} tal como están en «Bajas registradas».`);

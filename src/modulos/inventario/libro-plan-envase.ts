@@ -71,7 +71,7 @@ export async function armarPlanEnvase(o: {
   const tt = H.getCell(r, 13); num(tt, "#,##0", true); tt.value = { formula: `SUM(M${ini}:M${fin})`, result: v.total }; tt.border = { top: { style: "medium", color: { argb: P.TINTA } } };
   H.getRow(r + 2).getCell(2).value = "Estibas = unidades ÷ referencia ÷ cajas por estiba del Maestro. El día cuenta cuando se envasa (T1 0–8 h · T2 8–16 h · T3 16–24 h).";
   H.getRow(r + 2).getCell(2).font = letra(9, P.GRIS);
-  H.views = [{ showGridLines: false, state: "frozen", xSplit: 4, ySplit: 7 }];
+  H.views = [{ showGridLines: false}];
   };
   hojaDia("Estibas por día", "estibas", v);
   for (const x of o.otras ?? []) hojaDia(x.nombre, x.unidad, x.vista);
@@ -92,7 +92,7 @@ export async function armarPlanEnvase(o: {
   }
   tx(L.getCell(r, 2), true); L.getCell(r, 2).value = "Total";
   for (let k = 0; k < 8; k++) { const c = L.getCell(r, 3 + k); num(c, "#,##0;-#,##0;\"·\"", true); c.value = { formula: `SUM(${col(3 + k)}${li}:${col(3 + k)}${r - 1})`, result: k < 7 ? v.porDia[v.dias[k]] ?? 0 : v.total }; c.border = { top: { style: "medium", color: { argb: P.TINTA } } } }
-  L.views = [{ showGridLines: false, state: "frozen", xSplit: 2, ySplit: 7 }];
+  L.views = [{ showGridLines: false}];
 
   /* ───── Bloques ───── */
   const B = wb.addWorksheet("Bloques", { properties: { tabColor: { argb: P.BANDA } } });
@@ -119,7 +119,7 @@ export async function armarPlanEnvase(o: {
     num(B.getCell(r, 12), "#,##0.0"); B.getCell(r, 12).value = est == null ? "—" : est;
     r++;
   }
-  B.views = [{ showGridLines: false, state: "frozen", ySplit: 7 }];
+  B.views = [{ showGridLines: false}];
 
   /* ───── Cuadre ───── */
   const C = wb.addWorksheet("Cuadre", { properties: { tabColor: { argb: P.BANDA } } });
@@ -139,7 +139,7 @@ export async function armarPlanEnvase(o: {
     num(C.getCell(r, 9), "#,##0.0", true); C.getCell(r, 9).value = f.cpe && f.referencia ? { formula: `G${r}/H${r}`, result: f.estibas ?? 0 } : "—";
     r++;
   }
-  C.views = [{ showGridLines: false, state: "frozen", ySplit: 7 }];
+  C.views = [{ showGridLines: false}];
 
   return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
 }

@@ -192,7 +192,7 @@ export async function armarLibroPet(d: InsumosLibroPet): Promise<ArrayBuffer> {
       const x = P.getCell(c); x.value = { formula: `IFERROR(${L(c)}${r}/${L(cT)}${r},0)`, result: tot ? (c === cT ? 1 : porFmt[c - cF].q / tot) : 0 };
       x.numFmt = "0.0%"; x.font = letra(9, GRIS, true); x.alignment = { horizontal: "right" };
     }
-    h.views = [{ state: "frozen", xSplit: 0, ySplit: H, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     impresion(h, `${H}:${H}`, `PET por formato · ${periodo}`);
   }
 
@@ -227,7 +227,7 @@ export async function armarLibroPet(d: InsumosLibroPet): Promise<ArrayBuffer> {
     T.getCell(6).value = { formula: `SUBTOTAL(109,F${H + 1}:F${r - 1})`, result: tot }; T.getCell(6).numFmt = N;
     T.getCell(7).value = 1; T.getCell(7).numFmt = "0.0%";
     h.autoFilter = { from: { row: H, column: 1 }, to: { row: r - 1, column: ancho } };
-    h.views = [{ state: "frozen", ySplit: H, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     impresion(h, `${H}:${H}`, `PET por SKU · ${periodo}`);
   }
 
@@ -330,7 +330,7 @@ export async function armarLibroPet(d: InsumosLibroPet): Promise<ArrayBuffer> {
       c.value = "Entran los últimos 7 días ya cerrados con PET (hoy no, porque no ha cerrado) en los que casi todos los Vhs (80 % o más) traen el formato. Los días sin PET no bajan el promedio. Es la misma cuenta de PET › Programar.";
       c.font = letra(9, GRIS, false, true); c.alignment = { indent: 1, wrapText: true }; h.getRow(nota).height = 28;
     }
-    h.views = [{ state: "frozen", xSplit: 1, ySplit: 5, showGridLines: false }];
+    h.views = [{ showGridLines: false }];
     impresion(h, "1:5", `PET promedios · ${rango}`);
   }
 

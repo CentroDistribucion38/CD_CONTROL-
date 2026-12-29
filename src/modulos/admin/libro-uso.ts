@@ -98,7 +98,7 @@ export async function armarUso(o: {
   });
   const fin = F0 + ps.length;
   h.autoFilter = { from: { row: F0, column: 2 }, to: { row: F0, column: 10 } };
-  h.views = [{ showGridLines: false, state: "frozen", ySplit: F0 }];
+  h.views = [{ showGridLines: false}];
   const N0 = fin + 2;
   const notas = ["CÓMO LEERLO",
     "• Visitas: cada pantalla que la persona abrió. Días con uso: en cuántos días del periodo entró al menos una vez (día de Colombia).",
@@ -132,7 +132,7 @@ export async function armarUso(o: {
   });
   celda(hm, fT, 4 + mods.length, totVis, 0, { der: true, bold: true });
   for (let c = 2; c <= 4 + mods.length; c++) { const x = hm.getCell(fT, c); x.fill = relleno(P.PAGINA); x.border = { top: { style: "medium", color: { argb: P.TINTA } } } }
-  hm.views = [{ showGridLines: false, state: "frozen", xSplit: 3, ySplit: FM }];
+  hm.views = [{ showGridLines: false}];
 
   /* ---------- POR DÍA ---------- */
   const hd = wb.addWorksheet("Por día", { properties: { tabColor: { argb: P.SUAVE } } });
@@ -154,7 +154,7 @@ export async function armarUso(o: {
     const l1 = hd.getColumn(4).letter, l2 = hd.getColumn(3 + dias.length).letter;
     celda(hd, f, 4 + dias.length, dias.length ? { formula: `SUM(${l1}${f}:${l2}${f})`, result: num(p.minutos) } : 0, i, { der: true, bold: true, fmt: "0.0" });
   });
-  hd.views = [{ showGridLines: false, state: "frozen", xSplit: 3, ySplit: FM }];
+  hd.views = [{ showGridLines: false}];
 
   /* ---------- PANTALLAS ---------- */
   const hp = wb.addWorksheet("Pantallas", { properties: { tabColor: { argb: P.SUAVE } } });
@@ -172,7 +172,7 @@ export async function armarUso(o: {
     celda(hp, f, 8, new Date(x.ultima), i, { fmt: "dd/mm/yyyy hh:mm" });
   });
   if (filas.length) hp.autoFilter = { from: { row: FM, column: 2 }, to: { row: FM, column: 8 } };
-  hp.views = [{ showGridLines: false, state: "frozen", ySplit: FM }];
+  hp.views = [{ showGridLines: false}];
 
   return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
 }

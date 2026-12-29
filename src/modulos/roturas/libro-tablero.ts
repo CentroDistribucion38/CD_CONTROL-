@@ -299,7 +299,7 @@ export function armarTablero(wb: ExcelJS.Workbook, E: Estilos, d: {
     });
   });
 
-  h.views = [{ showGridLines: false, state: "frozen", ySplit: 10 }];
+  h.views = [{ showGridLines: false}];
   h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
   return { graficas, hojas: { tablero: h, calc } };
 }

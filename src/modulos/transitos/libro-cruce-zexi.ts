@@ -85,7 +85,7 @@ function detalle(wb: ExcelJS.Workbook, nombre: string, color: string, titulo: st
     }
   }
   h.autoFilter = { from: { row: 8, column: 1 }, to: { row: Math.max(9, ult), column: cols.length } };
-  h.views = [{ state: "frozen", ySplit: 8, xSplit: 2, showGridLines: false }];
+  h.views = [{ showGridLines: false }];
   h.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, printTitlesRow: "8:8" };
   return { h, ult };
 }
