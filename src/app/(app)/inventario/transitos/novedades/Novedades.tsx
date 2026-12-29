@@ -11,6 +11,7 @@ import { CamionManual, type OtroMaterial } from "./CamionManual";
 import { CorreoEntrega } from "./CorreoEntrega";
 import { ordenTransito } from "@/modulos/transitos/orden";
 import { FiltroExcel, type ValorFiltro } from "../FiltroExcel";
+import { Selector, type OpcionSel } from "@/components/Selector";
 
 /**
  * TRÁNSITOS · NOVEDADES — lo pendiente de ingreso y de facturación (troque, faltante, sobrante…) en una sola tabla,
@@ -156,11 +157,21 @@ export function Novedades({ filas: crudas, manuales, centros, materiales, recibo
     setCamion({ grupo, otro: e ? otroDe(e) : undefined });
   }
 
-  /* FILTROS COMO EN EXCEL (por columna) y una búsqueda. */
+  /* FILTROS COMO EN EXCEL (por columna), una búsqueda y, ARRIBA, EL ORIGEN: «que mejor el filtro esté arriba». Con un origen
+     puesto, la tabla, las cuentas, el Excel y el correo son solo de ese origen. */
   const [q, setQ] = useState("");
+  const [fOrigen, setFOrigen] = useState("");
+  const origenFila = (f: Transito) => (f.cd ?? f.alm_origen ?? "").trim();
+  const opOrigen: OpcionSel[] = useMemo(() => {
+    const m = new Map<string, Set<string>>();
+    for (const f of filas) { const o = origenFila(f); if (o) m.set(o, (m.get(o) ?? new Set()).add(f.entrega)) }
+    return [{ valor: "", etiqueta: "Todos los orígenes" },
+      ...[...m].sort((a, b) => a[0].localeCompare(b[0], "es")).map(([o, s]) => ({ valor: o, etiqueta: o, nota: `${s.size} entrega${s.size === 1 ? "" : "s"}` }))];
+  }, [filas]);
   const [colFiltros, setColFiltros] = useState<Record<string, Set<string>>>({});
   const [filtroAbierto, setFiltroAbierto] = useState<{ col: string; ancla: HTMLElement } | null>(null);
   const pasaBusqueda = (f: Transito) => {
+    if (fOrigen && origenFila(f) !== fOrigen) return false;
     const t = sinTilde(q.trim());
     return !t || sinTilde(`${f.entrega} ${f.factura ?? ""} ${f.alm_origen ?? ""} ${f.cd ?? ""} ${f.material} ${f.descripcion ?? ""} ${f.tipo ?? ""} ${f.causal ?? ""} ${f.observacion ?? ""}`).includes(t);
   };
@@ -170,7 +181,7 @@ export function Novedades({ filas: crudas, manuales, centros, materiales, recibo
   const [soloFaltan, setSoloFaltan] = useState(false);
   const filtradas = useMemo(() => filas.filter((f) => pasaBusqueda(f) && pasaColumnas(f)),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [filas, q, colFiltros]);
+  [filas, q, colFiltros, fOrigen]);
   const porRevisar = useMemo(() => filtradas.filter((f) => f.cantidad_real == null), [filtradas]);
   const visibles = soloFaltan && porRevisar.length ? porRevisar : filtradas;
   useEffect(() => { if (!porRevisar.length) setSoloFaltan(false) }, [porRevisar.length]);
@@ -290,7 +301,14 @@ export function Novedades({ filas: crudas, manuales, centros, materiales, recibo
 
       <section className="tr-caja nv-caja">
         <div className="nv-barra">
+          <div className={"nv-origen" + (fOrigen ? " on" : "")}>
+            <Selector valor={fOrigen} onCambiar={setFOrigen} opciones={opOrigen} vacio="Todos los orígenes" ariaLabel="Filtrar por origen" buscar />
+          </div>
           <input type="search" className="nv-buscar" placeholder="Buscar entrega, factura, material, observación…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar" />
+          {fOrigen && (
+            <button type="button" className="tr-mini nv-origen-correo" onClick={() => setCorreoEnt({ entrega: null })}
+                    title={`Armar el correo con las entregas de ${fOrigen}`}>✉ Correo de {fOrigen}</button>
+          )}
           {nFiltros > 0 && <button type="button" className="tr-mini" onClick={() => setColFiltros({})}>Quitar filtros ({nFiltros})</button>}
           {porRevisar.length > 0 && (
             <button type="button" className={"tr-mini nv-faltan-bt" + (soloFaltan ? " on" : "")} aria-pressed={soloFaltan} onClick={() => setSoloFaltan((x) => !x)}
@@ -417,7 +435,7 @@ export function Novedades({ filas: crudas, manuales, centros, materiales, recibo
         </div>
       )}
       {correoEnt && <CorreoEntrega fuente={fuenteCorreo} enNovedades={new Set(filas.map((f) => f.entrega))} entregaInicial={correoEnt.entrega}
-                                   origenInicial={colFiltros.cd?.size === 1 ? [...colFiltros.cd][0] || null : null} correo={correo} hoy={hoy} puedeEditar={puedeEditar}
+                                   origenInicial={fOrigen || (colFiltros.cd?.size === 1 ? [...colFiltros.cd][0] || null : null)} correo={correo} hoy={hoy} puedeEditar={puedeEditar}
                                    copiar={copiarHtml} guardarReal={guardarReal} cerrar={() => setCorreoEnt(null)} avisar={avisar} />}
       {config && <Config tipos={tipos} causales={causales} correo={correo} puedeConfigurar={puedeConfigurar}
                          cerrar={(cambio) => { setConfig(false); if (cambio) router.refresh() }} avisar={avisar} />}
