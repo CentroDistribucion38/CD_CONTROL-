@@ -70,11 +70,11 @@ export function svgParetoV(items: Barra[], o: { ancho: number; alto?: number; un
     const y = Y(v).toFixed(1);
     out += `<line x1="${IZQ}" x2="${W - DER}" y1="${y}" y2="${y}" stroke="${v === 0 ? GRIS2 : LINEA}" stroke-width="1"/>`
       + `<text x="${IZQ - 6}" y="${y}" dominant-baseline="central" text-anchor="end" font-size="10.5" fill="${GRIS}">${nf.format(Math.round((total * v) / 100))}</text>`
-      + `<text x="${W - DER + 6}" y="${y}" dominant-baseline="central" text-anchor="start" font-size="10.5" fill="${ORO}">${v} %</text>`;
+      + `<text x="${W - DER + 6}" y="${y}" dominant-baseline="central" text-anchor="start" font-size="10.5" fill="${GRIS}">${v} %</text>`;
   }
-  out += `<line x1="${IZQ}" x2="${IZQ}" y1="${ARR}" y2="${y0}" stroke="${GRIS2}" stroke-width="1"/><line x1="${W - DER}" x2="${W - DER}" y1="${ARR}" y2="${y0}" stroke="${GRIS2}" stroke-width="1"/>`;
+  out += `<line x1="${IZQ}" x2="${IZQ}" y1="${ARR}" y2="${y0}" stroke="${GRIS2}" stroke-width="1"/><line x1="${W - DER}" x2="${W - DER}" y1="${ARR}" y2="${y0}" stroke="${GRIS2}" stroke-width="1"/>`; /* los dos ejes del mismo gris */
   out += `<text x="${IZQ - 6}" y="${ARR - 12}" text-anchor="end" font-size="9.5" font-weight="700" letter-spacing=".06em" fill="${GRIS}">CANT.</text>`
-    + `<text x="${W - DER + 6}" y="${ARR - 12}" text-anchor="start" font-size="9.5" font-weight="700" letter-spacing=".06em" fill="${ORO}">%</text>`;
+    + `<text x="${W - DER + 6}" y="${ARR - 12}" text-anchor="start" font-size="9.5" font-weight="700" letter-spacing=".06em" fill="${GRIS}">%</text>`;
   /* La raya del 80 %. */
   out += `<line x1="${IZQ}" x2="${W - DER}" y1="${Y(80).toFixed(1)}" y2="${Y(80).toFixed(1)}" stroke="${ROJO}" stroke-width="1.5" stroke-dasharray="6 4"/>`;
   let corrido = 0, vital = true;
