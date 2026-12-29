@@ -286,6 +286,10 @@ export function Novedades({ filas: crudas, manuales, centros, materiales, recibo
   return (
     <>
       {avisos}
+      <nav className="nv-pestanas" aria-label="Novedades">
+        <Link href="/inventario/transitos/novedades" aria-current="page" className="on">Novedades</Link>
+        <Link href="/inventario/transitos/novedades/tablero">Tablero</Link>
+      </nav>
       <section className="cabeza">
         <div>
           <p className="ojo">INVENTARIO · TRÁNSITOS · NOVEDADES</p>
