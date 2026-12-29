@@ -53,10 +53,11 @@ export function svgPareto(items: Barra[], o: { ancho: number; unidad: string; fm
 }
 
 /** EL PARETO CLÁSICO: columnas de mayor a menor y la curva del % acumulado con sus puntos, más la raya del 80 %.
- *  UN SOLO EJE (0–100 %): cada columna es su % del total (encima lleva la cantidad y el %) y la curva es el acumulado,
- *  así las dos se leen en la misma escala, sin un segundo eje. Ámbar = lo que suma el primer 80 %; durazno = el resto. */
+ *  DOS EJES QUE SON LA MISMA ESCALA: a la izquierda las cantidades (0 → el total) y a la derecha el % (0 → 100 %); el
+ *  total y el 100 % caen en la misma raya, así columna y curva se leen juntas sin engañar. Encima de cada columna la
+ *  cantidad y DENTRO su %. Ámbar = lo que suma el primer 80 %; durazno = el resto. */
 export function svgParetoV(items: Barra[], o: { ancho: number; alto?: number; unidad: string }): { svg: string; alto: number } {
-  const W = o.ancho, H = o.alto ?? 320, IZQ = 38, DER = 12, ARR = 30;
+  const W = o.ancho, H = o.alto ?? 330, IZQ = 40, DER = 46, ARR = 34;
   const n = Math.max(1, items.length), slot = (W - IZQ - DER) / n;
   /* Se inclinan los nombres solo si el más largo no cabe derecho en su columna. */
   const girar = Math.max(0, ...items.map((b) => b.nombre.length)) * 6.6 > slot - 6;
@@ -64,53 +65,56 @@ export function svgParetoV(items: Barra[], o: { ancho: number; alto?: number; un
   const total = items.reduce((a, b) => a + b.valor, 0);
   const Y = (pct: number) => y0 - (pct / 100) * ph;
   let out = "";
-  /* Rejilla y eje en %. */
+  /* Rejilla: izquierda en cantidades, derecha en %; cada raya es la misma para los dos. */
   for (const v of [0, 20, 40, 60, 80, 100]) {
-    out += `<line x1="${IZQ}" x2="${W - DER}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="${v === 0 ? GRIS2 : LINEA}" stroke-width="1"/>`
-      + `<text x="${IZQ - 6}" y="${Y(v).toFixed(1)}" dominant-baseline="central" text-anchor="end" font-size="10.5" fill="${GRIS}">${v} %</text>`;
+    const y = Y(v).toFixed(1);
+    out += `<line x1="${IZQ}" x2="${W - DER}" y1="${y}" y2="${y}" stroke="${v === 0 ? GRIS2 : LINEA}" stroke-width="1"/>`
+      + `<text x="${IZQ - 6}" y="${y}" dominant-baseline="central" text-anchor="end" font-size="10.5" fill="${GRIS}">${nf.format(Math.round((total * v) / 100))}</text>`
+      + `<text x="${W - DER + 6}" y="${y}" dominant-baseline="central" text-anchor="start" font-size="10.5" fill="${GRIS}">${v} %</text>`;
   }
+  out += `<line x1="${IZQ}" x2="${IZQ}" y1="${ARR}" y2="${y0}" stroke="${GRIS2}" stroke-width="1"/><line x1="${W - DER}" x2="${W - DER}" y1="${ARR}" y2="${y0}" stroke="${GRIS2}" stroke-width="1"/>`; /* los dos ejes del mismo gris */
+  out += `<text x="${IZQ - 6}" y="${ARR - 12}" text-anchor="end" font-size="9.5" font-weight="700" letter-spacing=".06em" fill="${GRIS}">CANT.</text>`
+    + `<text x="${W - DER + 6}" y="${ARR - 12}" text-anchor="start" font-size="9.5" font-weight="700" letter-spacing=".06em" fill="${GRIS}">%</text>`;
   /* La raya del 80 %. */
-  out += `<line x1="${IZQ}" x2="${W - DER}" y1="${Y(80).toFixed(1)}" y2="${Y(80).toFixed(1)}" stroke="${ROJO}" stroke-width="1.5" stroke-dasharray="6 4"/>`
-    + `<text x="${W - DER}" y="${(Y(80) - 6).toFixed(1)}" text-anchor="end" font-size="10.5" font-weight="700" fill="${ROJO}">80 %</text>`;
+  out += `<line x1="${IZQ}" x2="${W - DER}" y1="${Y(80).toFixed(1)}" y2="${Y(80).toFixed(1)}" stroke="${ROJO}" stroke-width="1.5" stroke-dasharray="6 4"/>`;
   let corrido = 0, vital = true;
   const puntos: [number, number, number][] = [];
-  const bw = Math.min(56, slot * 0.62);
+  const bw = Math.min(58, slot * 0.66);
   items.forEach((b, i) => {
     const pct = total ? (b.valor / total) * 100 : 0;
     corrido += b.valor;
     const acum = total ? (corrido / total) * 100 : 0;
     const esVital = vital; if (acum >= 80) vital = false;
     const otros = b.nombre.startsWith("Otros (");
-    const cx = IZQ + slot * i + slot / 2, x = cx - bw / 2, y = Y(pct);
+    const cx = IZQ + slot * i + slot / 2, x = cx - bw / 2, y = Y(pct), h = y0 - y;
     const nombre = b.nota ? `${b.nombre} · ${b.nota}` : b.nombre;
     out += `<g><title>${esc(nombre)}: ${nf.format(b.valor)} ${esc(o.unidad)} · ${Math.round(pct)} % · acumulado ${Math.round(acum)} %</title>`
-      + `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${(y0 - y).toFixed(1)}" fill="${esVital && !otros ? AMB : DURAZNO}"/>`
-      /* La cantidad y el %: DENTRO de la columna si es alta (así no los tapa la curva, que arranca en el borde de la
-         primera), encima si es bajita. */
-      + (y0 - y >= 40
-        ? `<text x="${cx.toFixed(1)}" y="${(y + 17).toFixed(1)}" text-anchor="middle" font-size="12.5" font-weight="800" fill="${TINTA}">${nf.format(b.valor)}</text>`
-          + `<text x="${cx.toFixed(1)}" y="${(y + 31).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="600" fill="${TINTA}">${Math.round(pct)} %</text>`
-        : `<text x="${cx.toFixed(1)}" y="${(y - 18).toFixed(1)}" text-anchor="middle" font-size="12.5" font-weight="800" fill="${TINTA}">${nf.format(b.valor)}</text>`
-          + `<text x="${cx.toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="10" fill="${GRIS}">${Math.round(pct)} %</text>`);
-    /* El nombre debajo: derecho si cabe; inclinado si son muchas columnas. */
+      + `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="${esVital && !otros ? AMB : DURAZNO}"/>`
+      /* La cantidad encima; el % dentro (si la columna es muy bajita, el % va al lado de la cantidad). */
+      /* En la primera columna la curva arranca en su borde: la cantidad sube un poco para que el punto no la tape. */
+      + (h >= 20
+        ? `<text x="${cx.toFixed(1)}" y="${(y - (i === 0 ? 14 : 6)).toFixed(1)}" text-anchor="middle" font-size="12.5" font-weight="800" fill="${TINTA}">${nf.format(b.valor)}</text>`
+          + `<text x="${cx.toFixed(1)}" y="${(y + Math.min(h / 2, 16)).toFixed(1)}" dominant-baseline="central" text-anchor="middle" font-size="10.5" font-weight="700" fill="${TINTA}">${Math.round(pct)} %</text>`
+        : `<text x="${cx.toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="800" fill="${TINTA}">${nf.format(b.valor)} <tspan font-size="10" font-weight="600" fill="${GRIS}">· ${Math.round(pct)} %</tspan></text>`);
     const etq = esc(corta(b.nombre, girar ? 16 : Math.max(4, Math.floor(slot / 6.6))));
     out += girar
       ? `<text x="${cx.toFixed(1)}" y="${y0 + 12}" text-anchor="end" font-size="11" font-weight="600" fill="${otros ? GRIS : TINTA}" transform="rotate(-35 ${cx.toFixed(1)} ${y0 + 12})">${etq}</text></g>`
       : `<text x="${cx.toFixed(1)}" y="${y0 + 16}" text-anchor="middle" font-size="11" font-weight="600" fill="${otros ? GRIS : TINTA}">${etq}</text></g>`;
     puntos.push([cx, Y(acum), acum]);
   });
-  /* La curva del acumulado, con sus puntos y su %. */
+  /* La curva del acumulado (eje derecho), con sus puntos y su %. */
   if (puntos.length) {
     out += `<polyline points="${puntos.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ")}" fill="none" stroke="${ORO}" stroke-width="2.5" stroke-linejoin="round"/>`;
     puntos.forEach(([x, y, a], i) => {
       out += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" fill="${ORO}" stroke="#FFFFFF" stroke-width="2"/>`;
-      if (i > 0) out += `<text x="${(x + 6).toFixed(1)}" y="${(y - 8).toFixed(1)}" font-size="10.5" font-weight="700" fill="${ORO}">${Math.round(a)} %</text>`;
+      if (i > 0) out += `<text x="${x.toFixed(1)}" y="${(y - 10).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="800" fill="${ORO}" stroke="#FFFFFF" stroke-width="3" paint-order="stroke">${Math.round(a)} %</text>`;
     });
   }
-  /* Leyenda corta (dos marcas: columna y curva). */
-  out += `<rect x="${IZQ}" y="6" width="12" height="10" fill="${AMB}"/><text x="${IZQ + 17}" y="11" dominant-baseline="central" font-size="10.5" fill="${GRIS}">${esc(o.unidad)} (% del total)</text>`
-    + `<line x1="${IZQ + 150}" x2="${IZQ + 170}" y1="11" y2="11" stroke="${ORO}" stroke-width="2.5"/><circle cx="${IZQ + 160}" cy="11" r="3.5" fill="${ORO}"/>`
-    + `<text x="${IZQ + 176}" y="11" dominant-baseline="central" font-size="10.5" fill="${GRIS}">% acumulado</text>`;
+  /* Leyenda corta: columna (cantidad, eje izquierdo) y curva (% acumulado, eje derecho). */
+  out += `<rect x="${IZQ + 40}" y="5" width="12" height="10" fill="${AMB}"/><text x="${IZQ + 57}" y="10" dominant-baseline="central" font-size="10.5" fill="${GRIS}">${esc(o.unidad)}</text>`
+    + `<line x1="${IZQ + 140}" x2="${IZQ + 160}" y1="10" y2="10" stroke="${ORO}" stroke-width="2.5"/><circle cx="${IZQ + 150}" cy="10" r="3.5" fill="${ORO}"/>`
+    + `<text x="${IZQ + 166}" y="10" dominant-baseline="central" font-size="10.5" fill="${GRIS}">% acumulado</text>`
+    + `<line x1="${IZQ + 260}" x2="${IZQ + 280}" y1="10" y2="10" stroke="${ROJO}" stroke-width="1.5" stroke-dasharray="5 3"/><text x="${IZQ + 286}" y="10" dominant-baseline="central" font-size="10.5" fill="${GRIS}">80 %</text>`;
   if (!items.length) out = `<text x="0" y="20" font-size="12" fill="${GRIS}">Sin datos en este período.</text>`;
   return { alto, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${alto}" width="${W}" height="${alto}" font-family="${FUENTE}">${out}</svg>` };
 }
@@ -235,7 +239,7 @@ export function svgTablero(c: Cuentas, titulo: string, sub: string, sello: strin
   const se = svgSemanas(c.semanas, { ancho: W - M * 2, alto: 160 });
   out += anidar(se.svg, M, y + 30);
   y += 30 + se.alto + 18;
-  out += `<text x="${M}" y="${y + 6}" font-size="11" fill="${GRIS}">Pareto: columnas = % del total (encima la cantidad); curva = % acumulado; raya roja = 80 %. En ámbar lo que suma el primer 80 %. Días contados desde la entrada del camión.</text>`;
+  out += `<text x="${M}" y="${y + 6}" font-size="11" fill="${GRIS}">Pareto: eje izquierdo cantidades, eje derecho % acumulado; encima de cada columna la cantidad y dentro su %; raya roja = 80 %. Días contados desde la entrada del camión.</text>`;
   out += `<text x="${W - M}" y="${y + 6}" text-anchor="end" font-size="11" fill="${GRIS}">CONTROL · CD38 — generado el ${gen.toLocaleDateString("es-CO", { timeZone: "America/Bogota" })} ${hhmm(gen)}</text>`;
   y += 22;
   return { ancho: W, alto: y, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${y}" width="${W}" height="${y}" font-family="${FUENTE}">${out}</svg>` };
