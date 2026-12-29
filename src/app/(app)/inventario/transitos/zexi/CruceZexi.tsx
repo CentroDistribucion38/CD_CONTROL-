@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import * as XLSX from "xlsx";
 import { createClient } from "@/lib/supabase/client";
 import { useAvisos } from "@/components/Aviso";
 import { useConfirmar } from "@/components/Confirmar";
@@ -85,18 +84,36 @@ export function CruceZexi({ filas, error, hoy, zexi, zltic, materiales, manuales
   const tot = useMemo(() => visibles.reduce((a, f) => ({ zexi: a.zexi + f.zexi, tr: a.tr + f.transitos, dif: a.dif + f.diferencia }), { zexi: 0, tr: 0, dif: 0 }), [visibles]);
   const pct = filas.length ? Math.round(((cuenta.CUADRA + cuenta.MB51) / filas.length) * 100) : 0;
 
-  function exportar() {
-    const libro = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(visibles.map((f) => ({
-      MATERIAL: f.material, DESCRIPCION: f.descripcion, GRUPO: f.grupo, FAMILIA: f.familia, CENTRO: f.centro, ALMACEN: f.almacen,
-      LIBRE: f.libre, "CONTROL CAL.": f.control_cal, BLOQUEADO: f.bloqueado, "ZEXI TOTAL": f.zexi, "MANUAL ZEXI": f.manual_zexi,
-      "ZLTIC (TRÁNSITOS)": f.transitos, "MANUAL ZLTIC": f.manual_zltic, RENGLONES: f.renglones, FACTURAS: f.facturas, DIFERENCIA: f.diferencia, ESTADO: cuadraMb51(f) ? "CUADRA CON MB51" : f.estado,
-      ...(conMb51 ? { "OBSERVACIÓN MB51 (documentos)": explica.get(f.material)?.texto ?? "" } : {}), UMB: f.umb,
-    }))), "CRUCE ZEXI");
-    if (manuales.length) XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(manuales.map((m) => ({
-      MATERIAL: m.material, DESCRIPCION: m.descripcion, LADO: LADO[m.lado], CANTIDAD: m.cantidad, OBSERVACION: m.observacion, QUIEN: m.creado_por_nombre, CUANDO: m.creado_en,
-    }))), "AGREGADO A MANO");
-    XLSX.writeFile(libro, `cruce-zexi-${hoy}.xlsx`);
+  /* EL EXCEL, CON EL DISEÑO DE LA CASA: banda con logo y raya ámbar, Resumen con fichas, tablas con filtro y totales.
+     Lo que cuadra con un movimiento de la MB51 sale «CUADRA» (el documento queda en «Referencia MB51»). */
+  const [bajando, setBajando] = useState(false);
+  async function exportar() {
+    setBajando(true);
+    try {
+      const { armarLibroCruceZexi } = await import("@/modulos/transitos/libro-cruce-zexi");
+      const n = (v: string | null | undefined) => v ?? "";
+      const blob = await armarLibroCruceZexi({
+        fuentes: [zexi ? `ZEXI del ${cuando(zexi.creado_en)}` : "sin ZEXI", zltic ? `ZLTIC del ${cuando(zltic.creado_en)}` : "sin ZLTIC",
+          conMb51 && mb51.rango ? `MB51 del día ${mb51.rango.desde}–${mb51.rango.hasta}` : ""].filter(Boolean).join(" · "),
+        filtro: [estado !== "todos" ? NOMBRE[estado] : "", q.trim() ? `«${q.trim()}»` : ""].filter(Boolean).join(" · "),
+        filas: visibles.map((f) => {
+          const e = explica.get(f.material);
+          return {
+            material: f.material, descripcion: n(f.descripcion), grupo: n(f.grupo), familia: n(f.familia), centro: n(f.centro), almacen: n(f.almacen), umb: n(f.umb),
+            libre: f.libre, calidad: f.control_cal, bloqueado: f.bloqueado, zexi: f.zexi, manualZexi: f.manual_zexi, zltic: f.transitos, manualZltic: f.manual_zltic,
+            renglones: f.renglones, facturas: f.facturas, diferencia: f.diferencia,
+            estado: cuadraMb51(f) ? "CUADRA" : f.estado,
+            referencia: cuadraMb51(f) && e ? e.texto : "",
+          };
+        }),
+        manuales: manuales.map((m) => ({ material: m.material, descripcion: n(m.descripcion), lado: LADO[m.lado], cantidad: m.cantidad, observacion: n(m.observacion), quien: n(m.creado_por_nombre), cuando: m.creado_en })),
+      });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = `cruce-zexi-${hoy}.xlsx`;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    } catch (e) {
+      avisar.mal(`No se pudo armar el Excel: ${e instanceof Error ? e.message : String(e)}`);
+    } finally { setBajando(false) }
   }
 
   async function quitarManual(m: ManualTr) {
@@ -166,7 +183,7 @@ export function CruceZexi({ filas, error, hoy, zexi, zltic, materiales, manuales
         </label>
         {puedeEditar && !mb51.falta && <button type="button" className="btn plano" onClick={() => setSubir(true)}>{conMb51 ? "MB51 del día" : "Subir MB51 del día"}</button>}
         {puedeEditar && <button type="button" className="btn" onClick={() => setToolbox({ material: "" })}>＋ Agregar manual</button>}
-        <button type="button" className="btn plano" onClick={exportar}>Exportar Excel</button>
+        <button type="button" className="btn plano" onClick={exportar} disabled={bajando}>{bajando ? "Armando Excel…" : "Exportar Excel"}</button>
       </div>
 
       <div className="tr-caja">
