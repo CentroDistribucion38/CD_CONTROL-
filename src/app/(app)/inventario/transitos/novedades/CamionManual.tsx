@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Selector, type OpcionSel } from "@/components/Selector";
-import type { CausalNov, CentroTr, MaterialTr, TipoNov } from "@/modulos/transitos/datos";
+import type { CausalNov, CentroTr, MaterialRecibo, MaterialTr, TipoNov } from "@/modulos/transitos/datos";
 import type { NovManual } from "@/modulos/transitos/novedades";
 
 /**
@@ -18,7 +18,8 @@ import type { NovManual } from "@/modulos/transitos/novedades";
  * origen; la fecha y la hora de entrada vienen puestas con la de ahora. Se guarda en tr_nov_manual y sale en la tabla,
  * el Excel y el correo de Novedades hasta que alguien lo quite. Con `inicial` abre para corregir o quitar ese camión.
  */
-type Linea = { material: string; descripcion: string; cantidad: string; real: string };
+/** `boom`: el boom de donde salió el renglón al desarmarlo (solo para mostrarlo; no se guarda). */
+type Linea = { material: string; descripcion: string; cantidad: string; real: string; boom?: string };
 const VACIA: Linea = { material: "", descripcion: "", cantidad: "", real: "" };
 const nf = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 3 });
 
@@ -43,8 +44,33 @@ export type OtroMaterial = {
   facturados: { entrega: string; pos: string; material: string; descripcion: string | null; cantidad: number; cantidad_real: number | null }[];
 };
 
-export function CamionManual({ tipos, causales, centros, materiales, hoy, inicial, otro, cerrar, avisar }: {
+/** «SI QUIERO COLOCAR EL BOOM, EJEMPLO 550283 1080 CAJAS, QUE ME CALCULE DE UNA LA CAJA, LA ESTIBA Y LA BOTELLA, Y YO DECIDO
+ *  QUÉ ELIMINO.» Un boom (canasta con envase) en cajas se desarma con el maestro de Verificación: la caja del boom (las
+ *  mismas cajas), el envase (cajas × envases por caja) y las estibas (cajas ÷ cajas por estiba, hacia arriba). */
+const ESTIBA = /estiba/i;
+export function desarmarBoom(boom: string, cajas: number, recibo: MaterialRecibo[]) {
+  const env = recibo.find((m) => m.boom === boom);
+  if (!env) return null;
+  const caja = env.boom_caja ? recibo.find((m) => m.codigo === env.boom_caja) : undefined;
+  const estiba = recibo.find((m) => m.familia === "cajas" && ESTIBA.test(m.descripcion));
+  const partes: { material: string; descripcion: string; cantidad: number; nota: string }[] = [];
+  /* Si el boom es de una caja sola (sin envase), es solo esa caja. */
+  if (env.familia === "envase") {
+    if (caja) partes.push({ material: caja.codigo, descripcion: caja.descripcion, cantidad: cajas, nota: `${nf.format(cajas)} cajas` });
+    if (env.boom_unidades) partes.push({ material: env.codigo, descripcion: env.descripcion, cantidad: cajas * env.boom_unidades, nota: `${nf.format(cajas)} × ${nf.format(env.boom_unidades)}` });
+  } else partes.push({ material: env.codigo, descripcion: env.descripcion, cantidad: cajas, nota: `${nf.format(cajas)}` });
+  if (estiba && env.cajas_estiba) {
+    const n = Math.ceil(cajas / env.cajas_estiba);
+    partes.push({ material: estiba.codigo, descripcion: estiba.descripcion, cantidad: n,
+      nota: `${nf.format(cajas)} ÷ ${nf.format(env.cajas_estiba)}${cajas % env.cajas_estiba ? " (hacia arriba)" : ""}` });
+  }
+  return { env, partes };
+}
+
+export function CamionManual({ tipos, causales, centros, materiales, recibo = null, hoy, inicial, otro, cerrar, avisar }: {
   tipos: TipoNov[]; causales: CausalNov[]; centros: CentroTr[]; materiales: MaterialTr[]; hoy: string;
+  /** El maestro de Verificación con los booms. null = no se pudo leer (el boom no sale). */
+  recibo?: MaterialRecibo[] | null;
   /** Los renglones del camión que se va a corregir (todos del mismo grupo). Sin esto, es uno nuevo. */
   inicial?: NovManual[];
   /** Si viene: es «Llegó otro material» de esa entrega (no un camión que no sale en tránsitos). */
@@ -91,6 +117,33 @@ export function CamionManual({ tipos, causales, centros, materiales, hoy, inicia
   }, [guardando, cerrar]);
 
   const poner = (i: number, cambio: Partial<Linea>) => setLineas((ls) => ls.map((l, j) => j === i ? { ...l, ...cambio } : l));
+
+  /* EL BOOM: se escoge, se ponen las cajas y se agregan sus renglones (caja, envase, estibas); cada uno se puede quitar. */
+  const opBoom: OpcionSel[] = useMemo(() => (recibo ?? []).filter((m) => m.boom && (m.familia === "envase" ? m.boom_caja && m.boom_unidades : true))
+    .map((m) => ({ valor: m.boom!, codigo: m.boom!, etiqueta: `BOM ${m.descripcion}`,
+      nota: m.familia === "envase" ? `x${nf.format(m.boom_unidades ?? 0)}${m.cajas_estiba ? ` · ${nf.format(m.cajas_estiba)}/estiba` : ""}` : undefined })), [recibo]);
+  const [boom, setBoom] = useState("");
+  const [cajasBoom, setCajasBoom] = useState("");
+  const vistaBoom = useMemo(() => {
+    const n = leerNumero(cajasBoom);
+    return boom && recibo && n != null && Number.isFinite(n) && n > 0 ? desarmarBoom(boom, n, recibo) : null;
+  }, [boom, cajasBoom, recibo]);
+  function agregarBoom() {
+    if (!vistaBoom) { avisar.mal("Escoge el boom y escribe cuántas cajas llegaron."); return }
+    const nuevas: Linea[] = vistaBoom.partes.map((p) => ({ material: p.material, descripcion: descDe.get(p.material) || p.descripcion,
+      cantidad: "", real: nf.format(p.cantidad), boom }));
+    /* Si ya hay un renglón del mismo material, se suma ahí; si no, va nuevo (los renglones vacíos se reemplazan). */
+    setLineas((ls) => {
+      const out = ls.filter((l) => l.material.trim() || l.cantidad.trim() || l.real.trim());
+      for (const n of nuevas) {
+        const i = out.findIndex((l) => l.material === n.material);
+        if (i >= 0) out[i] = { ...out[i], real: nf.format((leerNumero(out[i].real) ?? 0) + (leerNumero(n.real) ?? 0)), boom: out[i].boom ?? n.boom };
+        else out.push(n);
+      }
+      return out.length ? out : [{ ...VACIA }];
+    });
+    setBoom(""); setCajasBoom("");
+  }
   const llenas = lineas.filter((l) => l.material.trim() || l.cantidad.trim() || l.real.trim());
   /* En «otro material» no hay facturado (es 0) y lo que llegó es lo que manda: tiene que estar. */
   const malas = otro
@@ -191,6 +244,22 @@ export function CamionManual({ tipos, causales, centros, materiales, hoy, inicia
           <textarea className="tr-campo" rows={2} value={obs} onChange={(e) => setObs(e.target.value)}
                     placeholder="Ej. VH facturado para Galapa; el material está físico en CD38 y no se ha ingresado. Ya se envió correo." /></label>
 
+        {recibo && opBoom.length > 0 && (
+          <div className="nv-cm-boom">
+            <div className="tr-tb-campo nv-cm-boom-sel"><span>Llegó como boom (canasta con envase)</span>
+              <Selector valor={boom} onCambiar={setBoom} opciones={opBoom} vacio="Escoger el boom…" ariaLabel="Boom" buscar /></div>
+            <label className="tr-tb-campo nv-cm-boom-cant"><span>Cajas</span>
+              <input className="tr-campo" inputMode="decimal" value={cajasBoom} onChange={(e) => setCajasBoom(e.target.value)} placeholder="Ej. 1.080"
+                     onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); agregarBoom() } }} /></label>
+            <button type="button" className="cf-btn nv-cm-boom-bt" onClick={agregarBoom} disabled={!vistaBoom}>Agregar</button>
+            {vistaBoom && (
+              <p className="nv-cm-boom-vista">
+                {vistaBoom.partes.map((p, i) => <span key={p.material}>{i > 0 && " · "}<b>{p.material}</b> {p.descripcion}: <b>{nf.format(p.cantidad)}</b> <small>({p.nota})</small></span>)}
+              </p>
+            )}
+          </div>
+        )}
+
         <div className="nv-cm-tabla">
           <table>
             <thead><tr><th>Material</th><th>Descripción</th>{!otro && <th className="n">Facturado</th>}<th className="n">Llegó</th><th aria-label="Quitar" /></tr></thead>
@@ -203,7 +272,8 @@ export function CamionManual({ tipos, causales, centros, materiales, hoy, inicia
                       <Selector valor={l.material} onCambiar={(v) => poner(i, { material: v, descripcion: descDe.get(v) ?? "" })} opciones={opMat}
                                 vacio="Escoger…" ariaLabel={`Material del renglón ${i + 1}`} buscar />
                     </td>
-                    <td><input value={l.descripcion} onChange={(e) => poner(i, { descripcion: e.target.value })} placeholder="Sale del maestro" aria-label={`Descripción del renglón ${i + 1}`} /></td>
+                    <td className="desc"><input value={l.descripcion} onChange={(e) => poner(i, { descripcion: e.target.value })} placeholder="Sale del maestro" aria-label={`Descripción del renglón ${i + 1}`} />
+                      {l.boom && <small className="nv-cm-de-boom">del boom {l.boom}</small>}</td>
                     {!otro && <td className="n"><input inputMode="decimal" value={l.cantidad} onChange={(e) => poner(i, { cantidad: e.target.value })} placeholder="0" aria-label={`Cantidad facturada del renglón ${i + 1}`} /></td>}
                     <td className="n"><input inputMode="decimal" value={l.real} onChange={(e) => poner(i, { real: e.target.value })} placeholder="—" aria-label={`Cantidad que llegó del renglón ${i + 1}`} /></td>
                     <td><button type="button" className="tr-ag-x" aria-label={`Quitar renglón ${i + 1}`}

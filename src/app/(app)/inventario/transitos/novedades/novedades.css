@@ -106,3 +106,12 @@
 .nv-faltan .nv-faltan-lista th { position: sticky; top: 0; background: #FFC300; color: #111; text-align: left; padding: 6px 8px; font: 800 10.5px "IBM Plex Sans", system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; border-bottom: 1.5px solid #111 }
 .nv-faltan .nv-faltan-lista td { padding: 6px 8px; border-bottom: 1px solid #E6EAF0 }
 .nv-faltan .nv-faltan-lista .n { text-align: right; font-variant-numeric: tabular-nums }
+
+/* EL BOOM en «Llegó otro material» / camión a mano: se escoge, se ponen las cajas y se desarma en caja, envase y estibas. */
+.nv-cm .nv-cm-boom { display: grid; grid-template-columns: minmax(0, 1fr) 140px auto; gap: 8px 10px; align-items: end; margin-top: 12px; padding: 10px; border: 1px solid #FFC300; background: #FFFBEB }
+.nv-cm .nv-cm-boom-bt { height: 40px; min-height: 40px }
+.nv-cm .nv-cm-boom-vista { grid-column: 1 / -1; margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--c-04203f) }
+.nv-cm .nv-cm-boom-vista small { color: #7A5B00 }
+@media (max-width: 760px) { .nv-cm .nv-cm-boom { grid-template-columns: 1fr 1fr } .nv-cm .nv-cm-boom-sel { grid-column: 1 / -1 } }
+.nv-cm .nv-cm-tabla td.desc { position: relative }
+.nv-cm .nv-cm-de-boom { position: absolute; right: 6px; bottom: 2px; font: 800 9px "IBM Plex Sans", system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: #7A5B00; pointer-events: none }
