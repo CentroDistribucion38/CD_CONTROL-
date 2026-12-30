@@ -57,6 +57,9 @@ const horasDe = (f: Transito) => horasAg40(f.ag40_en, AHORA);
 
 /* LAS COLUMNAS DE LA HOJA. `copia` es lo que va al portapapeles: el dato limpio, como lo espera Excel. */
 type Col = { id: string; titulo: string; n?: boolean; edita?: Campo; copia: (f: Transito) => string };
+/* LA OBSERVACIÓN QUE SE VE: la que escribió la persona y, en las placas de traspaso, a dónde va (automática, de Traspasos). */
+const obsVista = (f: Transito) => [f.observacion, f.obs_traspaso].filter(Boolean).join(" · ");
+
 const COLS: Col[] = [
   { id: "pla", titulo: "Placa · salida", copia: (f) => f.placa ?? "" },
   { id: "ent", titulo: "Entrega · pos", copia: (f) => f.entrega },
@@ -71,7 +74,7 @@ const COLS: Col[] = [
   { id: "ag40", titulo: "En AG40", copia: (f) => dmyHoraAg40(f.ag40_en) },
   { id: "tipo", titulo: "Tipo", edita: "tipo", copia: (f) => f.tipo ?? "" },
   { id: "causal", titulo: "Causal", edita: "causal", copia: (f) => f.causal ?? "" },
-  { id: "obs", titulo: "Observación", edita: "obs", copia: (f) => f.observacion ?? "" },
+  { id: "obs", titulo: "Observación", edita: "obs", copia: obsVista },
 ];
 const PRIMERA_EDITABLE = COLS.findIndex((c) => c.edita);
 
@@ -83,7 +86,7 @@ const CLAVE: Record<string, (f: Transito) => string | number | null> = {
   pla: (f) => f.placa || null, ent: (f) => f.entrega, fac: (f) => f.factura || null, mat: (f) => f.material,
   can: (f) => f.cantidad, est: (f) => f.estibas, ori: (f) => f.alm_origen || null, arr: (f) => f.arribo,
   eta: (f) => GRAVEDAD[f.estado] ?? 9, por: (f) => f.f_entrada, ag40: horasDe,
-  tipo: (f) => f.tipo || null, causal: (f) => f.causal || null, obs: (f) => f.observacion || null,
+  tipo: (f) => f.tipo || null, causal: (f) => f.causal || null, obs: (f) => obsVista(f) || null,
 };
 function comparar(niveles: Nivel[]) {
   return (a: Transito, b: Transito) => {
@@ -103,7 +106,7 @@ const VALOR_FILTRO: Record<string, (f: Transito) => string> = {
   mat: (f) => `${f.material}${f.descripcion ? ` · ${f.descripcion}` : ""}`,
   can: (f) => f.cantidad == null ? "" : String(f.cantidad), est: (f) => f.estibas == null ? "" : String(f.estibas),
   ori: (f) => `${f.alm_origen ?? ""}${f.cd ? ` · ${f.cd}` : ""}`, arr: (f) => dmy(f.arribo), eta: (f) => f.estado,
-  por: (f) => dmy(f.f_entrada), ag40: (f) => tramoAg40(horasDe(f), SEM), tipo: (f) => f.tipo ?? "", causal: (f) => f.causal ?? "", obs: (f) => f.observacion ?? "",
+  por: (f) => dmy(f.f_entrada), ag40: (f) => tramoAg40(horasDe(f), SEM), tipo: (f) => f.tipo ?? "", causal: (f) => f.causal ?? "", obs: obsVista,
 };
 const NOMBRE_COL = (id: string) => COLS.find((c) => c.id === id)?.titulo.replace(" · salida", "").replace(" · pos", "") ?? id;
 
@@ -189,7 +192,7 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
       if (nov === "sin" && f.tipo_id) return false;
       if (nov === "con" && !f.tipo_id) return false;
       if (nov && nov !== "sin" && nov !== "con" && f.tipo_id !== nov) return false;
-      if (t && !sinTilde(`${f.factura ?? ""} ${f.entrega} ${f.material} ${f.descripcion ?? ""} ${f.placa ?? ""} ${f.centro_destino ?? ""} ${f.alm_origen ?? ""} ${f.pedido ?? ""} ${f.causal ?? ""} ${f.observacion ?? ""}`).includes(t)) return false;
+      if (t && !sinTilde(`${f.factura ?? ""} ${f.entrega} ${f.material} ${f.descripcion ?? ""} ${f.placa ?? ""} ${f.centro_destino ?? ""} ${f.alm_origen ?? ""} ${f.pedido ?? ""} ${f.causal ?? ""} ${obsVista(f)}`).includes(t)) return false;
       return true;
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -204,7 +207,7 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
       if (nov === "sin" && f.tipo_id) continue;
       if (nov === "con" && !f.tipo_id) continue;
       if (nov && nov !== "sin" && nov !== "con" && f.tipo_id !== nov) continue;
-      if (t && !sinTilde(`${f.factura ?? ""} ${f.entrega} ${f.material} ${f.descripcion ?? ""} ${f.placa ?? ""} ${f.centro_destino ?? ""} ${f.alm_origen ?? ""} ${f.pedido ?? ""} ${f.causal ?? ""} ${f.observacion ?? ""}`).includes(t)) continue;
+      if (t && !sinTilde(`${f.factura ?? ""} ${f.entrega} ${f.material} ${f.descripcion ?? ""} ${f.placa ?? ""} ${f.centro_destino ?? ""} ${f.alm_origen ?? ""} ${f.pedido ?? ""} ${f.causal ?? ""} ${obsVista(f)}`).includes(t)) continue;
       if (!pasaColumnas(f, col)) continue;
       const v = VALOR_FILTRO[col](f).trim();
       const x = m.get(v) ?? { n: 0, k: CLAVE[col]?.(f) ?? v };
@@ -473,7 +476,7 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
     for (let r = rango.r1; r <= rango.r2; r++) {
       const f = enPantalla[r]; if (!f) continue;
       const fila: string[] = [];
-      for (let c = rango.c1; c <= rango.c2; c++) { const col = COLS[c]; fila.push(col.edita ? textoDe(f, col.edita) : col.copia(f)) }
+      for (let c = rango.c1; c <= rango.c2; c++) { const col = COLS[c]; fila.push(col.edita === "obs" ? [textoDe(f, "obs"), f.obs_traspaso].filter(Boolean).join(" · ") : col.edita ? textoDe(f, col.edita) : col.copia(f)) }
       m.push(fila);
     }
     e.clipboardData?.setData("text/plain", aTSV(m));
@@ -685,7 +688,7 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
       "ENTRADA AG40": dmyHoraAg40(f.ag40_en), "TIEMPO EN AG40": tiempoAg40(horasDe(f)),
       "HORAS EN AG40": horasDe(f) == null ? null : Math.round(horasDe(f)! * 10) / 10, "DOC. MB51": f.ag40_doc ?? "",
       GRUPO: f.grupo, FAMILIA: f.familia,
-      "TIPO NOVEDAD": f.tipo, CAUSAL: f.causal, OBSERVACIONES: f.observacion, "ACTUALIZÓ": f.actualizado_por_nombre,
+      "TIPO NOVEDAD": f.tipo, CAUSAL: f.causal, OBSERVACIONES: obsVista(f) || null, "ACTUALIZÓ": f.actualizado_por_nombre,
     }));
     const libro = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(datos), "TRANSITOS");
@@ -771,7 +774,8 @@ export function Transitos({ filasIniciales, error, tipos, causales, hoy, yo, ult
       case "causal": return textoDe(f, "causal") || <span className="sin">—</span>;
       case "obs": {
         const v = textoDe(f, "obs");
-        return <>{v || <span className="sin">—</span>}{!malos.has(clave(f)) && f.tipo_id && f.actualizado_por_nombre && <small>{f.actualizado_por_nombre}{f.actualizado_en ? ` · ${cuando(f.actualizado_en)}` : ""}</small>}</>;
+        const auto = f.obs_traspaso ? <span className="tr-auto" title="Automático: placa de traspaso. Sale de Traspasos (viaje registrado con esta entrega); no se guarda como novedad.">{f.obs_traspaso}</span> : null;
+        return <>{v || (auto ? null : <span className="sin">—</span>)}{auto}{!malos.has(clave(f)) && f.tipo_id && f.actualizado_por_nombre && <small>{f.actualizado_por_nombre}{f.actualizado_en ? ` · ${cuando(f.actualizado_en)}` : ""}</small>}</>;
       }
     }
     return null;
