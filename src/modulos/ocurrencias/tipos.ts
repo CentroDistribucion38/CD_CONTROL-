@@ -145,3 +145,9 @@ export const pct = (v: number | null) => (v == null ? "—" : `${String(Math.rou
 
 /** Una acción vencida: abierta y con el plazo ya pasado. */
 export const vencida = (a: Pick<Accion, "estado" | "fecha_limite">, hoy: string) => a.estado === "abierta" && a.fecha_limite < hoy;
+
+/** Las áreas de Gestión en su orden, más las que tenga alguna ocurrencia y ya no estén en el maestro (para no perderlas). */
+export function areasDe(procesos: string[], ocurrencias: { proceso: string | null }[]): string[] {
+  const extra = [...new Set(ocurrencias.map((o) => o.proceso ?? "").filter((x) => x && !procesos.includes(x)))].sort((a, b) => a.localeCompare(b, "es"));
+  return [...procesos, ...extra];
+}

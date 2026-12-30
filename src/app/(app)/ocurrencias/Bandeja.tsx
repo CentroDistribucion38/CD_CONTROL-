@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Selector } from "@/components/Selector";
 import {
-  RESULTADO, diaCorto, esSuInterventor, pct, vencida,
+  RESULTADO, areasDe, diaCorto, esSuInterventor, pct, vencida,
   type Accion, type Analisis, type Area, type Cambio, type Falla, type Kpi, type Ocurrencia, type RolOc,
 } from "@/modulos/ocurrencias/tipos";
 import { MiniRelevo } from "./comunes";
@@ -18,10 +18,10 @@ const sinTilde = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLow
 export function Bandeja(props: {
   hoy: string; hecha: string | null;
   ocurrencias: Ocurrencia[]; analisis: Analisis[]; acciones: Accion[]; cambios: Cambio[];
-  areas: Area[]; fallas: Falla[]; misRoles: RolOc[]; yo: string | null; disparadores: Disp[]; kpis: Kpi[];
+  areas: Area[]; procesos: string[]; fallas: Falla[]; misRoles: RolOc[]; yo: string | null; disparadores: Disp[]; kpis: Kpi[];
   puede: boolean; verPlanes: boolean;
 }) {
-  const { hoy, ocurrencias, analisis, acciones, cambios, areas, fallas, misRoles, yo, disparadores, puede, kpis } = props;
+  const { hoy, ocurrencias, analisis, acciones, cambios, areas, procesos, fallas, misRoles, yo, disparadores, puede, kpis } = props;
   const router = useRouter();
   const [filtro, setFiltro] = useState<Filtro>("todas");
   const [area, setArea] = useState("");
@@ -66,7 +66,7 @@ export function Bandeja(props: {
       if (filtro === "metoca" && !meToca(o)) return false;
       if (filtro === "investigacion" && o.etapa !== "investigacion") return false;
       if (filtro === "cerradas" && o.etapa !== "cerrada") return false;
-      if (area && o.area_id !== area) return false;
+      if (area && (o.proceso ?? "") !== area) return false;
       if (b) {
         const f = o.falla_id ? falla.get(o.falla_id) : null;
         const t = sinTilde([o.codigo, o.descripcion, o.proceso, o.falla_nueva, f?.fallo, f?.causa].filter(Boolean).join(" "));
@@ -132,8 +132,10 @@ export function Bandeja(props: {
             {c.n} <i>{c.c}</i>
           </button>
         ))}
+        {/* LAS ÁREAS SON LAS DE GESTIÓN (T1, Líneas, Traspaso…), no los indicadores (30 dic 2026: «aquí aparecen los indicadores y deben
+            ser las áreas»). Se filtra por el área donde pasó la ocurrencia. */}
         <Selector valor={area} onCambiar={setArea} vacio="Todas las áreas" ariaLabel="Área"
-                  opciones={[{ valor: "", etiqueta: "Todas las áreas" }, ...areas.filter((a) => a.activo).map((a) => ({ valor: a.id, etiqueta: a.nombre }))]} />
+                  opciones={[{ valor: "", etiqueta: "Todas las áreas" }, ...areasDe(procesos, ocurrencias).map((a) => ({ valor: a, etiqueta: a }))]} />
         <input className="oc-buscar" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar código, falla o qué pasó" aria-label="Buscar" />
       </div>
 
@@ -176,7 +178,7 @@ export function Bandeja(props: {
                       <span className="sub">{diaCorto(o.fecha)}{o.turno ? ` · ${/^turno\b/i.test(o.turno) ? o.turno.toLowerCase() : `turno ${o.turno}`}` : ""}</span></td>
                     <td><span className="fallo">{f ? f.fallo : o.falla_nueva ?? "—"}</span>
                       <span className="sub">{f ? f.causa : o.falla_nueva ? "Falla nueva" : ""}</span></td>
-                    <td className="ocultar-cel">{nomArea.get(o.area_id ?? "") ?? "—"}<span className="sub">{o.proceso ?? ""}</span></td>
+                    <td className="ocultar-cel">{o.proceso ?? "—"}<span className="sub">{nomArea.get(o.area_id ?? "") ?? ""}</span></td>
                     <td>{o.resultado
                       ? <span className={"oc-tag " + (o.resultado === "funciono" ? "bien" : o.resultado === "ajustar" ? "amb" : "mal")}>{RESULTADO[o.resultado]}</span>
                       : "—"}</td>
