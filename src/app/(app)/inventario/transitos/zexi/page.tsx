@@ -16,7 +16,7 @@ export default async function CruceZexiPage() {
   if (cruce.falta) return <FaltaSql ojo="INVENTARIO · TRÁNSITOS · CRUCE ZEXI" />;
   return (
     <div className="fe tr">
-      <CruceZexi filas={cruce.filas} error={cruce.error} hoy={hoy} mb51={mb51} ag40={ag40} cargaMb51={cargas.find((c) => c.tipo === "mb51") ?? null} materiales={maestro.materiales} manuales={manuales}
+      <CruceZexi filas={cruce.filas} error={cruce.error} hoy={hoy} mb51={mb51} ag40={ag40} materiales={maestro.materiales} manuales={manuales}
                  puedeEditar={permisos.puedeEditar("/inventario/transitos/zexi")}
                  zexi={cargas.find((c) => c.tipo === "zexi") ?? null} zltic={cargas.find((c) => c.tipo === "zltic") ?? null} />
     </div>

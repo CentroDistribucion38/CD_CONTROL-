@@ -227,11 +227,11 @@ export function explicarPorEntrega(
       const enZltic = zl.get(`${ent}|${d.material}`) ?? 0;
       if (d.diferencia > 0 && enZltic === 0 && p.neto > 0 && igual(p.salio, 0)) {
         cands.push({ documento: "", clase: "101", referencia: ent, hora: null, usuario: "", cantidad: p.neto,
-          linea: `Ref. ${ent} sigue en el AG40 (101${p.f101 ? ` del ${dm(p.f101)}` : ""}, sin Z11) y la ZLTIC no la trae · +${nf0.format(p.neto)}`,
+          linea: `Ref. ${ent} · en el AG40${p.f101 ? ` desde el ${dm(p.f101)}` : ""} (101, sin Z11) · la ZLTIC no la trae · +${nf0.format(p.neto)}`,
           corta: `${ent} · 101${p.f101 ? ` del ${dm(p.f101)}` : ""} · ${nf0.format(p.neto)}` });
       } else if (d.diferencia < 0 && enZltic > 0 && p.salio > 0 && p.neto <= 0.0005) {
         cands.push({ documento: p.docSal, clase: p.clSal, referencia: ent, hora: p.hSal || null, usuario: "", cantidad: -enZltic,
-          linea: `Entrega ${ent} ya salió del AG40 (${p.clSal || "salida"}${p.fSal ? ` del ${dm(p.fSal)}` : ""}${p.hSal ? ` ${p.hSal.slice(0, 5)}` : ""}${p.docSal ? ` · doc ${p.docSal}` : ""}) y la ZLTIC todavía la trae · −${nf0.format(enZltic)}`, corta: ent });
+          linea: `${ent} · salió ${p.clSal || ""}${p.fSal ? ` ${dm(p.fSal)}` : ""}${p.hSal ? ` ${p.hSal.slice(0, 5)}` : ""}${p.docSal ? ` · doc ${p.docSal}` : ""} · la ZLTIC aún la trae · −${nf0.format(enZltic)}`, corta: ent });
       }
     }
     if (!cands.length) continue;

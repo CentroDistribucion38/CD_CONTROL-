@@ -69,7 +69,7 @@ const INFO: Record<Tipo, { nombre: string; modo: string; reemplaza: boolean; que
   zltic: { nombre: "ZLTIC", modo: "Reemplaza", reemplaza: true, que: "Listado de tránsitos intercompañías, tal como baja de SAP (.XLS). La de hoy reemplaza la de ayer; las novedades puestas se conservan. Borra lo agregado a mano en el Cruce ZEXI." },
   zcr1: { nombre: "ZCR1", modo: "Acumula", reemplaza: false, que: "Entradas de portería. Se va sumando: lo que ya estaba (misma entrada, documentos y placa) no entra dos veces." },
   zexi: { nombre: "ZEXI", modo: "Reemplaza", reemplaza: true, que: "Stock del almacén de tránsito por material, para el cruce contra la ZLTIC. Es una existencia nueva: borra lo agregado a mano en el cruce." },
-  mb51: { nombre: "MB51", modo: "Reemplaza", reemplaza: true, que: "Entradas al AG40 (mov. 101) por entrega. Con ella se sabe el día y la hora en que cada entrega entró al AG40 y cuánto tiempo lleva. Copia las entregas con el ícono de la ZLTIC, pégalas en «Referencia» de la MB51 y sube lo que baje." },
+  mb51: { nombre: "MB51", modo: "Reemplaza", reemplaza: true, que: "Lo que entra y sale del AG40. Bájala por almacén AG40 (últimos 60 días, todas las clases de movimiento): con ella se sabe cuándo entró cada entrega y el Cruce ZEXI explica solo lo que sigue en el AG40 y la ZLTIC no trae. Si solo pegas en «Referencia» las entregas de la ZLTIC (ícono de copiar), el cruce no ve lo demás." },
 };
 /** Las tarjetas en el orden del proceso: la MB51 va de última (se pide en SAP con las entregas de la ZLTIC ya cargada). */
 const ORDEN: Tipo[] = ["zltic", "zcr1", "zexi", "mb51"];

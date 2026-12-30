@@ -22,3 +22,12 @@
 /* POSIBLES: entregas que podrían explicar la diferencia (varias dan la misma cantidad); se revisan a mano. */
 .fe.tr .mb-obs .mb-pos { display: block; margin-top: 3px; color: #6b5200; border-left: 2px solid #FFC000; padding-left: 6px }
 .fe.tr .mb-obs .mb-pos span { display: block }
+
+/* CRUCE COMPACTO: Material (con grupo/familia), ZEXI (con libre/calidad/bloqueado solo si hay), ZLTIC, diferencia y
+   estado angostos, para que el movimiento de la MB51 se lea completo. */
+.fe.tr table.zx-compacta td .desc em { font-style: normal; color: var(--fe-gris) }
+.fe.tr table.zx-compacta td.mb-obs { min-width: 420px; max-width: none; width: 100%; white-space: normal; overflow-wrap: anywhere }
+.fe.tr table.zx-compacta td.mb-obs .mb-doc { white-space: normal }
+.fe.tr table.zx-compacta th, .fe.tr table.zx-compacta td { padding-left: 8px; padding-right: 8px }
+.fe.tr table.zx-compacta td:first-child { min-width: 220px }
+.fe.tr table.zx-compacta td:first-child .desc { white-space: normal }
