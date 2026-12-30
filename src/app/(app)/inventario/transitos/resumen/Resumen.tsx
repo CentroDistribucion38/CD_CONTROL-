@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import Link from "next/link";
 import { useAvisos } from "@/components/Aviso";
 import type { CargaTr, CausalNov, CorreoTr, CruceZexi, TipoNov, Transito } from "@/modulos/transitos/datos";
-import { cuadranConMb51, type Explicacion, type MovDia } from "@/modulos/transitos/explicar";
+import { cuadranConMb51, type Ag40Entregas, type Explicacion, type MovDia } from "@/modulos/transitos/explicar";
 import { seccionesCorreo, textoSeccion } from "@/modulos/transitos/secciones";
 import { ordenTransito, posNum } from "@/modulos/transitos/orden";
 import { COLOR_AG40, SEMAFORO_BASE, horasAg40, nivelAg40, primeraAg40, semaforoDe, tiempoAg40, type Semaforo } from "@/modulos/transitos/ag40";
@@ -237,7 +237,7 @@ function copiarHtml(html: string): boolean {
 }
 
 export function Resumen({ filas: crudas, tipos, causales, cruce: cruceBase, hoy, ultima, correo, ahora0, zexiCarga, mb51 }: { filas: Transito[]; tipos: TipoNov[]; causales: CausalNov[]; cruce: CruceZexi[]; hoy: string; ultima: CargaTr | null; correo: CorreoTr;
-  zexiCarga: CargaTr | null; mb51: { movs: MovDia[]; rango: { desde: string; hasta: string } | null };
+  zexiCarga: CargaTr | null; mb51: { movs: MovDia[]; rango: { desde: string; hasta: string } | null; ag40?: Ag40Entregas | null };
   /** La hora del servidor al armar la página: el tiempo en AG40 parte de ahí y el reloj sigue solo cada minuto. */
   ahora0: number }) {
   const [avisar, avisos] = useAvisos();

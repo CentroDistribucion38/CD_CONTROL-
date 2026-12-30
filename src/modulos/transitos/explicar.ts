@@ -16,7 +16,11 @@
 export type MovDia = {
   documento: string; posicion: string; material: string; texto: string; cantidad: number; um: string;
   almacen: string; centro: string; clase: string; referencia: string; usuario: string; hora: string | null;
+  /** La fecha del movimiento (la MB51 de Cargar trae días atrás; la del día no la necesita). */
+  fecha?: string | null;
 };
+/** Para la regla POR ENTREGA: lo que trae la ZLTIC por entrega y material, y los movimientos del AG40 de la MB51 de Cargar. */
+export type Ag40Entregas = { zltic: { entrega: string; material: string; cantidad: number }[]; movs: MovDia[] };
 /** Un documento de material de un material: la suma con signo de sus posiciones en el almacén de tránsito. */
 export type MovGrupo = { documento: string; clase: string; referencia: string; hora: string | null; usuario: string; cantidad: number };
 export type Explicacion = {
@@ -27,6 +31,10 @@ export type Explicacion = {
   delDia: MovGrupo[];
   /** La observación lista para la tabla y el Excel: los documentos, que son la referencia. */
   texto: string;
+  /** Cuadró POR ENTREGA (sin importar la hora): una línea por entrega, para la pantalla. */
+  lineas?: string[];
+  /** No cuadró solo, pero hay entregas que PODRÍAN ser (varias dan la misma cantidad): para revisarlas a mano. */
+  posibles?: string[];
 };
 export type Ventana = { desde: string; hasta: string } | null;
 
@@ -138,13 +146,109 @@ export function explicarConMb51(
  */
 export function cuadranConMb51(
   cruce: { material: string; diferencia: number; almacen: string | null }[],
-  mb51: { movs: MovDia[]; rango: { desde: string; hasta: string } | null },
+  mb51: { movs: MovDia[]; rango: { desde: string; hasta: string } | null; ag40?: Ag40Entregas | null },
   zexiTs: string | null | undefined, zlticTs: string | null | undefined,
 ): Map<string, Explicacion> {
-  if (!mb51.movs.length) return new Map();
   const almacenes = [...new Set(cruce.map((c) => c.almacen).filter(Boolean) as string[])];
+  const difs = cruce.filter((c) => c.diferencia !== 0).map((c) => ({ material: c.material, diferencia: c.diferencia }));
   const zexiDespues = !zexiTs || !zlticTs || zexiTs >= zlticTs;
-  const ex = explicarConMb51(cruce.filter((c) => c.diferencia !== 0).map((c) => ({ material: c.material, diferencia: c.diferencia })),
-    mb51.movs, almacenes, mb51.rango, zexiDespues);
-  return new Map([...ex].filter(([, e]) => e.cuadra));
+  const ex = mb51.movs.length ? explicarConMb51(difs, mb51.movs, almacenes, mb51.rango, zexiDespues) : new Map<string, Explicacion>();
+  return new Map([...unirExplicaciones(ex, mb51.ag40 ? explicarPorEntrega(difs, mb51.ag40, mb51.movs, almacenes) : new Map())].filter(([, e]) => e.cuadra));
+}
+
+/** Lo que cuadra por hora (MB51 del día) manda; lo que no, se completa con lo que cuadra por entrega. */
+export function unirExplicaciones(porHora: Map<string, Explicacion>, porEntrega: Map<string, Explicacion>): Map<string, Explicacion> {
+  const out = new Map(porHora);
+  for (const [m, e] of porEntrega) {
+    const h = out.get(m);
+    if (h?.cuadra) continue;
+    if (e.cuadra) out.set(m, e);
+    else if (e.posibles?.length) out.set(m, h ? { ...h, posibles: e.posibles } : e);
+  }
+  return out;
+}
+
+const dm = (f: string | null | undefined) => (f ? `${f.slice(8, 10)}/${f.slice(5, 7)}` : "");
+const nf0 = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 3 });
+
+/**
+ * CUADRA POR ENTREGA, SIN MIRAR LA HORA — la revisión que se hacía a mano:
+ *
+ *  · ZEXI tiene MÁS que la ZLTIC: se busca en la MB51 una entrega que ENTRÓ al almacén de tránsito (101) y NO HA SALIDO
+ *    (sin Z11/102), y que la ZLTIC no trae. Esa mercancía está en el AG40 aunque la ZLTIC no la cuente.
+ *  · ZLTIC tiene MÁS que la ZEXI: se busca una entrega que la ZLTIC todavía trae pero que en la MB51 YA SALIÓ del almacén
+ *    de tránsito (Z11/102). SAP ya no la tiene ahí; la ZLTIC va atrasada.
+ *
+ * Si una entrega (o la combinación más corta, hasta 5) da EXACTAMENTE la diferencia del material, el material CUADRA y
+ * la observación dice qué entrega fue y por qué. Usa la MB51 de Cargar (días atrás) y la del día, sin repetir movimientos.
+ *
+ * OJO CON «SIGUE EN EL AG40»: «sin Z11» solo es cierto si la MB51 trae las salidas de esos días. Por eso ahí solo cuadra
+ * si UNA SOLA entrega da la diferencia; si varias dan la misma cantidad no se escoge ninguna a ciegas: salen como
+ * POSIBLES para revisarlas. «Ya salió» sí es seguro (la salida está en la MB51 y la ZLTIC la sigue trayendo).
+ */
+export function explicarPorEntrega(
+  difs: { material: string; diferencia: number }[], ag40: Ag40Entregas, movsDia: MovDia[], almacenes: string[],
+): Map<string, Explicacion> {
+  const alm = new Set((almacenes.length ? almacenes : ["AG40"]).map((a) => a.trim().toUpperCase()));
+  const vistos = new Set<string>();
+  /* material → entrega → { neto en tránsito, entró, salió, fecha y clase de la última salida y de la entrada } */
+  type Paso = { neto: number; entro: number; salio: number; f101: string; fSal: string; hSal: string; clSal: string; docSal: string };
+  const pasos = new Map<string, Map<string, Paso>>();
+  for (const m of [...ag40.movs, ...movsDia]) {
+    if (!m.referencia || !alm.has((m.almacen ?? "").trim().toUpperCase())) continue;
+    const k = `${m.documento}|${m.posicion}|${m.material}`;
+    if (vistos.has(k)) continue;
+    vistos.add(k);
+    const pm = pasos.get(m.material) ?? new Map<string, Paso>();
+    const p = pm.get(m.referencia) ?? { neto: 0, entro: 0, salio: 0, f101: "", fSal: "", hSal: "", clSal: "", docSal: "" };
+    p.neto += m.cantidad;
+    if (m.cantidad > 0) { p.entro += m.cantidad; if (!p.f101 || (m.fecha ?? "") < p.f101) p.f101 = m.fecha ?? "" }
+    else if (m.cantidad < 0) {
+      p.salio -= m.cantidad;
+      if ((m.fecha ?? "") + (m.hora ?? "") >= p.fSal + p.hSal) { p.fSal = m.fecha ?? ""; p.hSal = m.hora ?? ""; p.clSal = m.clase; p.docSal = m.documento }
+    }
+    pm.set(m.referencia, p);
+    pasos.set(m.material, pm);
+  }
+  const zl = new Map<string, number>();
+  for (const z of ag40.zltic) zl.set(`${z.entrega}|${z.material}`, (zl.get(`${z.entrega}|${z.material}`) ?? 0) + z.cantidad);
+
+  const out = new Map<string, Explicacion>();
+  for (const d of difs) {
+    if (igual(d.diferencia, 0)) continue;
+    const pm = pasos.get(d.material);
+    if (!pm) continue;
+    type Cand = MovGrupo & { linea: string; corta: string };
+    const cands: Cand[] = [];
+    for (const [ent, p] of pm) {
+      const enZltic = zl.get(`${ent}|${d.material}`) ?? 0;
+      if (d.diferencia > 0 && enZltic === 0 && p.neto > 0 && igual(p.salio, 0)) {
+        cands.push({ documento: "", clase: "101", referencia: ent, hora: null, usuario: "", cantidad: p.neto,
+          linea: `Entrega ${ent} sigue en el AG40 (101${p.f101 ? ` del ${dm(p.f101)}` : ""}, sin Z11) y la ZLTIC no la trae · +${nf0.format(p.neto)}`,
+          corta: `${ent} · 101${p.f101 ? ` del ${dm(p.f101)}` : ""} · ${nf0.format(p.neto)}` });
+      } else if (d.diferencia < 0 && enZltic > 0 && p.salio > 0 && p.neto <= 0.0005) {
+        cands.push({ documento: p.docSal, clase: p.clSal, referencia: ent, hora: p.hSal || null, usuario: "", cantidad: -enZltic,
+          linea: `Entrega ${ent} ya salió del AG40 (${p.clSal || "salida"}${p.fSal ? ` del ${dm(p.fSal)}` : ""}${p.hSal ? ` ${p.hSal.slice(0, 5)}` : ""}${p.docSal ? ` · doc ${p.docSal}` : ""}) y la ZLTIC todavía la trae · −${nf0.format(enZltic)}`, corta: ent });
+      }
+    }
+    if (!cands.length) continue;
+    cands.sort((a, b) => Math.abs(b.cantidad) - Math.abs(a.cantidad));
+    if (d.diferencia > 0) {
+      const exactas = cands.filter((c) => igual(c.cantidad, d.diferencia));
+      if (exactas.length === 1) {
+        out.set(d.material, { cuadra: true, movs: exactas, delDia: [], texto: exactas[0].linea, lineas: [exactas[0].linea] });
+      } else {
+        const pos = (exactas.length ? exactas : cands).slice(0, 4).map((c) => c.corta);
+        const resto = (exactas.length || cands.length) - pos.length;
+        out.set(d.material, { cuadra: false, movs: [], delDia: [], texto: `Posibles (en el AG40 sin salida en la MB51 y fuera de la ZLTIC): ${pos.join("; ")}${resto > 0 ? ` y ${resto} más` : ""}`,
+          posibles: resto > 0 ? [...pos, `y ${resto} más`] : pos });
+      }
+      continue;
+    }
+    const hallado = buscar(cands, d.diferencia, 5) as Cand[] | null;
+    if (!hallado) continue;
+    const lineas = hallado.map((c) => c.linea);
+    out.set(d.material, { cuadra: true, movs: hallado, delDia: [], texto: lineas.join(" + "), lineas });
+  }
+  return out;
 }

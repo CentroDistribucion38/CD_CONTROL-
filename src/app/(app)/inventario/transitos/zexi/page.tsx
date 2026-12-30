@@ -1,5 +1,5 @@
 import { misPermisos } from "@/lib/permisos";
-import { hoyBogota, leerCargas, leerCruceZexi, leerMaestroTr, leerManualTr, leerMb51Dia } from "@/modulos/transitos/datos";
+import { hoyBogota, leerAg40Entregas, leerCargas, leerCruceZexi, leerMaestroTr, leerManualTr, leerMb51Dia } from "@/modulos/transitos/datos";
 import "../../fefo.css";
 import "../transitos.css";
 import "./mb51-dia.css";
@@ -12,11 +12,11 @@ export const dynamic = "force-dynamic";
  *  con lo que se agrega a mano (SKU + cantidad) en el toolbox y la MB51 del día que explica las diferencias. */
 export default async function CruceZexiPage() {
   const hoy = hoyBogota();
-  const [permisos, cruce, cargas, maestro, manuales, mb51] = await Promise.all([misPermisos(), leerCruceZexi(), leerCargas(), leerMaestroTr(), leerManualTr(), leerMb51Dia(hoy)]);
+  const [permisos, cruce, cargas, maestro, manuales, mb51, ag40] = await Promise.all([misPermisos(), leerCruceZexi(), leerCargas(), leerMaestroTr(), leerManualTr(), leerMb51Dia(hoy), leerAg40Entregas()]);
   if (cruce.falta) return <FaltaSql ojo="INVENTARIO · TRÁNSITOS · CRUCE ZEXI" />;
   return (
     <div className="fe tr">
-      <CruceZexi filas={cruce.filas} error={cruce.error} hoy={hoy} mb51={mb51} materiales={maestro.materiales} manuales={manuales}
+      <CruceZexi filas={cruce.filas} error={cruce.error} hoy={hoy} mb51={mb51} ag40={ag40} materiales={maestro.materiales} manuales={manuales}
                  puedeEditar={permisos.puedeEditar("/inventario/transitos/zexi")}
                  zexi={cargas.find((c) => c.tipo === "zexi") ?? null} zltic={cargas.find((c) => c.tipo === "zltic") ?? null} />
     </div>

@@ -198,6 +198,31 @@ export async function leerParaT1(): Promise<{ filas: import("./t1").TransitoT1[]
 
 /** LA MB51 DEL DÍA del Cruce ZEXI: los movimientos de hoy del almacén de tránsito y el rango de horas en que se bajaron
  *  la ZLTIC y la ZEXI. `falta` = no se ha corrido el SQL 2026-12-transitos-mb51-dia.sql. */
+/**
+ * PARA CUADRAR POR ENTREGA (explicar.ts › explicarPorEntrega): lo que trae la ZLTIC por entrega y material, y los
+ * movimientos de los almacenes de tránsito de la MB51 que se sube en Cargar (días atrás). null si falta algo.
+ */
+export async function leerAg40Entregas(almacenes: string[] = ["AG40"]): Promise<import("./explicar").Ag40Entregas | null> {
+  const sb = await createClient();
+  const [z, m] = await Promise.all([
+    todas<{ entrega: string; material: string; cantidad: number }>((d, h) => sb.from("tr_zltic").select("entrega, material, cantidad").order("id").range(d, h)),
+    todas<Record<string, unknown>>((d, h) => sb.from("tr_mb51").select("documento, posicion, material, texto, cantidad, um, almacen, centro, clase, referencia, usuario, fecha_contab, hora_entrada")
+      .in("almacen", almacenes.length ? almacenes : ["AG40"]).order("id").range(d, h)),
+  ]);
+  if (z.error || m.error) return null;
+  const s = (v: unknown) => (v == null ? "" : String(v));
+  /* La MB51 de Cargar viene SIN SIGNO (todo positivo): en el almacén de tránsito, el Z11 (sale al destino) y el 102
+     (anula el 101) son salidas; el 101 y el Z12 (anula el Z11) son entradas. */
+  const SALEN = new Set(["Z11", "102"]);
+  const conSigno = (q: unknown, clase: string) => Math.abs(Number(q) || 0) * (SALEN.has(clase.trim().toUpperCase()) ? -1 : 1);
+  return {
+    zltic: z.data.map((x) => ({ entrega: s(x.entrega), material: s(x.material), cantidad: Number(x.cantidad) || 0 })),
+    movs: m.data.map((x) => ({ documento: s(x.documento), posicion: s(x.posicion), material: s(x.material), texto: s(x.texto), cantidad: conSigno(x.cantidad, s(x.clase)),
+      um: s(x.um), almacen: s(x.almacen), centro: s(x.centro), clase: s(x.clase), referencia: s(x.referencia), usuario: s(x.usuario),
+      hora: x.hora_entrada == null ? null : s(x.hora_entrada), fecha: x.fecha_contab == null ? null : s(x.fecha_contab).slice(0, 10) })),
+  };
+}
+
 export type RangoMb51 = { desde: string; hasta: string; archivo: string | null; filas: number; subido_por_nombre: string | null; subido_en: string };
 export async function leerMb51Dia(dia: string): Promise<{ falta: boolean; movs: import("./explicar").MovDia[]; rango: RangoMb51 | null }> {
   const sb = await createClient();
@@ -209,6 +234,6 @@ export async function leerMb51Dia(dia: string): Promise<{ falta: boolean; movs: 
   const s = (v: unknown) => (v == null ? "" : String(v));
   return {
     falta: false, rango: (r.data as RangoMb51 | null) ?? null,
-    movs: m.data.map((x) => ({ ...x, cantidad: Number(x.cantidad), posicion: s(x.posicion), texto: s(x.texto), um: s(x.um), almacen: s(x.almacen), centro: s(x.centro), clase: s(x.clase), referencia: s(x.referencia), usuario: s(x.usuario) })),
+    movs: m.data.map((x) => ({ ...x, fecha: dia, cantidad: Number(x.cantidad), posicion: s(x.posicion), texto: s(x.texto), um: s(x.um), almacen: s(x.almacen), centro: s(x.centro), clase: s(x.clase), referencia: s(x.referencia), usuario: s(x.usuario) })),
   };
 }
