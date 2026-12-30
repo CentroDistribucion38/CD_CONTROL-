@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 /** 5S · INSPECCIONAR — la auditoría de un área con el checklist por S, fotos y el marcador en vivo. */
 export default async function Inspeccionar5SPage() {
-  const no = await soloSa();
+  const no = await soloSa("/5s");
   if (no) return no;
   const [m, permisos, auditor, usuarios, yo] = await Promise.all([leerMaestro5S(), misPermisos(), miNombre(), leerUsuarios5S(), miId()]);
   if (m.falta || m.error) return <Falta5S titulo="Inspeccionar" error={m.error} />;

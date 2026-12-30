@@ -31,11 +31,14 @@ const cap = (s: string | null | undefined) => (s ? s[0].toUpperCase() + s.slice(
 const corta = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}`;
 
 export function Informe5S({ datos, descargar, responsables = [], areaResp = null, puedeFirmar = false, olPrevios = [],
-  manda = true, envios = null, acciones = null, usuarios = [], abrirEnvio = false }: {
+  manda = true, verPlan, nueva, envios = null, acciones = null, usuarios = [], abrirEnvio = false }: {
   datos: DatosInforme; descargar: boolean; responsables?: Responsable5S[]; areaResp?: string | null; puedeFirmar?: boolean;
   olPrevios?: string[];
   /** Paso 11: quien manda envía el informe; quien lo recibió vuelve a sus Acciones. null = falta el SQL del paso 11. */
-  manda?: boolean; envios?: Envio5S[] | null; acciones?: { total: number; cerradas: number; vencidas: number } | null;
+  manda?: boolean;
+  /** 5S se abre por pantalla: ¿tiene Plan de acción? ¿tiene Inspeccionar? (sin decir nada: lo mismo que `manda`). */
+  verPlan?: boolean; nueva?: boolean;
+  envios?: Envio5S[] | null; acciones?: { total: number; cerradas: number; vencidas: number } | null;
   usuarios?: UsuarioApp[]; abrirEnvio?: boolean;
 }) {
   const { items, fotos } = datos;
@@ -365,7 +368,7 @@ export function Informe5S({ datos, descargar, responsables = [], areaResp = null
               );
             })}
           </ul>
-          {manda && nc.length > 0 && (
+          {(verPlan ?? manda) && nc.length > 0 && (
             <Link className="plan" href="/5s/plan">
               <span>Plan de acción</span>
               <b>{planes.cerrados} de {nc.length} {nc.length === 1 ? "cerrado" : "cerrados"}{planes.conPlan ? ` · ${planes.conPlan} en curso` : ""}</b>
@@ -407,7 +410,7 @@ export function Informe5S({ datos, descargar, responsables = [], areaResp = null
           </button>
           <div className="dos">
             <button type="button" className="s5-bt" onClick={() => window.print()}>Imprimir</button>
-            {manda ? <Link href="/5s" className="s5-bt">Nueva inspección</Link> : <Link href={volver} className="s5-bt">Mis acciones</Link>}
+            {(nueva ?? manda) ? <Link href="/5s" className="s5-bt">Nueva inspección</Link> : <Link href={volver} className="s5-bt">{manda ? "Volver al Historial" : "Mis acciones"}</Link>}
           </div>
           <p className="archivo">Se descarga como «{nombreArchivo}»</p>
         </div>

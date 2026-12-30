@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 /** 5S · MAESTRO — responsables, áreas (con su meta) y el checklist por S. */
 export default async function Maestro5SPage() {
-  const no = await soloSa();
+  const no = await soloSa("/5s/maestro");
   if (no) return no;
   const [m, permisos] = await Promise.all([leerMaestro5S(), misPermisos()]);
   if (m.falta || m.error) return <Falta5S titulo="Maestro" error={m.error} />;

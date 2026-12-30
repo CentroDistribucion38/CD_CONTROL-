@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 /** 5S · CRONOGRAMA — las auditorías programadas en Gantt, con su estado calculado contra las inspecciones. */
 export default async function Cronograma5SPage() {
-  const no = await soloSa();
+  const no = await soloSa("/5s/cronograma");
   if (no) return no;
   const [c, m, permisos] = await Promise.all([leerCronograma5S(), leerMaestro5S(), misPermisos()]);
   if (c.falta || c.error) return <Falta5S titulo="Cronograma" error={c.error} sql="2026-11-cinco-s-2.sql" />;
