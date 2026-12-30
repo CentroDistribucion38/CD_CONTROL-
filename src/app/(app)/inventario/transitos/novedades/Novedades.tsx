@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
@@ -211,6 +211,25 @@ export function Novedades({ filas: crudas, manuales, centros, materiales, recibo
       avisar.mal(/tr_poner_real|schema cache/i.test(error.message) ? "Falta correr TR-novedades.sql en Supabase para guardar lo real." : `No se guardó: ${error.message}`);
     }
   }
+
+  /* «PENDIENTE INGRESO SAP» = YA LLEGÓ: la cantidad real es lo facturado. Al abrir, los renglones así que no tienen
+     real la reciben solos (una vez), para no ponerla una por una. Si después cuentan otra cosa, se corrige en la casilla. */
+  const autoReal = useRef(false);
+  useEffect(() => {
+    if (!puedeEditar || autoReal.current) return;
+    const lista = deZltic.filter((f) => !f.manual && /pendiente\s+ingreso/i.test(f.tipo ?? "") && f.cantidad_real == null && f.cantidad != null && Number(f.cantidad) >= 0);
+    if (!lista.length) return;
+    autoReal.current = true;
+    (async () => {
+      const sb = createClient();
+      let n = 0;
+      for (const f of lista) {
+        const { error } = await sb.rpc("tr_poner_real", { p_entrega: f.entrega, p_pos: f.pos, p_cantidad: Number(f.cantidad) });
+        if (!error) { n++; setReales((m) => new Map(m).set(llave(f), Number(f.cantidad))) }
+      }
+      if (n) avisar.bien(`${nf.format(n)} renglones de «Pendiente ingreso SAP» quedaron con la cantidad real igual a lo facturado.`);
+    })();
+  }, [deZltic, puedeEditar, avisar]);
 
   /* LAS CUENTAS de arriba (de lo que se ve con los filtros). */
   const conReal = visibles.filter((f) => f.cantidad_real != null);
