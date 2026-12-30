@@ -272,3 +272,134 @@
   .vt .vt-inf-bt { flex: 1 1 0; justify-content: center }
   .vt .vt-inf-nota { text-align: left }
 }
+
+/* =====================================================================================================================
+   CONTROL · TODOS LOS REGISTROS — el mismo manejo de «Últimos movimientos» de Carnaval (trasiegos y pallets de Peldar):
+   chips con cuántos hay, período con el calendario de siempre, SKU, quién, turno, buscar, resumen, columnas que ordenan.
+   Todo blanco con línea ámbar, recto.
+   ===================================================================================================================== */
+.vt details.vr-caja { border-top: 3px solid #ffc20e }
+.vt .vr-cab { display: flex; align-items: flex-end; gap: 16px; padding: 12px 16px 14px; border-top: 1px solid #ececE6 }
+.vt .vr-fil { flex: 1; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; min-width: 0 }
+.vt .vr-campo { display: flex; flex-direction: column; gap: 5px; min-width: 0 }
+.vt .vr-ancho { flex: 1; min-width: 230px }
+.vt .vr-lab { font: 800 10px var(--fe-texto); letter-spacing: .14em; text-transform: uppercase; color: #7c8590 }
+.vt .vr-campo input[type="search"] { height: 38px; padding: 0 12px; border: 1px solid #d6d6cf; border-bottom: 2px solid #d6d6cf; border-radius: 0; background: #fff; font: 700 13px var(--fe-texto); color: var(--fe-tinta); width: 220px }
+.vt .vr-campo input[type="search"]:focus { outline: 0; border-bottom-color: #ffc20e; box-shadow: 0 2px 0 #ffc20e }
+.vt .vr-campo.on input[type="search"] { background: #fffbea; border-color: #f0d68a; border-bottom-color: #ffc20e }
+.vt .vr-chips { display: inline-flex; border: 1px solid #d6d6cf; border-bottom: 2px solid #d6d6cf; background: #fff }
+.vt .vr-chips button { height: 36px; padding: 0 12px; display: inline-flex; align-items: center; gap: 7px; border: 0; border-right: 1px solid #eee; border-radius: 0; background: #fff; font: 700 12.5px var(--fe-texto); color: var(--fe-tinta); cursor: pointer; white-space: nowrap }
+.vt .vr-chips button:last-child { border-right: 0 }
+.vt .vr-chips button small { font: 700 10.5px var(--fe-texto); color: #868e96; background: #f1f3f5; padding: 1px 6px }
+.vt .vr-chips button[aria-pressed="true"] { background: #fff7d6; box-shadow: inset 0 -3px 0 #ffc20e; font-weight: 800 }
+.vt .vr-pt { width: 9px; height: 9px; flex: none; display: inline-block; background: #868e96 }
+.vt .vr-pt.vert { background: #1c7ed6 } .vt .vr-pt.tras { background: #b58200 } .vt .vr-pt.mas { background: #c2410c }
+.vt .vr-limpiar { height: 38px; padding: 0 12px; border: 0; background: none; font: 700 12.5px var(--fe-texto); color: #9b2c34; text-decoration: underline; cursor: pointer }
+.vt .vr-btn { height: 38px; flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; border: 1.5px solid var(--fe-tinta); border-radius: 0; background: #ffc20e; color: #14161a; font: 800 13px var(--fe-texto); cursor: pointer; white-space: nowrap }
+.vt .vr-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.9 }
+.vt .vr-btn:disabled { opacity: .55; cursor: default }
+.vt .vr-res { display: flex; flex-wrap: wrap; border-top: 1px solid #ececE6 }
+.vt .vr-res > div { flex: 1; min-width: 130px; padding: 10px 16px; border-right: 1px solid #f0f0ec; display: flex; flex-direction: column; gap: 1px }
+.vt .vr-res > div:last-child { border-right: 0 }
+.vt .vr-res span { font: 800 10px var(--fe-texto); letter-spacing: .14em; text-transform: uppercase; color: #7c8590 }
+.vt .vr-res b { font: 900 22px var(--fe-texto); font-variant-numeric: tabular-nums; color: var(--fe-tinta) }
+.vt .vr-res small { font: 600 11px var(--fe-texto); color: #868e96 }
+.vt .vr-res .vr-mas { background: #FFFBEF; box-shadow: inset 0 -3px 0 var(--vt-oro, #b58200) }
+.vt .vr-res .vr-mas b { color: #8A5A00 }
+.vt .vr-cont { border-top: 1px solid #ececE6; max-height: 70vh; overflow: auto }
+.vt .vr-tabla { width: 100%; border-collapse: collapse; font-size: 13px }
+.vt .vr-tabla th { text-align: left; padding: 0; background: #fff; color: #5c6470; font: 800 10.5px var(--fe-texto); letter-spacing: .12em; text-transform: uppercase; border-bottom: 2px solid #ffc20e; white-space: nowrap; position: sticky; top: 0; z-index: 1 }
+.vt .vr-tabla th > .sr, .vt .vr-tabla th:not(:has(button)) { padding: 11px 14px }
+.vt .vr-orden { display: inline-flex; align-items: center; gap: 5px; width: 100%; padding: 11px 14px; border: 0; border-radius: 0; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer }
+.vt .vr-tabla th.r .vr-orden { justify-content: flex-end }
+.vt .vr-orden:hover, .vt .vr-orden:focus-visible { color: var(--fe-tinta); background: #fffbea; outline: 0 }
+.vt .vr-orden span { font-size: 9px; color: #b07d00 }
+.vt .vr-tabla th.r, .vt .vr-tabla td.r { text-align: right }
+.vt .vr-tabla td { padding: 9px 14px; border-bottom: 1px solid #f0f0ec; vertical-align: middle }
+.vt .vr-tabla tbody tr:hover td { background: #fffbea }
+.vt .vr-tabla td.r b { font: 900 15px var(--fe-texto); font-variant-numeric: tabular-nums }
+.vt .vr-tabla tr.vr-con-mas td { background: #fffdf5 }
+.vt .vr-dia b { display: block; font: 800 13px var(--fe-texto); white-space: nowrap }
+.vt .vr-dia small, .vt .vr-det small { display: block; font: 600 11px var(--fe-texto); color: #868e96; white-space: nowrap }
+.vt .vr-det small { white-space: normal; margin-top: 2px }
+.vt .vr-turno { display: inline-block; font: 800 11px var(--fe-texto); padding: 3px 7px; border: 1px solid #d6d6cf; white-space: nowrap }
+.vt .vr-tipo { display: inline-block; font: 800 11px var(--fe-texto); padding: 4px 8px; white-space: nowrap }
+.vt .vr-tipo.vert { background: #e7f5ff; color: #1864ab } .vt .vr-tipo.tras { background: #fff8e1; color: #8A5A00 }
+.vt .vr-flag { display: block; margin-top: 3px; font: 800 10.5px var(--fe-texto); color: #c2410c } .vt .vr-flag.ok { color: #2b8a3e }
+.vt .vr-sku { font: 800 12.5px var(--fe-mono, ui-monospace, monospace); letter-spacing: .02em; margin-right: 6px }
+.vt .vr-nom { color: #495057 }
+.vt .vr-det { max-width: 340px; color: #495057 }
+.vt .vr-g { color: #9aa2a9 }
+.vt .vr-acc { text-align: right; white-space: nowrap }
+.vt .vr-ico { width: 32px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #e3e3de; border-radius: 0; background: #fff; color: #495057; cursor: pointer; margin-left: 4px }
+.vt .vr-ico svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8 }
+.vt .vr-ico:hover { border-color: #ffc20e; background: #fffbea }
+.vt .vr-ico.mal { color: #c92a2a } .vt .vr-ico.mal:hover { border-color: #e03131; background: #fff5f5 }
+.vt .vr-nota { margin: 0; padding: 10px 16px; font-size: 12.5px; color: var(--fe-gris); border-top: 1px solid #f0f0ec }
+.vt .vr .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
+@media (max-width: 900px) {
+  .vt .vr-cab { flex-direction: column; align-items: stretch }
+  .vt .vr-btn { align-self: flex-start }
+  .vt .vr-chips { flex-wrap: wrap }
+  .vt .vr-campo { flex: 1 1 160px }
+  .vt .vr-campo input[type="search"] { width: 100% }
+}
+
+/* EL PERÍODO: el calendario de siempre (CalendarioRango), con los mismos estilos que el del tablero de novedades. */
+.vt .vr-cal { --fe-acento: var(--c-marca, #FFC000); --fe-sobre: var(--c-marca-txt, #111) }
+.vt .vr-cal .calendario { position: relative }
+.vt .vr-cal .disparo { display: flex; align-items: center; gap: 10px; min-height: 38px; min-width: 210px; padding: 0 12px; font: 700 13px var(--fe-texto); color: var(--fe-tinta); background: #fff; border: 1px solid #d6d6cf; border-bottom: 2px solid #d6d6cf; border-radius: 0; cursor: pointer; text-align: left }
+.vt .vr-cal.on .disparo { background: #fffbea; border-color: #f0d68a; border-bottom-color: #ffc20e }
+.vt .vr-cal .disparo[aria-expanded="true"], .vt .vr-cal .disparo:focus-visible { outline: none; border-bottom-color: var(--fe-acento); box-shadow: 0 2px 0 var(--fe-acento) }
+.vt .vr-cal .disparo .ico { width: 16px; height: 16px; stroke: var(--fe-gris); stroke-width: 1.8; fill: none; flex: none }
+.vt .vr-cal .disparo .flecha { margin-left: auto; width: 14px; height: 14px; stroke: var(--fe-gris); stroke-width: 2.2; fill: none; flex: none; transition: transform .14s }
+.vt .vr-cal .disparo[aria-expanded="true"] .flecha { transform: rotate(180deg) }
+.vt .vr-cal .disparo .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.vt .vr-cal .calendario .panel { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; max-width: calc(100vw - 24px); background: #fff; border: 1px solid var(--fe-linea); border-radius: 0; overflow: hidden; box-shadow: 0 28px 56px -24px rgba(4,32,63,.5) }
+.vt .vr-cal .calendario .panel::before { content: ""; display: block; height: 3px; background: var(--fe-acento) }
+.vt .vr-cal .cal-cuerpo { display: flex }
+.vt .vr-cal .atajos { width: 170px; border-right: 1px solid var(--fe-linea); padding: 12px 0; flex: none }
+.vt .vr-cal .atajos button { display: block; width: 100%; min-height: 44px; text-align: left; padding: 9px 18px; border: 0; background: none; border-radius: 0; font: 600 13.5px var(--fe-texto); color: var(--fe-tinta); cursor: pointer; border-left: 3px solid transparent }
+.vt .vr-cal .atajos button:hover { background: color-mix(in srgb, var(--fe-acento) 8%, #fff) }
+.vt .vr-cal .atajos button.on { border-left-color: var(--fe-acento); font-weight: 800 }
+.vt .vr-cal .meses { display: flex; gap: 26px; padding: 16px 20px }
+.vt .vr-cal .mes { width: 224px }
+.vt .vr-cal .mes-cab { display: flex; align-items: center; justify-content: space-between; height: 30px; margin-bottom: 8px }
+.vt .vr-cal .mes-cab .titulo-mes { font: 800 14.5px var(--fe-titulo); text-transform: capitalize; color: var(--fe-tinta); white-space: nowrap }
+.vt .vr-cal .mes-cab button { width: 44px; height: 44px; border: 1px solid var(--fe-linea); background: #fff; border-radius: 0; cursor: pointer; display: grid; place-items: center; padding: 0 }
+.vt .vr-cal .mes-cab button svg { width: 13px; height: 13px; stroke: var(--fe-tinta); stroke-width: 2.3; fill: none }
+.vt .vr-cal .mes-cab .hueco { width: 44px }
+.vt .vr-cal .mes-cab .ant-movil { display: none }
+.vt .vr-cal .semana, .vt .vr-cal .dias { display: grid; grid-template-columns: repeat(7, 1fr) }
+.vt .vr-cal .semana span { text-align: center; font-size: 11px; font-weight: 700; color: var(--fe-gris); padding-bottom: 6px }
+.vt .vr-cal .dias button { height: 40px; min-height: 0; border: 0; background: none; cursor: pointer; padding: 0; border-radius: 0; font: 600 13.5px var(--fe-texto); color: var(--fe-tinta); position: relative }
+.vt .vr-cal .dias button.fuera { color: color-mix(in srgb, var(--fe-gris) 40%, #fff); cursor: default }
+.vt .vr-cal .dias button:hover:not(.fuera):not(.punta) { background: color-mix(in srgb, var(--fe-acento) 10%, #fff) }
+.vt .vr-cal .dias button.dentro { background: color-mix(in srgb, var(--fe-acento) 18%, #fff) }
+.vt .vr-cal .dias button.punta { background: var(--fe-acento); color: var(--fe-sobre); font-weight: 800 }
+.vt .vr-cal .dias button.hoy { text-decoration: underline; text-underline-offset: 3px }
+.vt .vr-cal .dias button.marcado::after { content: ""; position: absolute; left: 50%; bottom: 4px; width: 5px; height: 5px; margin-left: -2.5px; background: var(--fe-acento) }
+.vt .vr-cal .dias button.punta.marcado::after { background: var(--fe-sobre) }
+.vt .vr-cal .cal-pie { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--fe-linea); flex-wrap: wrap }
+.vt .vr-cal .cal-pie .resumen { font-size: 13.5px; color: var(--fe-gris); min-width: 0 }
+.vt .vr-cal .cal-pie .resumen b { color: var(--fe-tinta) }
+.vt .vr-cal .cal-pie .btns { margin-left: auto; display: flex; gap: 10px }
+.vt .vr-cal .cal-pie button { min-height: 44px; padding: 0 18px; border-radius: 0; cursor: pointer; font: 800 13.5px var(--fe-titulo) }
+.vt .vr-cal .cal-pie .aplicar { border: 0; background: var(--fe-acento); color: var(--fe-sobre) }
+.vt .vr-cal .cal-pie .aplicar:disabled { opacity: .45; cursor: default }
+.vt .vr-cal .cal-pie .cancelar { border: 0; background: none; color: var(--fe-gris) }
+@media (max-width: 720px) {
+  .vt .vr-cal .calendario .panel { left: 0; right: 0; width: auto }
+  .vt .vr-cal .cal-cuerpo { flex-direction: column }
+  .vt .vr-cal .atajos { width: 100%; border-right: 0; border-bottom: 1px solid var(--fe-linea); display: flex; overflow-x: auto; padding: 8px }
+  .vt .vr-cal .atajos button { width: auto; white-space: nowrap; border-left: 0; border-bottom: 2px solid transparent; padding: 7px 12px }
+  .vt .vr-cal .atajos button.on { border-bottom-color: var(--fe-acento) }
+  .vt .vr-cal .meses { padding: 14px }
+  .vt .vr-cal .mes { width: 100% }
+  .vt .vr-cal .mes:not(.segundo) { display: none }
+  .vt .vr-cal .mes-cab .ant-movil { display: grid }
+}
+/* Los desplegables de SKU y Quién, de la misma altura y letra que los demás filtros de la fila. */
+.vt .vr-campo .selx-btn { height: 38px; border: 1px solid #d6d6cf; border-bottom: 2px solid #d6d6cf; border-radius: 0; font: 700 13px var(--fe-texto) }
+.vt .vr-campo .selx-val { font-weight: 700 }
+.vt .vr-campo.on .selx-btn { background: #fffbea; border-color: #f0d68a; border-bottom-color: #ffc20e }
