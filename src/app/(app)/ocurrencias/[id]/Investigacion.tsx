@@ -9,18 +9,18 @@ import { useAvisos } from "@/components/Aviso";
 import { useConfirmar } from "@/components/Confirmar";
 import { usePedirTexto } from "@/components/PedirTexto";
 import {
-  ETAPAS_5W, MAX_PORQUES, MIN_PORQUES, PASOS, RESULTADO, diaCorto, esSuInterventor, horaCorta, vencida,
-  type Accion, type Analisis, type Cambio, type Evidencia, type Falla, type Kpi, type Ocurrencia, type RolOc,
+  ETAPAS_5W, MAX_PORQUES, MIN_PORQUES, PASOS, RESULTADO, deLaCadena, diaCorto, horaCorta, leToca as tocaA, vencida,
+  type Accion, type Analisis, type Cadena, type Cambio, type Evidencia, type Falla, type Kpi, type Ocurrencia, type RolOc,
 } from "@/modulos/ocurrencias/tipos";
 import { anularOcurrencia, borrarAccion, evidencias5w, guardar5w, relevo, vistoBueno } from "../actions";
 import { Estrellas } from "../comunes";
 import { FormAccion } from "../FormAccion";
 
-export function Investigacion({ hoy, o, a, acciones, cambios, firmas, falla, area, usuarios, misRoles, yo, puede, manda, kpis }: {
+export function Investigacion({ hoy, o, a, acciones, cambios, firmas, falla, area, usuarios, misRoles, yo, puede, manda, kpis, cadenas }: {
   hoy: string; o: Ocurrencia; a: Analisis | null; acciones: Accion[]; cambios: Cambio[]; firmas: Record<string, string>;
   falla: Falla | null; area: string | null; usuarios: { id: string; nombre: string }[];
   misRoles: RolOc[]; yo: { id: string; nombre: string } | null; puede: boolean; manda: boolean;
-  kpis: Kpi[];
+  kpis: Kpi[]; cadenas: Cadena[];
 }) {
   const router = useRouter();
   const [avisar, avisos] = useAvisos();
@@ -28,13 +28,16 @@ export function Investigacion({ hoy, o, a, acciones, cambios, firmas, falla, are
   const [pedirTexto, pidiendo] = usePedirTexto();
   const [ocupado, iniciar] = useTransition();
 
-  const tiene = (r: RolOc) => misRoles.includes(r);
-  /* EL INTERVENTOR ABI DE ESTA OCURRENCIA: el asignado a su KPI; sin asignar, cualquiera con el rol. */
+  /* A QUIÉN LE TOCA CADA PUESTO: la cadena de relevos del área (o.proceso); sin cadena, como antes (KPI o rol). */
+  const tiene = (r: "lider" | "coordinador") => tocaA(r, o, cadenas, kpis, yo?.id ?? null, misRoles, manda);
   const kpi = o.kpi_id ? kpis.find((k) => k.id === o.kpi_id) ?? null : null;
-  const nomInterventor = kpi?.interventor_id ? usuarios.find((u) => u.id === kpi.interventor_id)?.nombre ?? "el interventor asignado" : null;
-  const esInterv = esSuInterventor(o.kpi_id ?? null, kpis, yo?.id ?? null, misRoles, manda);
+  const nombreDe = (id: string | null) => (id ? usuarios.find((u) => u.id === id)?.nombre ?? "la persona asignada" : null);
+  const nomInterventor = nombreDe(deLaCadena("interventor", o.proceso, cadenas) ?? kpi?.interventor_id ?? null);
+  const nomPuesto = (r: RolOc | null) => (r === "lider" || r === "coordinador" ? nombreDe(deLaCadena(r, o.proceso, cadenas)) : r === "interventor" ? nomInterventor : null);
+  const esInterv = tocaA("interventor", o, cadenas, kpis, yo?.id ?? null, misRoles, manda);
   const paso = a?.paso ?? 0;
   const escribe = !!a && puede && paso === 1 && tiene("lider");
+  const ver = (n: number) => (escribe ? etapa === n : true);
 
   const [etapa, setEtapa] = useState(Math.min(5, Math.max(1, a?.etapa ?? 1)));
   const [problema, setProblema] = useState(a?.problema ?? "");
@@ -207,7 +210,7 @@ export function Investigacion({ hoy, o, a, acciones, cambios, firmas, falla, are
   }
 
   const estacion = PASOS.find((x) => x.n === paso);
-  const leToca = estacion?.rol ? `Le toca al ${estacion.quien}${paso === 3 && nomInterventor ? ` (${nomInterventor})` : ""}` : "";
+  const leToca = estacion?.rol ? `Le toca al ${estacion.quien}${nomPuesto(estacion.rol) ? ` (${nomPuesto(estacion.rol)})` : ""}` : "";
   const devuelto = paso === 1 && a.revision;
 
   return (
@@ -232,12 +235,14 @@ export function Investigacion({ hoy, o, a, acciones, cambios, firmas, falla, are
       {devuelto && <p className="oc-aviso" role="status"><b>Volvió con esta nota:</b> {a.revision}</p>}
       {a.calificacion != null && (
         <p className="oc-aviso bien" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <Estrellas n={a.calificacion} tam="ver" /> Calificado {a.calificacion}/5 por {a.calificado_nombre ?? "el Interventor ABI"}
+          <Estrellas n={a.calificacion} tam="ver" /> Calificado {a.calificacion}/5 por {a.calificado_nombre ?? "quien cerró"}
         </p>
       )}
 
       {/* LAS ETAPAS DEL 5W. */}
-      <nav className="oc-pasos" style={{ ["--n" as string]: 5 }} aria-label="Etapas del 5W">
+      {/* QUIEN REVISA VE EL 5W COMPLETO (30 dic 2026: «no sale el 5Why y debería salir»): sin pestañas, todas las etapas una
+          debajo de la otra. Las pestañas son solo para quien lo está escribiendo. */}
+      {escribe && <nav className="oc-pasos" style={{ ["--n" as string]: 5 }} aria-label="Etapas del 5W">
         {ETAPAS_5W.map((e) => (
           <button key={e.n} type="button" className={e.n === etapa ? "aqui" : completa(e.n) ? "hecho" : ""} onClick={() => setEtapa(e.n)}
                   aria-current={e.n === etapa ? "step" : undefined}>
@@ -245,9 +250,9 @@ export function Investigacion({ hoy, o, a, acciones, cambios, firmas, falla, are
             <span className="t"><b>{e.nombre}</b><small>{completa(e.n) ? "Etapa finalizada" : e.n === etapa ? "Etapa iniciada" : "No iniciada"}</small></span>
           </button>
         ))}
-      </nav>
+      </nav>}
 
-      {etapa === 1 && (
+      {ver(1) && (
         <>
           {resumen}
           <section className="oc-panel">
@@ -261,7 +266,7 @@ export function Investigacion({ hoy, o, a, acciones, cambios, firmas, falla, are
         </>
       )}
 
-      {etapa === 2 && (
+      {ver(2) && (
         <section className="oc-panel">
           <header><h2>Análisis · 5 porqués</h2><small>Con {MIN_PORQUES} suele bastar; si no se llega a la causa, agrega hasta {MAX_PORQUES}.</small></header>
           <ol className="oc-porques">
@@ -291,7 +296,7 @@ export function Investigacion({ hoy, o, a, acciones, cambios, firmas, falla, are
         </section>
       )}
 
-      {etapa === 3 && (
+      {ver(3) && (
         <section className="oc-panel">
           <header><h2>Causa raíz</h2><small>A dónde llevan los porqués. Es lo que atacan las acciones preventivas.</small></header>
           {escribe ? (
@@ -307,7 +312,7 @@ export function Investigacion({ hoy, o, a, acciones, cambios, firmas, falla, are
         </section>
       )}
 
-      {etapa === 4 && (
+      {ver(4) && (
         <section className="oc-panel">
           <header><h2>Evidencias</h2><small>Fotos o PDF que soportan el análisis (opcional, pero ayuda en la revisión).</small></header>
           <div className="oc-fotos">
@@ -330,7 +335,7 @@ export function Investigacion({ hoy, o, a, acciones, cambios, firmas, falla, are
         </section>
       )}
 
-      {etapa === 5 && (
+      {ver(5) && (
         <section className="oc-panel">
           <header><h2>Acciones preventivas</h2><small>Defina acciones preventivas para evitar la recurrencia del problema.</small></header>
           {preventivas.length > 0 && (
@@ -399,16 +404,19 @@ export function Investigacion({ hoy, o, a, acciones, cambios, firmas, falla, are
             )}
             {puede && paso === 3 && esInterv && (
               <>
-                <Estrellas n={estrellas} alCambiar={setEstrellas} />
                 <button type="button" className="oc-bt mal" disabled={ocupado} onClick={() => conNota("reversar")}>Reversar</button>
-                <button type="button" className="oc-bt pri" disabled={ocupado || !estrellas} onClick={() => correr(() => relevo({ id: o.id, que: "validar", calificacion: estrellas ?? 0 }), "5W validado")}>Validar y calificar</button>
+                <button type="button" className="oc-bt pri" disabled={ocupado} onClick={() => correr(() => relevo({ id: o.id, que: "validar" }), "5W validado")}>Validar</button>
               </>
             )}
+            {/* LA CALIFICACIÓN VA CON EL CIERRE (30 dic 2026), no con el Interventor ABI. */}
             {puede && paso === 4 && tiene("lider") && (
-              <button type="button" className="oc-bt pri" disabled={ocupado} onClick={async () => {
-                if (await pedir({ titulo: `¿Cerrar ${o.codigo}?`, dice: <>El 5W queda cerrado. Las acciones siguen en <b>Acciones</b> hasta que se cumplan.</>, confirmar: "Cerrar ocurrencia" }))
-                  correr(() => relevo({ id: o.id, que: "cerrar" }), "Ocurrencia cerrada");
-              }}>Cerrar ocurrencia</button>
+              <>
+                <Estrellas n={estrellas} alCambiar={setEstrellas} />
+                <button type="button" className="oc-bt pri" disabled={ocupado || !estrellas} onClick={async () => {
+                  if (await pedir({ titulo: `¿Cerrar ${o.codigo}?`, dice: <>El 5W queda cerrado con {estrellas}/5 estrellas. Las acciones siguen en <b>Acciones</b> hasta que se cumplan.</>, confirmar: "Cerrar y calificar" }))
+                    correr(() => relevo({ id: o.id, que: "cerrar", calificacion: estrellas ?? 0 }), "Ocurrencia cerrada");
+                }}>Cerrar y calificar</button>
+              </>
             )}
             {manda && paso < 5 && (
               <button type="button" className="oc-bt plano chico" disabled={ocupado} onClick={async () => {

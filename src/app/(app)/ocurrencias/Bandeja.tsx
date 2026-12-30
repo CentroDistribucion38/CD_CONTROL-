@@ -5,8 +5,8 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Selector } from "@/components/Selector";
 import {
-  RESULTADO, areasDe, diaCorto, esSuInterventor, pct, vencida,
-  type Accion, type Analisis, type Area, type Cambio, type Falla, type Kpi, type Ocurrencia, type RolOc,
+  RESULTADO, areasDe, deLaCadena, diaCorto, leToca, pct, vencida,
+  type Accion, type Analisis, type Area, type Cadena, type Cambio, type Falla, type Kpi, type Ocurrencia, type RolOc,
 } from "@/modulos/ocurrencias/tipos";
 import { MiniRelevo } from "./comunes";
 
@@ -18,10 +18,10 @@ const sinTilde = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLow
 export function Bandeja(props: {
   hoy: string; hecha: string | null;
   ocurrencias: Ocurrencia[]; analisis: Analisis[]; acciones: Accion[]; cambios: Cambio[];
-  areas: Area[]; procesos: string[]; fallas: Falla[]; misRoles: RolOc[]; yo: string | null; disparadores: Disp[]; kpis: Kpi[];
+  areas: Area[]; procesos: string[]; fallas: Falla[]; misRoles: RolOc[]; yo: string | null; disparadores: Disp[]; kpis: Kpi[]; cadenas: Cadena[];
   puede: boolean; verPlanes: boolean;
 }) {
-  const { hoy, ocurrencias, analisis, acciones, cambios, areas, procesos, fallas, misRoles, yo, disparadores, puede, kpis } = props;
+  const { hoy, ocurrencias, analisis, acciones, cambios, areas, procesos, fallas, misRoles, yo, disparadores, puede, kpis, cadenas } = props;
   const router = useRouter();
   const [filtro, setFiltro] = useState<Filtro>("todas");
   const [area, setArea] = useState("");
@@ -36,15 +36,18 @@ export function Bandeja(props: {
     return m;
   }, [acciones]);
 
-  /* LO QUE ME TOCA: el 5W que está en mi estación del relevo, y el visto bueno de lo que funcionó. Lo del
-     Interventor ABI solo le aparece al interventor del KPI de la ocurrencia (sin asignar: a cualquiera con el rol). */
+  /* LO QUE ME TOCA: el 5W que está en mi estación del relevo, y el visto bueno de lo que funcionó. Manda la cadena de
+     relevos del área de la ocurrencia; sin cadena, el interventor del KPI o cualquiera con el rol, como antes. */
   const meToca = (o: Ocurrencia) => {
-    if (o.etapa === "abierta") return esSuInterventor(o.kpi_id ?? null, kpis, yo, misRoles);
+    if (o.etapa === "abierta") return leToca("interventor", o, cadenas, kpis, yo, misRoles);
     const a = an.get(o.id);
     if (!a || o.etapa !== "investigacion") return false;
-    if ((a.paso === 1 || a.paso === 4) && misRoles.includes("lider")) return !a.lider_id || a.lider_id === yo || misRoles.length === 4;
-    if (a.paso === 2) return misRoles.includes("coordinador");
-    if (a.paso === 3) return esSuInterventor(o.kpi_id ?? null, kpis, yo, misRoles);
+    if (a.paso === 1 || a.paso === 4) {
+      if (deLaCadena("lider", o.proceso, cadenas)) return leToca("lider", o, cadenas, kpis, yo, misRoles);
+      return misRoles.includes("lider") && (!a.lider_id || a.lider_id === yo || misRoles.length === 4);
+    }
+    if (a.paso === 2) return leToca("coordinador", o, cadenas, kpis, yo, misRoles);
+    if (a.paso === 3) return leToca("interventor", o, cadenas, kpis, yo, misRoles);
     return false;
   };
 

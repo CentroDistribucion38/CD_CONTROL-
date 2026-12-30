@@ -16,6 +16,7 @@ export default async function PaginaPlanes({ searchParams }: { searchParams: Pro
     <Planes inicial={sp.ver === "aprobar" ? "aprobar" : "planes"}
             areas={m.areas} fallas={m.fallas} personas={m.personas} usuarios={m.usuarios} cambios={m.cambios}
             edita={p.puedeEditar("/ocurrencias/planes")} propone={p.puedeEditar("/ocurrencias") || p.puedeEditar("/ocurrencias/planes")}
-            aprueba={m.misRoles.includes("aprobador")} kpis={m.kpis} faltaKpi={m.faltaKpi} faltaAreaKpi={m.faltaAreaKpi} />
+            aprueba={m.misRoles.includes("aprobador")} kpis={m.kpis} faltaKpi={m.faltaKpi} faltaAreaKpi={m.faltaAreaKpi}
+            cadenas={m.cadenas} faltaCadena={m.faltaCadena} procesos={m.procesos} />
   );
 }
