@@ -258,6 +258,83 @@ export async function construirLibroVert(d: DatosLibroVert): Promise<ExcelJS.Wor
   return wb;
 }
 
+/**
+ * LOS REGISTROS FILTRADOS EN CONTROL («Todos los registros» con sus filtros): Resumen con lo filtrado, Vertido y Traslados.
+ * Mismo diseño y mismas columnas que esas hojas del libro completo; sin paneles fijos.
+ */
+export type RegLibroVert = {
+  clase: "vert" | "tras"; fecha: string; creado_en: string; turno: number; quien: string; sku: string; descripcion: string; cajas: number;
+  unidades: number | null; hl: number | null; isotanques: number; habia: number; de_mas: number; motivo: string | null; revisado: boolean;
+  nota_revision: string | null; desde: string; hasta: string; nota: string | null;
+};
+export async function construirLibroRegistrosVert(d: { hoy: string; filtros: string; filas: RegLibroVert[] }): Promise<ExcelJS.Workbook> {
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "CONTROL · Vertimiento"; wb.created = new Date();
+  const ver = d.filas.filter((r) => r.clase === "vert"), tra = d.filas.filter((r) => r.clase === "tras");
+  const horaDe = (ts: string) => new Date(ts).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit", timeZone: "America/Bogota" });
+  const sub = `Corte del ${fechaLarga(d.hoy)} · ${d.filtros ? `Filtro: ${d.filtros}` : "Sin filtros: todos los registros"}.`;
+
+  /* ---- RESUMEN ---- */
+  const ws = wb.addWorksheet("Resumen", { views: [{ showGridLines: false }], properties: { tabColor: { argb: NEGRO } } });
+  ws.columns = [{ width: 34 }, { width: 16 }, { width: 3 }, { width: 12 }, { width: 36 }, { width: 13 }, { width: 13 }, { width: 13 }];
+  banda(ws, 8, "Registros de vertimiento · lo filtrado en Control", sub);
+  const s = (l: RegLibroVert[], f: (r: RegLibroVert) => number) => l.reduce((a, r) => a + f(r), 0);
+  tabla(ws, 5, [{ k: "c", h: "Concepto", w: 34, texto: true }, { k: "v", h: "Valor", w: 16, fmt: "#,##0.0;[Red]-#,##0.0;-", dato: true }], [
+    { c: "Registros de vertimiento", v: ver.length },
+    { c: "Cajas vertidas", v: s(ver, (r) => r.cajas) },
+    { c: "HL vertido", v: s(ver, (r) => r.hl ?? 0) },
+    { c: "Isotanques", v: s(ver, (r) => r.isotanques) },
+    { c: "De más (cajas)", v: s(ver, (r) => r.de_mas) },
+    { c: "De más sin revisar (registros)", v: ver.filter((r) => r.de_mas > 0 && !r.revisado).length },
+    { c: "Traslados a BTS", v: tra.length },
+    { c: "Cajas pasadas a BTS", v: s(tra, (r) => r.cajas) },
+  ]);
+  const porSku = new Map<string, { n: string; vc: number; vh: number; tc: number }>();
+  for (const r of d.filas) { const x = porSku.get(r.sku) ?? { n: r.descripcion, vc: 0, vh: 0, tc: 0 }; if (r.clase === "vert") { x.vc += r.cajas; x.vh += r.hl ?? 0 } else x.tc += r.cajas; porSku.set(r.sku, x) }
+  tabla(ws, 5, [
+    { k: "sku", h: "Material", w: 12, texto: true }, { k: "n", h: "Descripción", w: 36, texto: true },
+    { k: "vc", h: "Vertido (cj)", w: 13, fmt: F_CJ, dato: true, suma: true }, { k: "vh", h: "Vertido (HL)", w: 13, fmt: F_HL, dato: true, suma: true },
+    { k: "tc", h: "A BTS (cj)", w: 13, fmt: F_CJ, dato: true, suma: true },
+  ], [...porSku].sort((a, b) => b[1].vh - a[1].vh || b[1].tc - a[1].tc).map(([k, x]) => ({ sku: k, n: x.n, vc: x.vc, vh: x.vh, tc: x.tc })), "TOTAL", 4);
+  ws.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+
+  /* ---- VERTIDO ---- */
+  const hv = hoja(wb, "Vertido", AMARILLO, [
+    { k: "fecha", h: "Fecha", w: 12, fmt: "dd/mm/yyyy" }, { k: "hora", h: "Hora", w: 8, texto: true }, { k: "turno", h: "Turno", w: 7, fmt: "0" },
+    { k: "quien", h: "Quién", w: 22, texto: true }, { k: "sku", h: "Material", w: 11, texto: true }, { k: "descripcion", h: "Descripción", w: 34, texto: true },
+    { k: "cajas", h: "Cajas", w: 10, fmt: F_CJ, dato: true, suma: true }, { k: "unidades", h: "Unidades", w: 10, fmt: F_N, dato: true, suma: true },
+    { k: "hl", h: "HL", w: 10, fmt: F_HL, dato: true, suma: true }, { k: "iso", h: "Isotanques", w: 10, fmt: "#,##0.0;-#,##0.0;-", dato: true, suma: true },
+    { k: "habia", h: "Había en BTS (cj)", w: 11, fmt: F_CJ, dato: true }, { k: "de_mas", h: "De más (cj)", w: 10, fmt: F_CJ, dato: true, suma: true },
+    { k: "motivo", h: "Motivo de lo de más", w: 30, texto: true }, { k: "seg", h: "Seguimiento", w: 26, texto: true },
+  ], "Lo vertido en BTS · filtrado", sub,
+  ver.map((v) => ({
+    fecha: new Date(v.fecha + "T12:00:00Z"), hora: horaDe(v.creado_en), turno: v.turno, quien: v.quien, sku: v.sku, descripcion: v.descripcion, cajas: v.cajas,
+    unidades: v.unidades, hl: v.hl, iso: v.isotanques || null, habia: v.habia, de_mas: v.de_mas || null, motivo: v.de_mas > 0 ? v.motivo ?? "" : "",
+    seg: v.de_mas > 0 ? (v.revisado ? `Revisado${v.nota_revision ? ` · ${v.nota_revision}` : ""}` : "Abierto") : "",
+  })));
+  if (ver.length) hv.ws.addConditionalFormatting({ ref: `${hv.L.de_mas}${hv.p}:${hv.L.seg}${hv.u}`, rules: [{ type: "expression", formulae: [`$${hv.L.de_mas}${hv.p}>0`], priority: 1, style: { font: { bold: true, color: { argb: ROJO_T } }, fill: { type: "pattern", pattern: "solid", bgColor: { argb: ROJO_F } } } }] });
+
+  /* ---- TRASLADOS ---- */
+  hoja(wb, "Traslados", ORO, [
+    { k: "fecha", h: "Fecha", w: 12, fmt: "dd/mm/yyyy" }, { k: "hora", h: "Hora", w: 8, texto: true }, { k: "turno", h: "Turno", w: 7, fmt: "0" },
+    { k: "quien", h: "Quién", w: 22, texto: true }, { k: "sku", h: "Material", w: 11, texto: true }, { k: "descripcion", h: "Descripción", w: 34, texto: true },
+    { k: "desde", h: "Desde", w: 14, texto: true }, { k: "hasta", h: "Hasta", w: 9, texto: true },
+    { k: "cajas", h: "Cajas", w: 10, fmt: F_CJ, dato: true, suma: true }, { k: "unidades", h: "Unidades", w: 10, fmt: F_N, dato: true, suma: true },
+    { k: "nota", h: "Nota", w: 28, texto: true },
+  ], "Lo que se pasó a BTS · filtrado", sub,
+  tra.map((t) => ({ fecha: new Date(t.fecha + "T12:00:00Z"), hora: horaDe(t.creado_en), turno: t.turno, quien: t.quien, sku: t.sku, descripcion: t.descripcion, desde: t.desde, hasta: t.hasta, cajas: t.cajas, unidades: t.unidades, nota: t.nota ?? "" })));
+  return wb;
+}
+export async function descargarRegistrosVert(d: { hoy: string; filtros: string; filas: RegLibroVert[] }): Promise<void> {
+  const wb = await construirLibroRegistrosVert(d);
+  const buf = await wb.xlsx.writeBuffer();
+  const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  const a = document.createElement("a");
+  a.href = url; a.download = `Vertimiento registros ${d.hoy}.xlsx`; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
 /** Arma el libro con lo que hay en la base (lo que el usuario puede ver) y lo descarga. */
 export async function descargarLibroVert(sb: { from: (t: string) => any }, hoy: string): Promise<void> { // eslint-disable-line @typescript-eslint/no-explicit-any
   const todas = async (t: string, cols: string, orden: string, asc = true) => {

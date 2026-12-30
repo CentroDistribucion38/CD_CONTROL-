@@ -7,15 +7,17 @@ import { createClient } from "@/lib/supabase/client";
 import { useConfirmar } from "@/components/Confirmar";
 import { Selector } from "@/components/Selector";
 import { traducirError } from "@/lib/errores";
-import { descargarLibroVert } from "@/modulos/vertimiento/libro";
+import { descargarLibroVert, descargarRegistrosVert } from "@/modulos/vertimiento/libro";
 import type { PendienteVert, TrasladoVert, UbicacionVert, VertidoVert } from "@/modulos/vertimiento/datos";
+import { RegistrosVert, type RegVert } from "./RegistrosVert";
 
 /**
  * VERTIMIENTO · CONTROL.
  *
  * Arriba, las cifras que importan (HL pendiente, cajas, vertido, de más sin revisar). Después, la tabla por SKU: lo que
  * entró (inicial + bajas), lo vertido, lo que falta y cuánto va. Al final, cerrados: lo vertido de más con su seguimiento
- * (quién, cuándo, cuánto, por qué y si ya se revisó) y todos los registros.
+ * (quién, cuándo, cuánto, por qué y si ya se revisó) y TODOS LOS REGISTROS (vertimientos y traslados a BTS) en una sola lista que
+ * se filtra, se ordena, se exporta y se quita fila por fila, como «Últimos movimientos» de Carnaval.
  */
 
 const nf0 = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 });
@@ -110,10 +112,20 @@ export function Control({ pendiente, vertidos, ubicaciones, traslados, error, pu
     router.refresh();
   };
 
+  const hoy = useMemo(() => new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Bogota" }).format(new Date()), []);
+  const exportarFiltrado = async (filas: RegVert[], filtros: string) => {
+    try {
+      await descargarRegistrosVert({ hoy, filtros, filas: filas.map((r) => ({
+        clase: r.clase, fecha: r.fecha, creado_en: r.creado_en, turno: r.turno, quien: r.quien, sku: r.sku, descripcion: r.descripcion, cajas: r.cajas,
+        unidades: r.v?.unidades ?? r.t?.unidades ?? null, hl: r.hl, isotanques: r.isotanques, habia: r.v?.habia ?? 0, de_mas: r.de_mas, motivo: r.v?.motivo ?? null,
+        revisado: !!r.v?.revisado, nota_revision: r.v?.nota_revision ?? null, desde: r.t?.desde ?? "", hasta: r.t?.hasta ?? "", nota: r.t?.nota ?? null,
+      })) });
+    } catch (e) { setAviso({ tipo: "mal", texto: traducirError(e instanceof Error ? e.message : String(e)) }) }
+  };
   const [exportando, setExportando] = useState(false);
   const exportar = async () => {
     setExportando(true);
-    try { await descargarLibroVert(supabase, new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Bogota" }).format(new Date())) }
+    try { await descargarLibroVert(supabase, hoy) }
     catch (e) { setAviso({ tipo: "mal", texto: traducirError(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e)) }) }
     finally { setExportando(false) }
   };
@@ -217,47 +229,14 @@ export function Control({ pendiente, vertidos, ubicaciones, traslados, error, pu
         </table>
       </details>
 
-      {ubicaciones && (
-        <details className="vt-caja" style={{ marginTop: 12 }}>
-          <summary style={{ padding: "14px 16px", cursor: "pointer", font: "900 16px var(--fe-titulo)" }}>Traslados a BTS · {nf0.format(traslados.length)}</summary>
-          <table className="vt-tabla">
-            <thead><tr><th>Cuándo</th><th>Quién</th><th>SKU</th><th>Desde</th><th className="n">Cajas</th><th /></tr></thead>
-            <tbody>
-              {traslados.length === 0 && <tr><td colSpan={6} className="vt-vacio">Todavía no se ha pasado nada a BTS.</td></tr>}
-              {traslados.slice(0, 1500).map((t) => (
-                <tr key={t.id}>
-                  <td>{cuando(t.creado_en)}<small>Turno {t.turno}</small></td>
-                  <td>{t.quien}</td>
-                  <td><span className="cod">{t.sku}</span><small>{t.descripcion}</small></td>
-                  <td>{t.desde} → {t.hasta}</td>
-                  <td className="n">{nf1.format(t.cajas)}</td>
-                  <td>{puedeRevisar && <button type="button" className="vt-quitar" onClick={() => void quitarTraslado(t)}>Quitar</button>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </details>
-      )}
-
-      <details className="vt-caja" style={{ marginTop: 12 }}>
-        <summary style={{ padding: "14px 16px", cursor: "pointer", font: "900 16px var(--fe-titulo)" }}>Todos los registros de vertimiento · {nf0.format(vertidos.length)}</summary>
-        <table className="vt-tabla">
-          <thead><tr><th>Cuándo</th><th>Quién</th><th>SKU</th><th className="n">Cajas</th><th className="n">HL</th><th className="n">Isotanques</th><th /></tr></thead>
-          <tbody>
-            {vertidos.length === 0 && <tr><td colSpan={7} className="vt-vacio">Todavía no se ha registrado vertimiento.</td></tr>}
-            {vertidos.slice(0, 1500).map((v) => (
-              <tr key={v.id}>
-                <td>{cuando(v.creado_en)}<small>Turno {v.turno}</small></td>
-                <td>{v.quien}</td>
-                <td><span className="cod">{v.sku}</span><small>{v.descripcion}</small></td>
-                <td className="n">{nf1.format(v.cajas)}{v.de_mas > 0 && <small>+{nf1.format(v.de_mas)} de más</small>}</td>
-                <td className="n">{v.hl == null ? "—" : nf2.format(v.hl)}</td>
-                <td className="n">{v.isotanques ? nf1.format(v.isotanques) : "—"}</td>
-                <td>{puedeRevisar && <button type="button" className="vt-quitar" onClick={() => void quitar(v)}>Quitar</button>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <details className="vt-caja vr-caja" style={{ marginTop: 12 }}>
+        <summary style={{ padding: "14px 16px", cursor: "pointer", font: "900 16px var(--fe-titulo)" }}>
+          Todos los registros · {nf0.format(vertidos.length + (ubicaciones ? traslados.length : 0))}
+          <small style={{ marginLeft: 10, font: "700 12px var(--fe-texto)", color: "var(--fe-gris)" }}>vertimientos{ubicaciones ? " y traslados a BTS" : ""} · filtra, ordena, exporta y quita</small>
+        </summary>
+        <RegistrosVert vertidos={vertidos} traslados={ubicaciones ? traslados : null} hoy={hoy} puedeQuitar={puedeRevisar} puedeRevisar={puedeRevisar}
+          onQuitar={(v) => void quitar(v)} onQuitarTraslado={(t) => void quitarTraslado(t)} onRevisar={(v) => { setRevisando(v); setNota("") }}
+          onExportar={exportarFiltrado} />
       </details>
 
       {revisando && (
