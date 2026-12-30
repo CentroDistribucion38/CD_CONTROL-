@@ -16,9 +16,9 @@ import { anularOcurrencia, borrarAccion, evidencias5w, guardar5w, relevo, vistoB
 import { Estrellas } from "../comunes";
 import { FormAccion } from "../FormAccion";
 
-export function Investigacion({ hoy, o, a, acciones, cambios, firmas, falla, area, usuarios, reuniones, misRoles, yo, puede, manda, kpis }: {
+export function Investigacion({ hoy, o, a, acciones, cambios, firmas, falla, area, usuarios, misRoles, yo, puede, manda, kpis }: {
   hoy: string; o: Ocurrencia; a: Analisis | null; acciones: Accion[]; cambios: Cambio[]; firmas: Record<string, string>;
-  falla: Falla | null; area: string | null; usuarios: { id: string; nombre: string }[]; reuniones: string[];
+  falla: Falla | null; area: string | null; usuarios: { id: string; nombre: string }[];
   misRoles: RolOc[]; yo: { id: string; nombre: string } | null; puede: boolean; manda: boolean;
   kpis: Kpi[];
 }) {
@@ -336,11 +336,11 @@ export function Investigacion({ hoy, o, a, acciones, cambios, firmas, falla, are
           {preventivas.length > 0 && (
             <div className="oc-tabla-caja" style={{ marginBottom: 16 }}>
               <table className="oc-tabla">
-                <thead><tr><th>Acción</th><th>Responsable</th><th className="ocultar-cel">Reunión</th><th>Plazo</th><th>Estado</th><th /></tr></thead>
+                <thead><tr><th>Acción</th><th>Responsable</th><th>Plazo</th><th>Estado</th><th /></tr></thead>
                 <tbody>
                   {preventivas.map((x) => (
                     <tr key={x.id}>
-                      <td>{x.accion}</td><td>{x.responsable}</td><td className="ocultar-cel">{x.reunion ?? "—"}</td>
+                      <td>{x.accion}</td><td>{x.responsable}</td>
                       <td style={{ color: vencida(x, hoy) ? "var(--oc-mal)" : undefined, whiteSpace: "nowrap" }}>{diaCorto(x.fecha_limite)}</td>
                       <td><span className={"oc-tag " + (x.estado === "hecha" ? "bien" : vencida(x, hoy) ? "mal" : "gris")}>{x.estado === "hecha" ? "Hecha" : vencida(x, hoy) ? "Vencida" : "Abierta"}</span></td>
                       <td style={{ whiteSpace: "nowrap" }}>
@@ -358,7 +358,7 @@ export function Investigacion({ hoy, o, a, acciones, cambios, firmas, falla, are
             </div>
           )}
           {escribe
-            ? <FormAccion ocurrenciaId={o.id} usuarios={usuarios} reuniones={reuniones} hoy={hoy} alGuardar={(m) => { avisar.bien(m); router.refresh() }} />
+            ? <FormAccion ocurrenciaId={o.id} usuarios={usuarios} hoy={hoy} alGuardar={(m) => { avisar.bien(m); router.refresh() }} />
             : !preventivas.length && <p className="oc-nota">Sin acciones preventivas todavía.</p>}
           {!escribe && preventivas.length > 0 && <p className="oc-nota">Su avance se sigue en <Link className="oc-link" href="/ocurrencias/acciones">Acciones</Link>.</p>}
         </section>
@@ -424,7 +424,7 @@ export function Investigacion({ hoy, o, a, acciones, cambios, firmas, falla, are
         <div className="cf-velo" role="dialog" aria-modal="true" aria-label="Editar acción" onClick={(e) => { if (e.target === e.currentTarget) setEditAcc(null) }}>
           <div className="cf-caja oc-ventana">
             <h2>Editar acción</h2>
-            <FormAccion ocurrenciaId={o.id} inicial={editAcc} usuarios={usuarios} reuniones={reuniones} hoy={hoy}
+            <FormAccion ocurrenciaId={o.id} inicial={editAcc} usuarios={usuarios} hoy={hoy}
                         alCancelar={() => setEditAcc(null)} alGuardar={(m) => { avisar.bien(m); setEditAcc(null); router.refresh() }} />
           </div>
         </div>

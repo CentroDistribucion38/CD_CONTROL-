@@ -350,11 +350,10 @@ export async function guardarAccion(f: {
   const accion = limpio(f.accion, 1000);
   if (accion.length < 4) return { error: "Describe la acción." };
   if (!f.responsable_id && limpio(f.responsable, 120).length < 3) return { error: "Escoge el responsable." };
-  if (!limpio(f.reunion, 120)) return { error: "Escoge la reunión de seguimiento." };
   if (!fechaOk(f.fecha_limite)) return { error: "Escoge el plazo." };
   const fila = {
     tipo: f.tipo === "correctiva" ? "correctiva" : "preventiva", accion,
-    responsable_id: f.responsable_id || null, responsable: limpio(f.responsable, 120), reunion: limpio(f.reunion, 120),
+    responsable_id: f.responsable_id || null, responsable: limpio(f.responsable, 120), reunion: limpio(f.reunion, 120) || null,
     fecha_limite: f.fecha_limite,
   };
   if (f.id) {
@@ -364,7 +363,6 @@ export async function guardarAccion(f: {
     const cambios: string[] = [];
     if (antes.accion !== fila.accion) cambios.push("acción");
     if ((antes.responsable_id ?? null) !== fila.responsable_id || antes.responsable !== fila.responsable) cambios.push(`responsable → ${fila.responsable}`);
-    if ((antes.reunion ?? null) !== fila.reunion) cambios.push(`reunión → ${fila.reunion}`);
     if (antes.fecha_limite !== fila.fecha_limite) cambios.push(`plazo ${antes.fecha_limite} → ${fila.fecha_limite}`);
     if (!cambios.length) return { ok: true, id: f.id };
     const historial = [...(Array.isArray(antes.historial) ? antes.historial : []), { en: new Date().toISOString(), nombre: c.nombre, cambio: "Editó: " + cambios.join(" · ") }];

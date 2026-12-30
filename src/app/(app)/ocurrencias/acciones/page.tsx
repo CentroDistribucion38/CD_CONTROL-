@@ -22,7 +22,7 @@ export default async function PaginaAcciones() {
   }
   return (
     <Acciones hoy={hoyBogota()} acciones={d.acciones} ocurrencias={d.ocurrencias} fallas={d.fallas}
-              usuarios={d.usuarios} reuniones={d.reuniones.filter((r) => r.activo).map((r) => r.nombre)} firmas={firmas}
+              usuarios={d.usuarios} firmas={firmas}
               yo={d.yo?.id ?? null}
               puede={p.puedeEditar("/ocurrencias/acciones") || p.puedeEditar("/ocurrencias")} />
   );

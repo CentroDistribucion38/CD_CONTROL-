@@ -5,14 +5,14 @@ import { useRouter } from "next/navigation";
 import { Selector } from "@/components/Selector";
 import { useAvisos } from "@/components/Aviso";
 import { usePedirTexto } from "@/components/PedirTexto";
-import { ROLES, SQL_AREA_KPI, SQL_INTERVENTOR_KPI, diaCorto, type Area, type Cambio, type Falla, type Kpi, type Persona, type Reunion, type RolOc } from "@/modulos/ocurrencias/tipos";
-import { guardarFalla, guardarKpiArea, guardarKpiInterventor, guardarPersona, guardarReunion, proponerCambio, revisarCambio } from "../actions";
+import { ROLES, SQL_AREA_KPI, SQL_INTERVENTOR_KPI, diaCorto, type Area, type Cambio, type Falla, type Kpi, type Persona, type RolOc } from "@/modulos/ocurrencias/tipos";
+import { guardarFalla, guardarKpiArea, guardarKpiInterventor, guardarPersona, proponerCambio, revisarCambio } from "../actions";
 
-type Tab = "planes" | "aprobar" | "personas" | "reuniones";
+type Tab = "planes" | "aprobar" | "personas";
 const sinTilde = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-export function Planes({ inicial, areas, fallas, reuniones, personas, usuarios, cambios, edita, propone, aprueba, kpis, faltaKpi, faltaAreaKpi }: {
-  inicial: Tab; areas: Area[]; fallas: Falla[]; reuniones: Reunion[]; personas: Persona[]; usuarios: { id: string; nombre: string }[];
+export function Planes({ inicial, areas, fallas, personas, usuarios, cambios, edita, propone, aprueba, kpis, faltaKpi, faltaAreaKpi }: {
+  inicial: Tab; areas: Area[]; fallas: Falla[]; personas: Persona[]; usuarios: { id: string; nombre: string }[];
   cambios: Cambio[]; edita: boolean; propone: boolean; aprueba: boolean;
   /** Los KPI de Gestión con su Interventor ABI. */
   kpis: Kpi[]; faltaKpi: boolean; faltaAreaKpi?: boolean;
@@ -26,7 +26,6 @@ export function Planes({ inicial, areas, fallas, reuniones, personas, usuarios, 
   const [q, setQ] = useState("");
   const [editor, setEditor] = useState<{ modo: "editar" | "proponer" | "nueva"; f: Falla | null } | null>(null);
   const [nuevaPersona, setNuevaPersona] = useState("");
-  const [nuevaReunion, setNuevaReunion] = useState("");
 
   const pendientes = cambios.filter((c) => c.estado === "pendiente");
   const revisados = cambios.filter((c) => c.estado !== "pendiente");
@@ -51,7 +50,6 @@ export function Planes({ inicial, areas, fallas, reuniones, personas, usuarios, 
     { k: "planes", n: "Planes de reacción", c: fallas.filter((f) => f.activo).length },
     { k: "aprobar", n: "Por aprobar", c: pendientes.length },
     { k: "personas", n: "Personas", c: personas.length },
-    { k: "reuniones", n: "Reuniones", c: reuniones.filter((r) => r.activo).length },
   ];
 
   return (
@@ -230,39 +228,6 @@ export function Planes({ inicial, areas, fallas, reuniones, personas, usuarios, 
           )}
           {!faltaKpi && !personas.some((p) => p.roles.includes("interventor")) && (
             <p className="oc-nota" style={{ marginTop: 10 }}>Primero dale a alguien el rol <b>Interventor ABI</b> en la tabla de arriba; luego aparece aquí para escogerlo.</p>
-          )}
-        </section>
-      )}
-
-      {tab === "reuniones" && (
-        <section className="oc-panel">
-          <header><h2>Reuniones de seguimiento</h2><small>Donde se sigue cada acción (se escoge de esta lista).</small></header>
-          <div className="oc-tabla-caja">
-            <table className="oc-tabla">
-              <thead><tr><th>Reunión</th><th>Estado</th><th /></tr></thead>
-              <tbody>
-                {reuniones.map((r) => (
-                  <tr key={r.id}>
-                    <td>{r.nombre}</td>
-                    <td><span className={"oc-tag " + (r.activo ? "bien" : "gris")}>{r.activo ? "Activa" : "Inactiva"}</span></td>
-                    <td style={{ whiteSpace: "nowrap" }}>{edita && <>
-                      <button type="button" className="oc-link" onClick={async () => {
-                        const n = await pedirTexto({ titulo: "Cambiar el nombre", rotulo: "Nombre", minimo: 3, confirmar: "Guardar" });
-                        if (n) correr(() => guardarReunion({ id: r.id, nombre: n, activo: r.activo }), "Reunión actualizada");
-                      }}>Renombrar</button>{" · "}
-                      <button type="button" className="oc-link" onClick={() => correr(() => guardarReunion({ id: r.id, nombre: r.nombre, activo: !r.activo }), r.activo ? "Reunión desactivada" : "Reunión activada")}>{r.activo ? "Desactivar" : "Activar"}</button>
-                    </>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {edita && (
-            <div className="oc-filtros" style={{ marginTop: 12 }}>
-              <input className="oc-buscar" value={nuevaReunion} onChange={(e) => setNuevaReunion(e.target.value)} placeholder="Nueva reunión" aria-label="Nueva reunión" maxLength={120} />
-              <button type="button" className="oc-bt" disabled={nuevaReunion.trim().length < 3 || ocupado}
-                      onClick={() => correr(() => guardarReunion({ nombre: nuevaReunion, activo: true }), "Reunión agregada", () => setNuevaReunion(""))}>Agregar</button>
-            </div>
           )}
         </section>
       )}
