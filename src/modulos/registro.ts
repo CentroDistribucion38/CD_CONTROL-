@@ -634,26 +634,27 @@ export const MODULOS: Modulo[] = [
     ruta: "/gestion",
     entrada: "/gestion",
     activo: true,
-    /* EL ORDEN DEL FLUJO, no el de las pantallas: se mira el tablero, se digita el resultado del turno, de
-       ahí saltan los disparadores, y el Maestro cierra porque no es un paso: es donde se parametriza todo.
-       Las pantallas que siguen (5 Why, plan de acción, cierre del plan y dashboard) se registran aquí
-       cuando tengan su página: registrar una ruta que no existe pone un enlace que lleva a un 404. */
+    /* EL ORDEN, COMPACTO (30 dic 2026): «Resultados por turno – Ocurrencias – Tablero – Disparadores – Planes de reacción –
+       Mapa de proceso (y allí van todos los de flujo, mapa y esos) – de último Maestro – Importar». Se digita el resultado del
+       turno, de ahí nacen las ocurrencias, se mira el tablero y los disparadores, el plan de reacción; el mapa (árbol, flujo,
+       mapa) va agrupado; el Maestro y la carga masiva cierran porque no son un paso: es donde se parametriza todo.
+       Las direcciones no cambian (los permisos ya dados siguen valiendo). */
     secciones: [
-      { nombre: "Tablero", ruta: "/gestion" },
-      /* EL MAPA: el árbol de KPI y el flujo de procesos, armados con lo del Maestro. Solo leen. */
-      { nombre: "Árbol de KPI", ruta: "/gestion/arbol" },
-      { nombre: "Plan de reacción", ruta: "/gestion/reaccion" },
-      { nombre: "Flujo de procesos", ruta: "/gestion/flujos" },
-      { nombre: "Mapa de procesos", ruta: "/gestion/procesos" },
       { nombre: "Resultado por turno", ruta: "/gestion/resultados" },
-      { nombre: "Disparadores", ruta: "/gestion/disparadores" },
       /* OCURRENCIAS, DENTRO DE GESTIÓN: del disparador nace la ocurrencia (falla conocida → plan de reacción → ¿funcionó?
-         → 5W en relevo). Va como subgrupo justo después de Disparadores, que es de donde sale; sus direcciones siguen
-         siendo /ocurrencias/… para no perder los permisos ya dados. «Nueva ocurrencia» se abre desde la bandeja. */
+         → 5W en relevo). Sus direcciones siguen siendo /ocurrencias/… para no perder los permisos ya dados. «Nueva
+         ocurrencia» se abre desde la bandeja. */
       { nombre: "Bandeja", ruta: "/ocurrencias", grupo: "Ocurrencias" },
       { nombre: "Acciones", ruta: "/ocurrencias/acciones", grupo: "Ocurrencias" },
       { nombre: "Tendencias", ruta: "/ocurrencias/tendencias", grupo: "Ocurrencias" },
       { nombre: "Fallas conocidas", ruta: "/ocurrencias/planes", grupo: "Ocurrencias" },
+      { nombre: "Tablero", ruta: "/gestion" },
+      { nombre: "Disparadores", ruta: "/gestion/disparadores" },
+      { nombre: "Plan de reacción", ruta: "/gestion/reaccion" },
+      /* EL MAPA, AGRUPADO: el mapa de procesos, el flujo y el árbol de KPI, armados con lo del Maestro. Solo leen. */
+      { nombre: "Mapa", ruta: "/gestion/procesos", grupo: "Mapa de procesos" },
+      { nombre: "Flujo de procesos", ruta: "/gestion/flujos", grupo: "Mapa de procesos" },
+      { nombre: "Árbol de KPI", ruta: "/gestion/arbol", grupo: "Mapa de procesos" },
       { nombre: "Maestro", ruta: "/gestion/maestro" },
       /* IMPORTAR: la carga masiva desde Excel (procesos, indicadores, metas, disparadores y resultados). Va después del Maestro: es la forma rápida de llenarlo. */
       { nombre: "Importar", ruta: "/gestion/importar" },
