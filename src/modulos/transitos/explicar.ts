@@ -132,7 +132,7 @@ export function explicarConMb51(
       const suma = base.reduce((a, x) => a + x.cantidad, 0);
       out.set(d.material, {
         cuadra: false, movs: [], delDia,
-        texto: `No cuadra: ${base.length} ${base.length === 1 ? "movimiento" : "movimientos"}${ventana ? ` entre ${ventana.desde.slice(0, 5)} y ${ventana.hasta.slice(0, 5)}` : " de hoy"} (suman ${nf.format(suma)}): ${base.slice(0, 4).map(textoMov).join("; ")}${base.length > 4 ? "…" : ""}`,
+        texto: `No cuadra: ${base.length} ${base.length === 1 ? "movimiento" : "movimientos"}${ventana ? ` entre ${ventana.desde.slice(0, 5)} y ${ventana.hasta.slice(0, 5)}` : " de hoy"} (suman ${nf.format(suma)}) y ninguna combinación da la diferencia.`,
       });
     }
   }
