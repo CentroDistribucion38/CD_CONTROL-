@@ -23,7 +23,8 @@ export async function leerHistorial(): Promise<{ filas: FilaHist[]; falta: boole
       diferencia: f.diferencia == null ? null : Number(f.diferencia) })));
     if (!data || data.length < 1000) break;
   }
-  return { filas, falta: false };
+  /* «Pendiente ingreso SAP» no es una novedad: el camión ya llegó y solo falta el ingreso en SAP. No entra al tablero. */
+  return { filas: filas.filter((f) => !/pendiente\s+ingreso/i.test(f.tipo ?? "")), falta: false };
 }
 
 /** Solo registra (lo usa Novedades al abrir): no trae nada. Si falta el SQL, no pasa nada. */
