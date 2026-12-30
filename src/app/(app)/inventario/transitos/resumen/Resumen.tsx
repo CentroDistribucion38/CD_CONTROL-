@@ -364,7 +364,10 @@ export function Resumen({ filas: crudas, tipos, causales, cruce: cruceBase, hoy,
       ]);
       const buf = await armarLibroTransitos({
         hoy, transitos: filas, tipos, causales, correo,
-        cruce: cruce.map((c) => ({ ...c, ...(exMb51.has(String(c.material)) ? { estado: "CUADRA" } : {}), libre: N(c.libre), control_cal: N(c.control_cal), bloqueado: N(c.bloqueado), zexi: N(c.zexi), transitos: N(c.transitos), diferencia: N(c.diferencia),
+        /* Lo que la MB51 explica sale CUADRA y SIN diferencia (tránsitos = ZEXI), igual que en el correo: este archivo se
+           envía. Las razones (qué movimiento lo explica) se quedan en el Cruce ZEXI de la app. */
+        cruce: cruce.map((c) => ({ ...c, libre: N(c.libre), control_cal: N(c.control_cal), bloqueado: N(c.bloqueado), zexi: N(c.zexi), transitos: N(c.transitos), diferencia: N(c.diferencia),
+          ...(exMb51.has(String(c.material)) ? { estado: "CUADRA", transitos: N(c.zexi), diferencia: 0 } : {}),
           manual_zexi: N(c.manual_zexi), manual_zltic: N(c.manual_zltic), manuales: N(c.manuales), renglones: N(c.renglones), facturas: N(c.facturas) })) as never,
         zcr1: zcr1.map((z) => ({ ...z, caj_ent: z.caj_ent == null ? null : N(z.caj_ent), caj_sal: z.caj_sal == null ? null : N(z.caj_sal) })) as never,
         zexi: zexi.map((z) => ({ ...z, libre: N(z.libre), control_cal: N(z.control_cal), bloqueado: N(z.bloqueado), total: N(z.total) })) as never,
