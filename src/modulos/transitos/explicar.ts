@@ -200,8 +200,13 @@ export function explicarPorEntrega(
   /* material → entrega → { neto en tránsito, entró, salió, fecha y clase de la última salida y de la entrada } */
   type Paso = { neto: number; entro: number; salio: number; f101: string; fSal: string; hSal: string; clSal: string; docSal: string };
   const pasos = new Map<string, Map<string, Paso>>();
+  /* Los movimientos de HOY con hora, en orden: para el corte por hora (ver abajo). */
+  const hoyF = movsDia.find((x) => x.fecha)?.fecha ?? null;
+  type Ev = { h: string; q: number; ent: string; cl: string; doc: string };
+  const eventos = new Map<string, Ev[]>();
   for (const m of [...ag40.movs, ...movsDia.filter((x) => !enCargar.has(llaveMov(x)))]) {
     if (!m.referencia || !alm.has((m.almacen ?? "").trim().toUpperCase())) continue;
+    if (hoyF && m.hora && (m.fecha ?? hoyF) === hoyF) eventos.set(m.material, [...(eventos.get(m.material) ?? []), { h: m.hora, q: m.cantidad, ent: m.referencia, cl: m.clase, doc: m.documento }]);
     const pm = pasos.get(m.material) ?? new Map<string, Paso>();
     const p = pm.get(m.referencia) ?? { neto: 0, entro: 0, salio: 0, f101: "", fSal: "", hSal: "", clSal: "", docSal: "" };
     p.neto += m.cantidad;
@@ -233,6 +238,26 @@ export function explicarPorEntrega(
         cands.push({ documento: p.docSal, clase: p.clSal, referencia: ent, hora: p.hSal || null, usuario: "", cantidad: -enZltic,
           linea: `${ent} · salió ${p.clSal || ""}${p.fSal ? ` ${dm(p.fSal)}` : ""}${p.hSal ? ` ${p.hSal.slice(0, 5)}` : ""}${p.docSal ? ` · doc ${p.docSal}` : ""} · la ZLTIC aún la trae · −${nf0.format(enZltic)}`, corta: ent });
       }
+    }
+    /* EL CORTE POR HORA (lo primero): la ZLTIC y la ZEXI se bajan a horas distintas. Todo lo que pasó en el AG40 entre
+       una y otra —los Z11 de entregas que la ZLTIC todavía trae y los 101 que la ZLTIC aún no trae— va en orden de
+       hora desde el primero; si la suma llega EXACTA a la diferencia, ahí se bajó la ZEXI. Ej. 30/12: once Z11 de
+       06:36 a 06:46 = −436 en la estiba y −11.970 en la caja 330: la ZEXI se bajó entre las 06:46 y las 06:47. */
+    const ev = (eventos.get(d.material) ?? []).filter((e) => {
+      const p = pm.get(e.ent), z = zl.get(`${e.ent}|${d.material}`) ?? 0;
+      if (!p) return false;
+      return (e.q < 0 && z > 0 && p.neto <= 0.0005) || (e.q > 0 && z === 0 && p.neto > 0 && e.cl === "101");
+    }).sort((a, b) => a.h.localeCompare(b.h));
+    let suma = 0, corte = -1;
+    for (let i = 0; i < ev.length; i++) { suma += ev[i].q; if (igual(suma, d.diferencia)) { corte = i; break } }
+    if (corte >= 0) {
+      const usados = ev.slice(0, corte + 1), sig = ev[corte + 1];
+      const h5 = (h: string) => h.slice(0, 5);
+      const cab = `Se bajó la ZEXI después de las ${h5(usados[corte].h)}${sig ? ` (antes de las ${h5(sig.h)})` : ""}: ${usados.length} movimiento${usados.length === 1 ? "" : "s"} desde las ${h5(usados[0].h)} que la ZLTIC no ve · ${nf0.format(d.diferencia)}`;
+      const lista = usados.map((e) => `${e.ent} ${e.cl} ${h5(e.h)} ${e.q > 0 ? "+" : "−"}${nf0.format(Math.abs(e.q))}`).join(" · ");
+      out.set(d.material, { cuadra: true, delDia: [], texto: cab,
+        movs: usados.map((e) => ({ documento: e.doc, clase: e.cl, referencia: e.ent, hora: e.h, usuario: "", cantidad: e.q })), lineas: [cab, lista] });
+      continue;
     }
     if (!cands.length) continue;
     cands.sort((a, b) => Math.abs(b.cantidad) - Math.abs(a.cantidad));
