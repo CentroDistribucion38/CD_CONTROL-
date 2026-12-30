@@ -11,11 +11,11 @@
 export const SQL_PROYECCION = "supabase/migraciones/2026-12-balance-proyeccion-baja.sql";
 
 /**
- * EN PRUEBA (30 dic 2026: «que en pruebas no afecte si queremos reversarlo»): pruebas y producción comparten la misma
- * base, así que la proyección SOLO descuenta en el link de pruebas (y en local). En producción el Balance sigue
- * exactamente como estaba y el botón no sale. Para pasarla a producción se cambia esta línea. Solo se llama en el servidor.
+ * EN PRODUCCIÓN (30 dic 2026: «súbelo oficial»). Antes solo descontaba en el link de pruebas. Si hubiera que apagarla
+ * en todos lados sin tocar los datos, esta línea vuelve a `false`: el Balance queda exactamente como antes y las cargas
+ * se conservan. Para reversar un día puntual está «Quitar desde esta fecha». Solo se llama en el servidor.
  */
-export const proyeccionActiva = () => process.env.VERCEL_ENV !== "production";
+export const proyeccionActiva = () => true;
 
 export type MaterialProyectado = { codigo: string; unidades: number };
 
