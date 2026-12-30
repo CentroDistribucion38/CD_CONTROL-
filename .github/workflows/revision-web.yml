@@ -1,0 +1,42 @@
+# CONTROL WEB — REVISIÓN ANTES DE PRODUCCIÓN
+# Corre sola en cada cambio a «pruebas» (y a «main»): revisa los tipos de TODO el proyecto y corre las pruebas
+# automáticas (`npm test`, carpeta pruebas/) con los casos reales guardados. No despliega ni toca la base: solo dice
+# VERDE (se puede pasar a main) o ROJO (algo que ya funcionaba dejó de dar lo mismo; no se promueve hasta arreglarlo).
+name: Revisión web
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [pruebas, main]
+    paths-ignore:
+      - "apps/conductor/**"
+
+permissions:
+  contents: read
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar (igual que Vercel, sin cambiar el lockfile)
+        run: npm ci --no-audit --no-fund
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+
+      - name: Tipos de Next (next-env.d.ts no se sube al repo)
+        run: |
+          printf '/// <reference types="next" />\n/// <reference types="next/image-types/global" />\n' > next-env.d.ts
+
+      - name: Revisar tipos de todo el proyecto
+        run: npx tsc --noEmit -p .
+
+      - name: Pruebas automáticas
+        run: npm test
