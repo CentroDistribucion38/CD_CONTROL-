@@ -33,6 +33,8 @@ export type Explicacion = {
   texto: string;
   /** Cuadró POR ENTREGA (sin importar la hora): una línea por entrega, para la pantalla. */
   lineas?: string[];
+  /** La primera línea es un título (el corte por hora), no un movimiento. */
+  cabecera?: boolean;
   /** No cuadró solo, pero hay entregas que PODRÍAN ser (varias dan la misma cantidad): para revisarlas a mano. */
   posibles?: string[];
 };
@@ -236,7 +238,7 @@ export function explicarPorEntrega(
           corta: `${ent} · 101${p.f101 ? ` del ${dm(p.f101)}` : ""} · ${nf0.format(p.neto)}` });
       } else if (d.diferencia < 0 && enZltic > 0 && p.salio > 0 && p.neto <= 0.0005) {
         cands.push({ documento: p.docSal, clase: p.clSal, referencia: ent, hora: p.hSal || null, usuario: "", cantidad: -enZltic,
-          linea: `${ent} · salió ${p.clSal || ""}${p.fSal ? ` ${dm(p.fSal)}` : ""}${p.hSal ? ` ${p.hSal.slice(0, 5)}` : ""}${p.docSal ? ` · doc ${p.docSal}` : ""} · la ZLTIC aún la trae · −${nf0.format(enZltic)}`, corta: ent });
+          linea: `${p.clSal || "Salida"} doc ${p.docSal || "—"} · ref ${ent} · ${p.fSal && p.fSal !== hoyF ? `${dm(p.fSal)} ` : ""}${p.hSal ? p.hSal.slice(0, 5) : "sin hora"} · −${nf0.format(enZltic)} (la ZLTIC aún la trae)`, corta: ent });
       }
     }
     /* EL CORTE POR HORA (lo primero): la ZLTIC y la ZEXI se bajan a horas distintas. Todo lo que pasó en el AG40 entre
@@ -253,10 +255,10 @@ export function explicarPorEntrega(
     if (corte >= 0) {
       const usados = ev.slice(0, corte + 1), sig = ev[corte + 1];
       const h5 = (h: string) => h.slice(0, 5);
-      const cab = `Se bajó la ZEXI después de las ${h5(usados[corte].h)}${sig ? ` (antes de las ${h5(sig.h)})` : ""}: ${usados.length} movimiento${usados.length === 1 ? "" : "s"} desde las ${h5(usados[0].h)} que la ZLTIC no ve · ${nf0.format(d.diferencia)}`;
-      const lista = usados.map((e) => `${e.ent} ${e.cl} ${h5(e.h)} ${e.q > 0 ? "+" : "−"}${nf0.format(Math.abs(e.q))}`).join(" · ");
+      const cab = `La ZEXI se bajó entre las ${h5(usados[corte].h)}${sig ? ` y las ${h5(sig.h)}` : " y la descarga"}: ${usados.length} movimiento${usados.length === 1 ? "" : "s"} que la ZLTIC no ve`;
+      const lista = usados.map((e) => `${e.cl} doc ${e.doc} · ref ${e.ent} · ${h5(e.h)} · ${e.q > 0 ? "+" : "−"}${nf0.format(Math.abs(e.q))}`);
       out.set(d.material, { cuadra: true, delDia: [], texto: cab,
-        movs: usados.map((e) => ({ documento: e.doc, clase: e.cl, referencia: e.ent, hora: e.h, usuario: "", cantidad: e.q })), lineas: [cab, lista] });
+        movs: usados.map((e) => ({ documento: e.doc, clase: e.cl, referencia: e.ent, hora: e.h, usuario: "", cantidad: e.q })), lineas: [cab, ...lista], cabecera: true });
       continue;
     }
     if (!cands.length) continue;

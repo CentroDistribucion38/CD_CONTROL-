@@ -23,14 +23,8 @@
 .fe.tr .mb-obs .mb-pos { display: block; margin-top: 3px; color: #6b5200; border-left: 2px solid #FFC000; padding-left: 6px }
 .fe.tr .mb-obs .mb-pos span { display: block }
 
-/* CRUCE COMPACTO: Material (con grupo/familia), ZEXI (con libre/calidad/bloqueado solo si hay), ZLTIC, diferencia y
-   estado angostos, para que el movimiento de la MB51 se lea completo. */
-.fe.tr table.zx-compacta td .desc em { font-style: normal; color: var(--fe-gris) }
-.fe.tr table.zx-compacta td.mb-obs { min-width: 420px; max-width: none; width: 100%; white-space: normal; overflow-wrap: anywhere }
-.fe.tr table.zx-compacta td.mb-obs .mb-doc { white-space: normal }
-.fe.tr table.zx-compacta th, .fe.tr table.zx-compacta td { padding-left: 8px; padding-right: 8px }
-.fe.tr table.zx-compacta td:first-child { min-width: 220px }
-.fe.tr table.zx-compacta td:first-child .desc { white-space: normal }
-/* Todo el texto de la columna MB51 baja de línea: nada de una sola línea larga que obligue a correr de lado. */
-.fe.tr table.zx-compacta td.mb-obs, .fe.tr table.zx-compacta td.mb-obs * { white-space: normal !important }
-.fe.tr .tr-tabla:has(table.zx-compacta) { overflow-x: auto }
+/* CRUCE: las columnas de siempre; la del movimiento de la MB51 con ancho fijo y el texto bajando de línea, una
+   línea por movimiento, para que se lea todo sin correr de lado. */
+.fe.tr table.zx-tabla td.mb-obs { min-width: 380px; max-width: 440px; width: 440px }
+.fe.tr table.zx-tabla td.mb-obs, .fe.tr table.zx-tabla td.mb-obs * { white-space: normal !important; overflow-wrap: anywhere }
+.fe.tr table.zx-tabla td.mb-obs .mb-cab { display: block; font-weight: 600; color: var(--fe-tinta); margin-bottom: 3px }
