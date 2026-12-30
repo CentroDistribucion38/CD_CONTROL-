@@ -31,3 +31,6 @@
 .fe.tr table.zx-compacta th, .fe.tr table.zx-compacta td { padding-left: 8px; padding-right: 8px }
 .fe.tr table.zx-compacta td:first-child { min-width: 220px }
 .fe.tr table.zx-compacta td:first-child .desc { white-space: normal }
+/* Todo el texto de la columna MB51 baja de línea: nada de una sola línea larga que obligue a correr de lado. */
+.fe.tr table.zx-compacta td.mb-obs, .fe.tr table.zx-compacta td.mb-obs * { white-space: normal !important }
+.fe.tr .tr-tabla:has(table.zx-compacta) { overflow-x: auto }
