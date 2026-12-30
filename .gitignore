@@ -31,3 +31,6 @@ Claude outputs/*.tsx
 Claude outputs/*.css
 Claude outputs/*.xlsx
 /Baja_plantilla_*.xlsx
+
+# Pruebas automáticas: lo que arma `npm test` (se regenera cada vez)
+.pruebas-out/
