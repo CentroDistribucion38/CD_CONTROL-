@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { Calendario, aTexto, partes, type Atajo } from "@/components/CalendarioRango";
 import { Selector, type OpcionSel } from "@/components/Selector";
 import { causalDe, cuentas, diaDe, origenDe, type FilaHist } from "@/modulos/transitos/historial-cuentas";
 import { dias, selloDataUrl, svgPareto, svgParetoV, svgSemanas, svgTablero, svgAPng } from "@/modulos/transitos/graficas-nov";
@@ -20,27 +21,27 @@ import { dias, selloDataUrl, svgPareto, svgParetoV, svgSemanas, svgTablero, svgA
 const nf = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 });
 const nf1 = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 const dmy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
-type Periodo = "todo" | "mes" | "mes_pasado" | "30" | "90";
-const NOMBRE_PERIODO: Record<Periodo, string> = { todo: "Todo el historial", mes: "Este mes", mes_pasado: "Mes pasado", "30": "Últimos 30 días", "90": "Últimos 90 días" };
-
-function rango(p: Periodo, hoy: string): [string, string] | null {
-  const d = new Date(`${hoy}T12:00:00Z`);
-  const iso = (x: Date) => x.toISOString().slice(0, 10);
-  if (p === "mes") return [`${hoy.slice(0, 7)}-01`, hoy];
-  if (p === "mes_pasado") {
-    const ini = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)), fin = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 0));
-    return [iso(ini), iso(fin)];
-  }
-  if (p === "30" || p === "90") return [iso(new Date(d.getTime() - (Number(p) - 1) * 86_400_000)), hoy];
-  return null;
-}
+const masDias = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 function Avisos({ texto, tipo }: { texto: string; tipo: "bien" | "mal" }) {
   return <div className={`tb-aviso ${tipo}`} role="status">{texto}</div>;
 }
 
 export function TableroNov({ filas, falta, hoy }: { filas: FilaHist[]; falta: boolean; hoy: string }) {
-  const [periodo, setPeriodo] = useState<Periodo>("todo");
+  /* EL PERÍODO, con el calendario de siempre (CalendarioRango): por defecto todo el historial; «Hoy» muestra cómo quedó hoy. */
+  const minF = useMemo(() => filas.reduce((m, f) => { const d = diaDe(f); return d < m ? d : m }, hoy), [filas, hoy]);
+  const [desde, setDesde] = useState(minF);
+  const [hasta, setHasta] = useState(hoy);
+  const marcados = useMemo(() => new Set(filas.map(diaDe)), [filas]);
+  const atajos: Atajo[] = useMemo(() => {
+    const { a, m } = partes(hoy), am = m === 0 ? a - 1 : a, mm = m === 0 ? 11 : m - 1;
+    return [
+      { t: "Hoy", d: () => [hoy, hoy] }, { t: "Ayer", d: () => [masDias(hoy, -1), masDias(hoy, -1)] },
+      { t: "Últimos 7 días", d: () => [masDias(hoy, -6), hoy] }, { t: "Este mes", d: () => [aTexto(a, m, 1), hoy] },
+      { t: "Mes pasado", d: () => [aTexto(am, mm, 1), aTexto(am, mm, new Date(Date.UTC(am, mm + 1, 0)).getUTCDate())] },
+      { t: "Últimos 30 días", d: () => [masDias(hoy, -29), hoy] }, { t: "Todo el historial", d: () => [minF, hoy] },
+    ];
+  }, [hoy, minF]);
   const [origen, setOrigen] = useState("");
   const [estado, setEstado] = useState<"" | "abiertas" | "cerradas">("");
   const [causal, setCausal] = useState("");
@@ -48,10 +49,8 @@ export function TableroNov({ filas, falta, hoy }: { filas: FilaHist[]; falta: bo
   const [trabajando, setTrabajando] = useState<"" | "foto" | "excel">("");
   const decir = (texto: string, tipo: "bien" | "mal" = "bien") => { setAviso({ texto, tipo }); setTimeout(() => setAviso(null), 4500) };
 
-  const r = rango(periodo, hoy);
-  const delPeriodo = useMemo(() => filas.filter((f) => { if (!r) return true; const d = diaDe(f); return d >= r[0] && d <= r[1] }),
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  [filas, periodo, hoy]);
+  const todo = desde <= minF && hasta >= hoy;
+  const delPeriodo = useMemo(() => filas.filter((f) => { const d = diaDe(f); return d >= desde && d <= hasta }), [filas, desde, hasta]);
   const opOrigen: OpcionSel[] = useMemo(() => {
     const m = new Map<string, number>(); for (const f of delPeriodo) m.set(origenDe(f), (m.get(origenDe(f)) ?? 0) + 1);
     return [{ valor: "", etiqueta: "Todos los orígenes" }, ...[...m].sort((a, b) => a[0].localeCompare(b[0], "es")).map(([o, n]) => ({ valor: o, etiqueta: o, nota: `${n}` }))];
@@ -66,8 +65,8 @@ export function TableroNov({ filas, falta, hoy }: { filas: FilaHist[]; falta: bo
   const ahora = useMemo(() => Date.now(), []);
   const c = useMemo(() => cuentas(vista, ahora), [vista, ahora]);
 
-  const desde = filas.length ? filas.reduce((m, f) => (f.primera_vez < m ? f.primera_vez : m), filas[0].primera_vez) : null;
-  const subtitulo = `${r ? `${dmy(r[0])} – ${dmy(r[1])}` : NOMBRE_PERIODO[periodo]}`;
+  const guardandoDesde = filas.length ? filas.reduce((m, f) => (f.primera_vez < m ? f.primera_vez : m), filas[0].primera_vez) : null;
+  const subtitulo = todo ? "Todo el historial" : desde === hasta ? dmy(desde) : `${dmy(desde)} – ${dmy(hasta)}`;
   const filtro = [origen, causal, estado === "abiertas" ? "Abiertas" : estado === "cerradas" ? "Cerradas" : ""].filter(Boolean).join(" · ");
   const titulo = `Tablero de novedades${origen ? ` · ${origen}` : ""}`;
 
@@ -118,7 +117,7 @@ export function TableroNov({ filas, falta, hoy }: { filas: FilaHist[]; falta: bo
         <div>
           <p className="ojo">INVENTARIO · TRÁNSITOS · NOVEDADES · TABLERO</p>
           <h1>{titulo}</h1>
-          <p className="sub">Todo lo que salió en Novedades, también lo ya cerrado: ranking por origen, Pareto y tiempo para responder.{desde ? ` Guardando desde el ${dmy(new Date(Date.parse(desde) - 5 * 3_600_000).toISOString().slice(0, 10))}.` : ""}</p>
+          <p className="sub">Todo lo que salió en Novedades, también lo ya cerrado: ranking por origen, Pareto y tiempo para responder.{guardandoDesde ? ` Guardando desde el ${dmy(new Date(Date.parse(guardandoDesde) - 5 * 3_600_000).toISOString().slice(0, 10))}.` : ""}</p>
         </div>
         <div className="tr-rs-acciones">
           <button type="button" className="tr-ico" onClick={copiarFoto} disabled={!!trabajando || !vista.length}
@@ -139,8 +138,8 @@ export function TableroNov({ filas, falta, hoy }: { filas: FilaHist[]; falta: bo
       ) : (
         <>
           <div className="tb-filtros">
-            <div className="tb-f"><Selector valor={periodo} onCambiar={(v) => setPeriodo(v as Periodo)} ariaLabel="Período"
-              opciones={(Object.keys(NOMBRE_PERIODO) as Periodo[]).map((k) => ({ valor: k, etiqueta: NOMBRE_PERIODO[k] }))} /></div>
+            <div className="tb-f tb-cal"><Calendario desde={desde} hasta={hasta} minF={minF} maxF={hoy} atajos={atajos} marcados={marcados} flechaAntesEnMovil
+              aplicar={(d, h) => { if (d) { setDesde(d); setHasta(h || d) } }} /></div>
             <div className="tb-f"><Selector valor={origen} onCambiar={setOrigen} opciones={opOrigen} vacio="Todos los orígenes" ariaLabel="Origen" buscar /></div>
             <div className="tb-f"><Selector valor={causal} onCambiar={setCausal} opciones={opCausal} vacio="Todas las causales" ariaLabel="Causal" buscar /></div>
             <div className="tb-seg" role="group" aria-label="Abiertas o cerradas">
