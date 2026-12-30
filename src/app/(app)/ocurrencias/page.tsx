@@ -1,5 +1,5 @@
 import { misPermisos } from "@/lib/permisos";
-import { disparadoresSinOcurrencia, leerOcurrencias } from "@/modulos/ocurrencias/datos";
+import { disparadoresSinOcurrencia, leerOcurrencias, procesosGestion } from "@/modulos/ocurrencias/datos";
 import { hoyBogota, sumarDias } from "@/modulos/ocurrencias/tipos";
 import { Falta } from "./comunes";
 import { Bandeja } from "./Bandeja";
@@ -15,13 +15,13 @@ export default async function PaginaOcurrencias({ searchParams }: { searchParams
   const p = await misPermisos();
   if (!p.puedeVer("/ocurrencias")) return <Falta ojo="OCURRENCIAS" falta={false} error="No tienes la pantalla Ocurrencias. Pídela en Administración › Roles." />;
   const hoy = hoyBogota();
-  const [d, disp] = await Promise.all([leerOcurrencias(p.manda, sumarDias(hoy, -365)), disparadoresSinOcurrencia()]);
+  const [d, disp, procesos] = await Promise.all([leerOcurrencias(p.manda, sumarDias(hoy, -365)), disparadoresSinOcurrencia(), procesosGestion()]);
   if (d.error) return <Falta ojo="OCURRENCIAS" falta={d.falta} error={d.error} />;
   return (
     <Bandeja
       hoy={hoy} hecha={sp.hecha ?? null}
       ocurrencias={d.ocurrencias} analisis={d.analisis} acciones={d.acciones} cambios={d.cambios}
-      areas={d.areas} fallas={d.fallas} misRoles={d.misRoles} yo={d.yo?.id ?? null}
+      areas={d.areas} procesos={procesos} fallas={d.fallas} misRoles={d.misRoles} yo={d.yo?.id ?? null}
       disparadores={disp} kpis={d.kpis}
       puede={p.puedeEditar("/ocurrencias")} verPlanes={p.puedeVer("/ocurrencias/planes")}
     />

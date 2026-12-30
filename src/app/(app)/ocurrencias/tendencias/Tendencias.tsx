@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Selector } from "@/components/Selector";
-import { PASOS, sumarDias, type Accion, type Analisis, type Area, type Falla, type Ocurrencia, type Resultado } from "@/modulos/ocurrencias/tipos";
+import { PASOS, areasDe, sumarDias, type Accion, type Analisis, type Falla, type Ocurrencia, type Resultado } from "@/modulos/ocurrencias/tipos";
 
 /* La gama de los informes de CONTROL (carbón, ocre, amarillo, crema), no un semáforo. */
 const COLOR: Record<Resultado, string> = { funciono: "#2B2B2B", ajustar: "#F2B705", no_funciono: "#B7791F", nueva: "#D9C9A3" };
@@ -16,8 +16,8 @@ function lunes(d: string) { const x = new Date(d + "T12:00:00Z"); const k = (x.g
 const corto = (d: string) => new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(d + "T12:00:00Z")).replace(".", "");
 const dias = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 86400000;
 
-export function Tendencias({ hoy, ocurrencias, analisis, acciones, fallas, areas }: {
-  hoy: string; ocurrencias: Ocurrencia[]; analisis: Analisis[]; acciones: Accion[]; fallas: Falla[]; areas: Area[];
+export function Tendencias({ hoy, ocurrencias, analisis, acciones, fallas, procesos }: {
+  hoy: string; ocurrencias: Ocurrencia[]; analisis: Analisis[]; acciones: Accion[]; fallas: Falla[]; procesos: string[];
 }) {
   const [periodo, setPeriodo] = useState("90");
   const [area, setArea] = useState("");
@@ -25,7 +25,7 @@ export function Tendencias({ hoy, ocurrencias, analisis, acciones, fallas, areas
   const fa = useMemo(() => new Map(fallas.map((f) => [f.id, f])), [fallas]);
   const an = useMemo(() => new Map(analisis.map((a) => [a.ocurrencia_id, a])), [analisis]);
 
-  const os = useMemo(() => ocurrencias.filter((o) => o.etapa !== "anulada" && o.fecha >= desde && o.fecha <= hoy && (!area || o.area_id === area)),
+  const os = useMemo(() => ocurrencias.filter((o) => o.etapa !== "anulada" && o.fecha >= desde && o.fecha <= hoy && (!area || (o.proceso ?? "") === area)),
     [ocurrencias, desde, hoy, area]);
   const ids = new Set(os.map((o) => o.id));
 
@@ -110,7 +110,7 @@ export function Tendencias({ hoy, ocurrencias, analisis, acciones, fallas, areas
           <button key={k} type="button" className={"oc-chip" + (periodo === k ? " on" : "")} onClick={() => setPeriodo(k)}>{n}</button>
         ))}
         <Selector valor={area} onCambiar={setArea} vacio="Todas las áreas" ariaLabel="Área"
-                  opciones={[{ valor: "", etiqueta: "Todas las áreas" }, ...areas.map((a) => ({ valor: a.id, etiqueta: a.nombre }))]} />
+                  opciones={[{ valor: "", etiqueta: "Todas las áreas" }, ...areasDe(procesos, ocurrencias).map((a) => ({ valor: a, etiqueta: a }))]} />
       </div>
 
       <div className="oc-kpis">
