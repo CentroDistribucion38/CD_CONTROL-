@@ -187,20 +187,8 @@ export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, res
   /* LAS OCURRENCIAS A MANO (sin disparador), del área que se mira. */
   const nomArea = area === "todas" || area === "ninguna" ? null : procesos.find((p) => p.id === area)?.nombre ?? null;
   const sueltas = ocSueltas.filter((o) => area === "todas" || (nomArea && (o.proceso ?? "").toLowerCase() === nomArea.toLowerCase()));
-  /* La marca roja del renglón: disparador abierto cuya ocurrencia (si tiene) no se ha cerrado. */
-  const activos = useMemo(() => new Set(disparadores.filter((x) => x.estado === "activo" && enOcurrencias[x.id]?.etapa !== "cerrada").map((x) => x.indicador_id)), [disparadores, enOcurrencias]);
-  /* LA OCURRENCIA DEL INDICADOR, en su renglón: la más reciente de las de estas fechas (o la que siga abierta). */
-  const ocDeInd = useMemo(() => {
-    const m = new Map<string, OcTablero>();
-    for (const x of ocurrencias) { const oc = enOcurrencias[x.id]; if (oc && !m.has(x.indicador_id)) m.set(x.indicador_id, oc) }
-    return m;
-  }, [ocurrencias, enOcurrencias]);
-  /* EL DISPARADOR ABIERTO SIN OCURRENCIA, en su renglón: «Resolver» ahí mismo, sin bajar hasta la lista. */
-  const resolverDe = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const x of ocurrencias) if (x.estado === "activo" && !enOcurrencias[x.id] && !anPor.get(x.id) && !m.has(x.indicador_id)) m.set(x.indicador_id, x.id);
-    return m;
-  }, [ocurrencias, enOcurrencias, anPor]);
+  /* «TABLERO ES TABLERO» (30 dic 2026): en el renglón del indicador no va la alerta (ni la marca roja, ni «OC-… · En 5W», ni
+     «Resolver →»); cada ocurrencia y su estado se ven abajo, en Ocurrencias (#ocurrencias), con su botón para abrirla o resolverla. */
 
   /* Lo que se mide son los PI: el KPI es solo el nombre que los agrupa. */
   const medibles = vista.filter((i) => i.tipo === "pi");
@@ -365,7 +353,7 @@ export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, res
                       <td colSpan={dias.length * nT} className="kpi-res" />
                     </tr>
                   ) : (
-                    <tr key={(x.en ?? "-") + ":" + x.i.id} className={"es-pi" + (x.pi ? "" : " suelto") + (activos.has(x.i.id) ? " disp" : "") + (x.i.activo ? "" : " inact")}>
+                    <tr key={(x.en ?? "-") + ":" + x.i.id} className={"es-pi" + (x.pi ? "" : " suelto") + (x.i.activo ? "" : " inact")}>
                       <td className="fijo f1">
                         <button type="button" className="tb-ed" disabled={!puedeIndicador} onClick={() => setFicha(deIndicador(x.i, turnos))} title={puedeIndicador ? "Abrir la ficha del indicador" : undefined}>
                           {/* Lo que se lee primero es QUÉ se mide; el código va pequeño debajo. */}
@@ -373,16 +361,6 @@ export function Tablero({ d, h, hoy, maxDias, turnos, procesos, indicadores, res
                           <b>{x.i.codigo}</b><span className="tb-tag">PI</span>
                           {!x.i.activo && <span className="tb-tag off">Inactivo</span>}
                         </button>
-                        {ocDeInd.get(x.i.id) && (() => { const oc = ocDeInd.get(x.i.id)!; return (
-                          <Link href={`/ocurrencias/${oc.id}`} className={"tb-oc " + oc.etapa} prefetch={false} title="Abrir la ocurrencia">
-                            {oc.codigo} · {oc.etapa === "cerrada" ? "Cerrada" : oc.etapa === "abierta" ? "Visto bueno ABI" : "En 5W"}
-                          </Link>
-                        ) })()}
-                        {!ocDeInd.get(x.i.id) && puedeOc && resolverDe.get(x.i.id) && (
-                          <Link href={`/ocurrencias/nueva?disparador=${resolverDe.get(x.i.id)}`} className="tb-oc resolver" prefetch={false} title="Disparador abierto: resolverlo en Ocurrencias">
-                            Resolver →
-                          </Link>
-                        )}
                       </td>
                       <td className="fijo f2"><button type="button" className="tb-ed val" disabled={!puedeIndicador} onClick={() => setFicha(deIndicador(x.i, turnos))}>{textoMeta({ ...x.i, unidad: "" })}{puedeIndicador && <i aria-hidden>✎</i>}</button></td>
                       <td className="fijo fu"><button type="button" className="tb-ed val" disabled={!puedeIndicador} onClick={() => setFicha(deIndicador(x.i, turnos))} title="Unidad de medida">{x.i.unidad || "—"}</button></td>
