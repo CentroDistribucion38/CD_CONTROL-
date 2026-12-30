@@ -15,9 +15,9 @@ import { FormAccion } from "../FormAccion";
 type Filtro = "abiertas" | "vencidas" | "mias" | "hechas" | "canceladas" | "todas";
 const sinTilde = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-export function Acciones({ hoy, acciones, ocurrencias, fallas, usuarios, reuniones, firmas, yo, puede }: {
+export function Acciones({ hoy, acciones, ocurrencias, fallas, usuarios, firmas, yo, puede }: {
   hoy: string; acciones: Accion[]; ocurrencias: Ocurrencia[]; fallas: Falla[]; usuarios: { id: string; nombre: string }[];
-  reuniones: string[]; firmas: Record<string, string>; yo: string | null; puede: boolean;
+  firmas: Record<string, string>; yo: string | null; puede: boolean;
 }) {
   const router = useRouter();
   const [avisar, avisos] = useAvisos();
@@ -25,7 +25,6 @@ export function Acciones({ hoy, acciones, ocurrencias, fallas, usuarios, reunion
   const [ocupado, iniciar] = useTransition();
   const [filtro, setFiltro] = useState<Filtro>("abiertas");
   const [resp, setResp] = useState("");
-  const [reunion, setReunion] = useState("");
   const [q, setQ] = useState("");
   const [editar, setEditar] = useState<Accion | null>(null);
   const [cerrar, setCerrar] = useState<Accion | null>(null);
@@ -51,7 +50,6 @@ export function Acciones({ hoy, acciones, ocurrencias, fallas, usuarios, reunion
     return vivas.filter((a) => {
       if (!pasa(a, filtro)) return false;
       if (resp && a.responsable_id !== resp) return false;
-      if (reunion && a.reunion !== reunion) return false;
       if (b) {
         const o = oc.get(a.ocurrencia_id);
         const f = o?.falla_id ? fa.get(o.falla_id) : null;
@@ -60,7 +58,7 @@ export function Acciones({ hoy, acciones, ocurrencias, fallas, usuarios, reunion
       return true;
     }).sort((x, y) => (x.estado === "abierta" ? 0 : 1) - (y.estado === "abierta" ? 0 : 1) || x.fecha_limite.localeCompare(y.fecha_limite));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vivas, filtro, resp, reunion, q, oc, fa, hoy, yo]);
+  }, [vivas, filtro, resp, q, oc, fa, hoy, yo]);
 
   const abiertas = vivas.filter((a) => a.estado === "abierta").length;
   const venc = vivas.filter((a) => vencida(a, hoy)).length;
@@ -81,7 +79,7 @@ export function Acciones({ hoy, acciones, ocurrencias, fallas, usuarios, reunion
         <div>
           <p className="ojo">OCURRENCIAS · ACCIONES</p>
           <h1>Acciones</h1>
-          <p className="sub">Todas las acciones de las ocurrencias: quién, en qué reunión se sigue y para cuándo. Se editan con historial.</p>
+          <p className="sub">Todas las acciones de las ocurrencias: quién la hace y para cuándo. Se editan con historial.</p>
         </div>
       </section>
 
@@ -95,15 +93,13 @@ export function Acciones({ hoy, acciones, ocurrencias, fallas, usuarios, reunion
         {chips.map((c) => <button key={c.k} type="button" className={"oc-chip" + (filtro === c.k ? " on" : "")} onClick={() => setFiltro(c.k)}>{c.n} <i>{cuenta(c.k)}</i></button>)}
         <Selector valor={resp} onCambiar={setResp} vacio="Todos los responsables" ariaLabel="Responsable"
                   opciones={[{ valor: "", etiqueta: "Todos los responsables" }, ...responsables.map(([id, n]) => ({ valor: id, etiqueta: n }))]} />
-        <Selector valor={reunion} onCambiar={setReunion} vacio="Todas las reuniones" ariaLabel="Reunión"
-                  opciones={[{ valor: "", etiqueta: "Todas las reuniones" }, ...reuniones.map((r) => ({ valor: r, etiqueta: r }))]} />
         <input className="oc-buscar" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar acción, persona o código" aria-label="Buscar" />
       </div>
 
       {lista.length === 0 ? <p className="oc-vacio">{acciones.length ? "Nada con esos filtros." : "Todavía no hay acciones. Nacen del 5W de cada ocurrencia."}</p> : (
         <div className="oc-tabla-caja">
           <table className="oc-tabla">
-            <thead><tr><th>Acción</th><th className="ocultar-cel">Ocurrencia</th><th>Responsable</th><th className="ocultar-cel">Reunión</th><th>Plazo</th><th>Estado</th><th /></tr></thead>
+            <thead><tr><th>Acción</th><th className="ocultar-cel">Ocurrencia</th><th>Responsable</th><th>Plazo</th><th>Estado</th><th /></tr></thead>
             <tbody>
               {lista.flatMap((a) => {
                 const o = oc.get(a.ocurrencia_id);
@@ -114,7 +110,6 @@ export function Acciones({ hoy, acciones, ocurrencias, fallas, usuarios, reunion
                     <td><span className="fallo">{a.accion}</span><span className="sub">{a.tipo === "preventiva" ? "Preventiva" : "Correctiva"}{a.historial.length > 1 ? ` · ${a.historial.length - 1} cambio${a.historial.length > 2 ? "s" : ""}` : ""}</span></td>
                     <td className="ocultar-cel">{o ? <Link className="cod" href={`/ocurrencias/${o.id}`}>{o.codigo}</Link> : "—"}<span className="sub">{f?.fallo ?? o?.falla_nueva ?? ""}</span></td>
                     <td>{a.responsable}</td>
-                    <td className="ocultar-cel">{a.reunion ?? "—"}</td>
                     <td style={{ whiteSpace: "nowrap", color: v ? "var(--oc-mal)" : undefined, fontWeight: v ? 700 : undefined }}>{diaCorto(a.fecha_limite)}</td>
                     <td><span className={"oc-tag " + (a.estado === "hecha" ? "bien" : a.estado === "cancelada" ? "gris" : v ? "mal" : "amb")}>
                       {a.estado === "hecha" ? "Hecha" : a.estado === "cancelada" ? "Cancelada" : v ? "Vencida" : "Abierta"}</span></td>
@@ -126,7 +121,7 @@ export function Acciones({ hoy, acciones, ocurrencias, fallas, usuarios, reunion
                   </tr>,
                 ];
                 if (abierta === a.id) filas.push(
-                  <tr key={a.id + "-d"}><td colSpan={7} style={{ background: "var(--fe-fondo)" }}>
+                  <tr key={a.id + "-d"}><td colSpan={6} style={{ background: "var(--fe-fondo)" }}>
                     <div style={{ display: "grid", gap: 12 }}>
                       {a.cierre && <p className="oc-solo"><b>{a.estado === "hecha" ? "Qué se hizo: " : "Por qué se canceló: "}</b>{a.cierre}</p>}
                       {a.evidencias.length > 0 && (
@@ -161,7 +156,7 @@ export function Acciones({ hoy, acciones, ocurrencias, fallas, usuarios, reunion
         <div className="cf-velo" role="dialog" aria-modal="true" aria-label="Editar acción" onClick={(e) => { if (e.target === e.currentTarget) setEditar(null) }}>
           <div className="cf-caja oc-ventana">
             <h2>Editar acción</h2>
-            <FormAccion ocurrenciaId={editar.ocurrencia_id} inicial={editar} usuarios={usuarios} reuniones={reuniones} hoy={hoy}
+            <FormAccion ocurrenciaId={editar.ocurrencia_id} inicial={editar} usuarios={usuarios} hoy={hoy}
                         alCancelar={() => setEditar(null)} alGuardar={(m) => { avisar.bien(m); setEditar(null); router.refresh() }} />
           </div>
         </div>
