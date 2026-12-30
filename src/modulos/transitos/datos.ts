@@ -19,6 +19,8 @@ export type Transito = {
   cantidad_real?: number | null; real_por_nombre?: string | null; real_en?: string | null;
   /** AG40: la entrada al AG40 según la MB51 (mov. 101, fecha y hora de entrada; hora de Colombia) — sin el SQL, no viene. */
   ag40_en?: string | null; ag40_doc?: string | null; ag40_cantidad?: number | null; ag40_almacen?: string | null;
+  /** PLACAS DE TRASPASO: a dónde va la entrega según Traspasos (ver traspasos-tr.ts). Automático: no se guarda. */
+  obs_traspaso?: string | null;
   /** NOVEDADES: el renglón no viene de la ZLTIC, se agregó a mano (tr_nov_manual); `grupo` = el camión. */
   manual?: { id: string; grupo: string };
 };

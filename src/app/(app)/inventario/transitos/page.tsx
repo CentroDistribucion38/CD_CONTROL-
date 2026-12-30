@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { usuarioActual } from "@/lib/sesion";
 import { hoyBogota, leerCargas, leerCorreo, leerListas, leerTransitos } from "@/modulos/transitos/datos";
 import { semaforoDe } from "@/modulos/transitos/ag40";
+import { conTraspasos } from "@/modulos/transitos/traspasos-tr";
 import "../fefo.css";
 import "./transitos.css";
 import { FaltaSql } from "./FaltaSql";
@@ -24,9 +25,11 @@ export default async function TransitosPage() {
     yo = (data?.nombre as string | null)?.trim() || (data?.usuario as string | null) || yo;
   }
   const ultima = cargas.find((c) => c.tipo === "zltic") ?? null;
+  /* Las entregas de las placas de traspaso llevan en la Observación a dónde van (de Traspasos). */
+  const filas = await conTraspasos(datos.filas);
   return (
     <div className="fe tr">
-      <Transitos filasIniciales={datos.filas} error={datos.error} tipos={listas.tipos} causales={listas.causales}
+      <Transitos filasIniciales={filas} error={datos.error} tipos={listas.tipos} causales={listas.causales}
                  hoy={hoyBogota()} yo={yo} ultima={ultima} semaforo={semaforoDe(correo)} ahora0={Date.now()}
                  puedeEditar={permisos.puedeEditar("/inventario/transitos")}
                  puedeCargar={permisos.puedeVer("/inventario/transitos/cargar")} />
