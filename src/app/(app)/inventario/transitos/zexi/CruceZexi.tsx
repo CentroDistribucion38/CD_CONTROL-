@@ -195,24 +195,24 @@ export function CruceZexi({ filas, error, hoy, zexi, zltic, materiales, manuales
 
       <div className="tr-caja">
         <div className="tr-tabla">
-          <table className="zx-compacta" style={{ minWidth: conMb51 ? 1040 : 760 }}>
+          <table className="zx-tabla" style={{ minWidth: conMb51 ? 1240 : 1020 }}>
             <thead>
               <tr>
-                <th>Material</th><th className="n">ZEXI</th>
+                <th>Material</th><th>Grupo · familia</th>
+                <th className="n">Libre</th><th className="n">Control cal.</th><th className="n">Bloqueado</th><th className="n">ZEXI</th>
                 <th className="n">ZLTIC</th><th className="n">Diferencia</th><th>Estado</th>{conMb51 && <th>Movimiento del día (MB51)</th>}{puedeEditar && <th />}
               </tr>
             </thead>
             <tbody>
-              {visibles.length === 0 && <tr><td className="nada" colSpan={7}>{estado === "revisar" ? "Todo cuadra." : "Nada con esos filtros."}</td></tr>}
+              {visibles.length === 0 && <tr><td className="nada" colSpan={11}>{estado === "revisar" ? "Todo cuadra." : "Nada con esos filtros."}</td></tr>}
               {visibles.map((f) => (
                 <tr key={f.material}>
-                  <td><b>{f.material}</b><span className="desc">{f.descripcion}{f.grupo || f.familia ? <em> · {[f.grupo, f.familia].filter(Boolean).join(" · ")}</em> : null}</span></td>
-                  {/* ZEXI en una sola columna: el total y, solo si hay, lo que está en control de calidad o bloqueado. */}
-                  <td className="n"><b>{nf0.format(f.zexi)}</b>
-                    <small>{f.manual_zexi ? <span className="tr-manual">{nfS.format(f.manual_zexi)} a mano · </span> : null}
-                      {f.control_cal || f.bloqueado
-                        ? `libre ${nf0.format(f.libre)}${f.control_cal ? ` · cal. ${nf0.format(f.control_cal)}` : ""}${f.bloqueado ? ` · bloq. ${nf0.format(f.bloqueado)}` : ""}`
-                        : f.umb}</small></td>
+                  <td><b>{f.material}</b><span className="desc">{f.descripcion}</span></td>
+                  <td>{f.grupo ?? "—"}<small>{f.familia ?? ""}</small></td>
+                  <td className="n">{nf0.format(f.libre)}</td>
+                  <td className="n">{nf0.format(f.control_cal)}</td>
+                  <td className="n">{nf0.format(f.bloqueado)}</td>
+                  <td className="n"><b>{nf0.format(f.zexi)}</b> <small>{f.manual_zexi ? <span className="tr-manual">{nfS.format(f.manual_zexi)} a mano</span> : f.umb}</small></td>
                   <td className="n"><b>{nf0.format(f.transitos)}</b>
                     <small>{f.manual_zltic ? <span className="tr-manual">{nfS.format(f.manual_zltic)} a mano · </span> : null}{nf0.format(f.renglones)} {f.renglones === 1 ? "renglón" : "renglones"} · {nf0.format(f.facturas)} fact.</small></td>
                   <td className={"n tr-dif " + (f.diferencia > 0 ? "pos" : f.diferencia < 0 ? "neg" : "cero")}>{f.diferencia === 0 ? "0" : nfS.format(f.diferencia)}</td>
@@ -226,7 +226,7 @@ export function CruceZexi({ filas, error, hoy, zexi, zltic, materiales, manuales
                       const pista = f.diferencia > 0 && !(ag40?.movs ?? []).some((m) => m.material === f.material)
                         ? <small className="mb-pos">La MB51 de Cargar no trae este material: bájala por almacén AG40 (no solo con las entregas de la ZLTIC).</small> : null;
                       if (!e) return f.diferencia === 0 ? "" : pista ?? "—";
-                      if (e.cuadra && e.lineas) return e.lineas.map((l, i) => <span key={i} className="mb-doc">{l}</span>);
+                      if (e.cuadra && e.lineas) return e.lineas.map((l, i) => <span key={i} className={i === 0 && e.cabecera ? "mb-cab" : "mb-doc"}>{l}</span>);
                       if (!e.cuadra && e.posibles?.length) return <>{e.movs.length || e.delDia.length ? <small>{e.texto}</small> : null}
                         <small className="mb-pos"><b>Posibles (revisar en la MB51):</b> en el AG40 sin salida y fuera de la ZLTIC</small><small className="mb-pos"> {e.posibles.map((x, i) => <span key={i}>{x}</span>)}</small></>;
                       if (!e.cuadra && pista) return <><small>{e.texto}</small>{pista}</>;
