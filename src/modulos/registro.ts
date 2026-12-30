@@ -707,15 +707,16 @@ export const MODULOS: Modulo[] = [
     imagen: "/modulos/cinco-s.jpg",
     ruta: "/5s",
     activo: true,
-    /* «Que nadie que no sea super admin pueda ver lo de 5S.» */
-    soloManda: true,
+    /* SE ABRE POR PANTALLA (30 dic 2026: «necesito habilitar unos específicos»). Antes era solo del super administrador;
+       ahora cada pantalla sale en Roles y en Usuarios y se le da a quien se escoja, con ver o editar. Nadie la tiene
+       hasta que se le da. La base pregunta lo mismo: s5_ve() y s5_edita(pantalla) (SQL 2026-12-cinco-s-por-pantalla.sql). */
     /* EL ORDEN DEL PROCESO: programar → auditar → corregir lo encontrado → lo auditado → cómo vamos → configurar (se arma una vez y cierra la lista).
        La tarjeta entra a Inspeccionar (/5s), que es lo que se hace casi siempre. */
     secciones: [
       { nombre: "Cronograma", ruta: "/5s/cronograma" },
       { nombre: "Inspeccionar", ruta: "/5s" },
       { nombre: "Plan de acción", ruta: "/5s/plan" },
-      /* EL INFORME ENVIADO Y SUS ACCIONES: lo único de 5S que ve quien no manda (a quien se le envía o se le asigna). */
+      /* EL INFORME ENVIADO Y SUS ACCIONES: a quien se le envía o se le asigna se le abre sola, aunque no tenga más de 5S. */
       { nombre: "Acciones", ruta: "/5s/acciones", abierta: true },
       { nombre: "Historial", ruta: "/5s/historial" },
       { nombre: "Tablero", ruta: "/5s/tablero" },

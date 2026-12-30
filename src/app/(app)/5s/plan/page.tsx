@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
  * Se leen aquí los hallazgos, los responsables y las fotos (antes y después) firmadas por una hora.
  */
 export default async function Plan5SPage() {
-  const no = await soloSa();
+  const no = await soloSa("/5s/plan");
   if (no) return no;
   const [h, m, permisos] = await Promise.all([leerHallazgos5S(), leerMaestro5S(), misPermisos()]);
   if (h.falta || h.error) return <Falta5S titulo="Plan de acción" error={h.error} sql="2026-11-cinco-s-3.sql" />;

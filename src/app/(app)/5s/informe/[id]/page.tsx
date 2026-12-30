@@ -44,6 +44,11 @@ export default async function Informe5SPage({ params, searchParams }: {
     /* Los nombres de Supervisor OL que ya se han escrito, para sugerirlos al escribir. */
     sb.from("s5_inspecciones").select("firma_ol").not("firma_ol", "is", null).order("creado", { ascending: false }).limit(300),
   ]);
+  /* QUIÉN ES QUIÉN EN 5S (se abre por pantalla):
+     · ve5s: tiene alguna pantalla de 5S fuera de Acciones → lee las inspecciones como quien manda (base: s5_ve()).
+     · gestiona: Historial con editar → envía el informe, quita envíos y califica las acciones (base: s5_edita('/5s/historial')). */
+  const ve5s = permisos.manda || ["/5s", "/5s/cronograma", "/5s/plan", "/5s/historial", "/5s/tablero", "/5s/maestro"].some((r) => permisos.puedeVer(r));
+  const gestiona = permisos.manda || permisos.puedeEditar("/5s/historial");
   /* El cargo del responsable: el que quedó en la inspección (paso 10). Las de antes no lo tienen: se toma el del
      responsable del área, solo si es la misma persona que quedó en la inspección. */
   let cargo: string | null = i.responsable_cargo ?? null;
@@ -65,9 +70,9 @@ export default async function Informe5SPage({ params, searchParams }: {
     .sort((a, b) => iS(a.s) - iS(b.s) || a.orden - b.orden);
   let prev = (ant.data ?? [])[0] as { cumplimiento: number } | undefined;
   let consecutivo = cuenta.count ?? 1;
-  /* QUIEN RECIBIÓ EL INFORME (no manda) no alcanza a leer las otras inspecciones: la anterior del área y el consecutivo
-     del año los da la base (paso 11). */
-  if (!permisos.manda) {
+  /* QUIEN SOLO RECIBIÓ EL INFORME (no tiene pantallas de 5S) no alcanza a leer las otras inspecciones: la anterior del
+     área y el consecutivo del año los da la base (paso 11). Quien tiene alguna pantalla de 5S las lee como quien manda. */
+  if (!ve5s) {
     const { data: c } = await sb.rpc("s5_informe_cuentas", { p_insp: id });
     const x = c as { anterior: number | null; cuenta: number } | null;
     if (x) { prev = x.anterior == null ? undefined : { cumplimiento: Number(x.anterior) }; consecutivo = x.cuenta || 1 }
@@ -76,7 +81,7 @@ export default async function Informe5SPage({ params, searchParams }: {
   const [env, acc, usuarios] = await Promise.all([
     sb.from("s5_envios").select("*").eq("inspeccion_id", id).order("enviado_en"),
     sb.from("v_s5_acciones").select("estado").eq("inspeccion_id", id),
-    permisos.manda ? leerUsuarios5S() : Promise.resolve([]),
+    gestiona ? leerUsuarios5S() : Promise.resolve([]),
   ]);
   const estados = ((acc.error ? [] : acc.data) ?? []) as { estado: string }[];
 
@@ -96,7 +101,9 @@ export default async function Informe5SPage({ params, searchParams }: {
       areaResp={respId ?? null}
       puedeFirmar={permisos.puedeEditar("/5s") || permisos.puedeEditar("/5s/historial")}
       olPrevios={[...new Set(((prevOl.data ?? []) as { firma_ol: string }[]).map((x) => x.firma_ol.trim()).filter(Boolean))].slice(0, 30)}
-      manda={permisos.manda}
+      manda={gestiona}
+      verPlan={permisos.manda || permisos.puedeVer("/5s/plan")}
+      nueva={permisos.manda || permisos.puedeVer("/5s")}
       envios={env.error ? null : ((env.data ?? []) as Envio5S[])}
       acciones={acc.error ? null : {
         total: estados.length,

@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 /** 5S · TABLERO — cómo va cada área y cada S, la tendencia, los responsables y lo que más se repite. */
 export default async function Tablero5SPage() {
-  const no = await soloSa();
+  const no = await soloSa("/5s/tablero");
   if (no) return no;
   const [h, m, c, nc, hz] = await Promise.all([leerInspecciones5S(), leerMaestro5S(), leerCronograma5S(), leerNoCumple5S(), leerHallazgos5S()]);
   if (h.falta || h.error) return <Falta5S titulo="Tablero" error={h.error} />;
