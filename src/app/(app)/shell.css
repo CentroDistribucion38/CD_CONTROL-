@@ -499,7 +499,10 @@ a.sh-avatar:focus-visible { outline: 2px solid #fff; outline-offset: 3px }
   position: fixed;
   top: calc(70px + var(--sh-aire) + env(safe-area-inset-top)); left: 0; bottom: 0;
   width: 64px;
-  overflow: hidden;
+  /* CON ZOOM O PANTALLA BAJITA EL MENÚ SE DESPLAZA (30 dic 2026: «si agrando se debería ajustar y dejar rodar»): antes era
+     overflow hidden y los renglones se aplastaban encima del sello. Ahora nada se encoge y lo que no cabe se desplaza. */
+  overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.18) transparent;
   background: var(--sh-tinta);
   border-right: 1px solid rgba(255,255,255,.08);
   display: flex;
@@ -510,6 +513,10 @@ a.sh-avatar:focus-visible { outline: 2px solid #fff; outline-offset: 3px }
 .sh-lado:hover .riel,
 .sh-lado:focus-within .riel,
 .sh-marco.anclado .sh-lado .riel { width: 236px }
+/* Ningún renglón del riel se encoge: si no caben, el riel se desplaza (el sello queda al final, debajo de todo). */
+.sh-lado .riel > * { flex-shrink: 0 }
+.sh-lado .riel::-webkit-scrollbar { width: 6px }
+.sh-lado .riel::-webkit-scrollbar-thumb { background: rgba(255,255,255,.18) }
 .sh-lado:hover .riel,
 .sh-lado:focus-within .riel { box-shadow: 26px 0 50px -32px rgba(4,32,63,.85) }
 

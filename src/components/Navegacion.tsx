@@ -491,6 +491,8 @@ const ICONO_GRUPO: Record<string, () => React.ReactElement> = {
   Antes: IconoEntrada,
   "Cada día": IconoVerificar,
   "Cada semana": IconoBarras,
+  /* Gestión: el mapa de procesos agrupa el mapa, el flujo y el árbol de KPI. */
+  "Mapa de procesos": IconoPlan,
 };
 
 const ICONO_RUTA: Record<string, () => React.ReactElement> = {

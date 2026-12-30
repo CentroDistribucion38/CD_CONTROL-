@@ -12,7 +12,7 @@ import {
   ETAPAS_5W, MAX_PORQUES, MIN_PORQUES, PASOS, RESULTADO, diaCorto, esSuInterventor, horaCorta, vencida,
   type Accion, type Analisis, type Cambio, type Evidencia, type Falla, type Kpi, type Ocurrencia, type RolOc,
 } from "@/modulos/ocurrencias/tipos";
-import { anularOcurrencia, borrarAccion, evidencias5w, guardar5w, investigarDespues, relevo, vistoBueno } from "../actions";
+import { anularOcurrencia, borrarAccion, evidencias5w, guardar5w, relevo, vistoBueno } from "../actions";
 import { Estrellas } from "../comunes";
 import { FormAccion } from "../FormAccion";
 
@@ -200,21 +200,8 @@ export function Investigacion({ hoy, o, a, acciones, cambios, firmas, falla, are
             </div>
           </div>
         )}
-        {o.etapa === "cerrada" && (
-          <p className="oc-aviso">Se cerró sin investigar. {puede && "Si la falla se repite o quieres llegar a la causa raíz, ábrele el 5W."}</p>
-        )}
-        {puede && o.etapa === "cerrada" && (
-          <div className="oc-barra">
-            <small>Ocurrencia sin 5W</small>
-            <div className="der">
-              <button type="button" className="oc-bt mal" disabled={ocupado} onClick={async () => {
-                const m = await pedirTexto({ titulo: `Anular ${o.codigo}`, dice: "La ocurrencia queda anulada con su motivo; no cuenta en las tendencias.", rotulo: "Motivo", minimo: 4, confirmar: "Anular", peligro: true });
-                if (m) correr(() => anularOcurrencia(o.id, m), "Ocurrencia anulada");
-              }}>Anular</button>
-              <button type="button" className="oc-bt pri" disabled={ocupado} onClick={() => correr(() => investigarDespues(o.id), "Se abrió el 5W")}>Investigar con 5W</button>
-            </div>
-          </div>
-        )}
+        {/* CERRADA ES CERRADA (30 dic 2026: «si ya quedó cerrada no me debe salir eso abajo»): ni el aviso de «se cerró sin
+            investigar», ni la barra con Anular / Investigar con 5W. Arriba ya dice «Cerrada» con quién y cuándo. */}
       </div>
     );
   }
