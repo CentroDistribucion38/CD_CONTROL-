@@ -87,16 +87,19 @@ export function leerT1(buf: ArrayBuffer): LecturaT1 {
 /* ---------------------------------------------------------------------------------------------------------------- */
 
 export type TransitoT1 = { entrega: string; pos: string; placa: string | null; cd: string | null; fecha_sm: string | null;
-  tipo_id: string | null; tipo: string | null; causal_id: string | null; causal: string | null; observacion: string | null };
-export type PosT1 = { pos: string; tipo_id: string | null; causal_id: string | null; observacion: string | null };
+  tipo_id: string | null; tipo: string | null; causal_id: string | null; causal: string | null; observacion: string | null;
+  /** Lo facturado de la posición: al pasar a «Pendiente ingreso SAP» queda como cantidad real. */
+  cantidad?: number | null };
+export type PosT1 = { pos: string; tipo_id: string | null; causal_id: string | null; observacion: string | null; cantidad?: number | null };
 
 /** Cómo queda cada entrega frente al T1:
  *   hoy          — llegó hoy (fecha del T1 = hoy) y está «En tránsito»/sin novedad → «Pendiente ingreso SAP» (marcada);
  *   otro_dia     — llegó otro día y está «En tránsito»/sin novedad → tú decides la novedad (sin marcar);
  *   con_novedad  — llegó pero ya tiene otra novedad → NO se toca; si la marcas, solo se le suma la hora a la observación;
  *   ya_pendiente — ya estaba en «Pendiente ingreso SAP» → se le puede sumar la hora a la observación;
+ *   sin_arribar  — estaba en «Transporte · Sin arribar» y el T1 dice que llegó → «Pendiente ingreso SAP» (marcada);
  *   revisar      — algo no cuadra con el Excel (placa, ubicación, repetida, posible error al digitar). */
-export type Estado = "hoy" | "otro_dia" | "con_novedad" | "ya_pendiente" | "revisar";
+export type Estado = "hoy" | "otro_dia" | "sin_arribar" | "con_novedad" | "ya_pendiente" | "revisar";
 export type ItemT1 = {
   entrega: string; posiciones: PosT1[]; placa: string | null; cd: string | null; fecha_sm: string | null;
   tipo: string | null; tipoId: string | null; causal: string | null; interna: boolean;
@@ -144,7 +147,10 @@ export function clasificar(e: Base, f: FilaT1, hoy: string, pendienteId: string 
     return { ...e, estado: "revisar", motivo: "no_atendido", t1: f, hora, opciones: [f],
       detalle: `Llegó (fila ${f.fila}${f.horaN1 ? `, ingresó ${f.horaN1}` : ""}) pero en «Ubicación en bodega» dice «${f.ubicacion || "vacío"}», no ATENDIDO ni NAVE.` };
   const libre = !e.tipoId || norm(e.tipo) === "en transito";
-  const estado: Estado = pendienteId && e.tipoId === pendienteId ? "ya_pendiente" : !libre ? "con_novedad" : f.fecha === hoy ? "hoy" : "otro_dia";
+  /* «Transporte · Sin arribar» y el T1 dice que llegó (ATENDIDO o en una Nave): ya arribó → Pendiente ingreso SAP. */
+  const sinArribar = norm(e.causal) === "sin arribar";
+  const estado: Estado = pendienteId && e.tipoId === pendienteId ? "ya_pendiente" : sinArribar ? "sin_arribar"
+    : !libre ? "con_novedad" : f.fecha === hoy ? "hoy" : "otro_dia";
   return { ...e, estado, t1: f, hora };
 }
 
@@ -154,7 +160,7 @@ export function cruzarT1(transitos: TransitoT1[], t1: FilaT1[], hoy: string, pen
   for (const t of transitos) {
     const e = ents.get(t.entrega) ?? { entrega: t.entrega, posiciones: [], placa: t.placa, cd: t.cd, fecha_sm: t.fecha_sm,
       tipo: t.tipo, tipoId: t.tipo_id, causal: t.causal, interna: esInterna(t.cd) };
-    e.posiciones.push({ pos: t.pos, tipo_id: t.tipo_id, causal_id: t.causal_id, observacion: t.observacion });
+    e.posiciones.push({ pos: t.pos, tipo_id: t.tipo_id, causal_id: t.causal_id, observacion: t.observacion, cantidad: t.cantidad ?? null });
     if (!e.placa && t.placa) e.placa = t.placa;
     ents.set(t.entrega, e);
   }

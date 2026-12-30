@@ -184,7 +184,7 @@ export async function leerEntregasZltic(): Promise<{ entregas: string[]; conAg40
 export async function leerParaT1(): Promise<{ filas: import("./t1").TransitoT1[]; pendienteId: string | null; tipos: { id: string; nombre: string }[] }> {
   const sb = await createClient();
   const [r, t] = await Promise.all([
-    todas<import("./t1").TransitoT1>((d, h) => sb.from("v_tr_transitos").select("entrega, pos, placa, cd, fecha_sm, tipo_id, tipo, causal_id, causal, observacion").order("entrega").order("pos").order("id").range(d, h)),
+    todas<import("./t1").TransitoT1>((d, h) => sb.from("v_tr_transitos").select("entrega, pos, placa, cd, fecha_sm, tipo_id, tipo, causal_id, causal, observacion, cantidad").order("entrega").order("pos").order("id").range(d, h)),
     sb.from("tr_tipos").select("id, nombre, activo, orden").order("orden").order("nombre"),
   ]);
   const limpio = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, "");

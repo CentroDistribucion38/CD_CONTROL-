@@ -24,6 +24,7 @@ const dm = (iso: string | null) => (iso ? new Date(iso.slice(0, 10) + "T12:00:00
 
 const GRUPOS: { estado: Estado; titulo: string; dice: string }[] = [
   { estado: "hoy", titulo: "Llegaron hoy → Pendiente ingreso SAP", dice: "Entraron hoy (ATENDIDO, o en una Nave descargando) y estaban en tránsito. Quedan como «Pendiente ingreso SAP» con la hora de ingreso." },
+  { estado: "sin_arribar", titulo: "Estaban «Sin arribar» y ya llegaron → Pendiente ingreso SAP", dice: "Tenían Transporte · Sin arribar y el T1 dice ATENDIDO o en una Nave. Pasan a «Pendiente ingreso SAP» con la hora de ingreso y la cantidad real igual a lo facturado." },
   { estado: "otro_dia", titulo: "Llegaron otro día · tú decides la novedad", dice: "Entraron antes de hoy y siguen en tránsito. Escoge la novedad para las que marques." },
   { estado: "con_novedad", titulo: "Llegaron, pero ya tienen novedad", dice: "No se les cambia la novedad. Si las marcas, solo se les suma la hora de ingreso a la observación." },
   { estado: "ya_pendiente", titulo: "Ya estaban en Pendiente ingreso SAP", dice: "Si las marcas, se les suma la hora de ingreso a la observación (lo que ya decía se conserva)." },
@@ -104,7 +105,7 @@ function CruceT1({ archivo, lectura, transitos, pendienteId, tipos, cerrar, avis
   }), [cruce.items, escogida, hoy, pendienteId]);
   const [lado, setLado] = useState<"transporte" | "interna">("transporte");
   const [marcadas, setMarcadas] = useState<Set<string>>(() => new Set(cruce.items.filter((it) =>
-    it.estado === "hoy" || (it.estado === "ya_pendiente" && it.posiciones.every((p) => !/VH ingres[oó]/i.test(p.observacion ?? "")))).map((it) => it.entrega)));
+    it.estado === "hoy" || it.estado === "sin_arribar" || (it.estado === "ya_pendiente" && it.posiciones.every((p) => !/VH ingres[oó]/i.test(p.observacion ?? "")))).map((it) => it.entrega)));
   const [tipoOtro, setTipoOtro] = useState(pendienteId ?? "");
   const [guardando, setGuardando] = useState(false);
 
@@ -131,7 +132,7 @@ function CruceT1({ archivo, lectura, transitos, pendienteId, tipos, cerrar, avis
     const c: { entrega: string; pos: string; tipo_id: string | null; causal_id: string | null; observacion: string }[] = [];
     for (const p of it.posiciones) {
       const observacion = sumarHora(p.observacion, it.hora);
-      if (it.estado === "hoy") c.push({ entrega: it.entrega, pos: p.pos, tipo_id: pendienteId, causal_id: null, observacion });
+      if (it.estado === "hoy" || it.estado === "sin_arribar") c.push({ entrega: it.entrega, pos: p.pos, tipo_id: pendienteId, causal_id: null, observacion });
       else if (it.estado === "otro_dia") c.push({ entrega: it.entrega, pos: p.pos, tipo_id: tipoOtro, causal_id: null, observacion });
       /* Con novedad: se deja tal cual el tipo y la causal; solo se suma la hora. */
       else if (p.tipo_id && observacion !== (p.observacion ?? "").trim()) c.push({ entrega: it.entrega, pos: p.pos, tipo_id: p.tipo_id, causal_id: p.causal_id, observacion });
@@ -141,14 +142,14 @@ function CruceT1({ archivo, lectura, transitos, pendienteId, tipos, cerrar, avis
 
   async function aplicar() {
     if (!aplicables.length || faltaTipo) return;
-    if (!pendienteId && aplicables.some((it) => it.estado === "hoy")) { avisar.mal("No encuentro el tipo «Pendiente ingreso SAP» en Configuración."); return }
+    if (!pendienteId && aplicables.some((it) => it.estado === "hoy" || it.estado === "sin_arribar")) { avisar.mal("No encuentro el tipo «Pendiente ingreso SAP» en Configuración."); return }
     const cambios = aplicables.flatMap(cambiosDe);
     if (!cambios.length) { avisar.bien("No hay nada que cambiar: las marcadas ya tenían la hora."); return }
     const n = (e: Estado) => aplicables.filter((it) => it.estado === e).length;
     const ok = await pedir({
       titulo: `Guardar ${nf0.format(aplicables.length)} entregas del T1`,
       dice: <>
-        {n("hoy") > 0 && <>{nf0.format(n("hoy"))} pasan a <b>Pendiente ingreso SAP</b>. </>}
+        {n("hoy") + n("sin_arribar") > 0 && <>{nf0.format(n("hoy") + n("sin_arribar"))} pasan a <b>Pendiente ingreso SAP</b> con la cantidad real igual a lo facturado. </>}
         {n("otro_dia") > 0 && <>{nf0.format(n("otro_dia"))} pasan a <b>{tipos.find((t) => t.id === tipoOtro)?.nombre}</b>. </>}
         {n("con_novedad") + n("ya_pendiente") > 0 && <>{nf0.format(n("con_novedad") + n("ya_pendiente"))} conservan su novedad y solo se les suma la hora. </>}
         Son {nf0.format(cambios.length)} posiciones.
@@ -158,8 +159,18 @@ function CruceT1({ archivo, lectura, transitos, pendienteId, tipos, cerrar, avis
     if (!ok) return;
     setGuardando(true);
     const { error } = await supabase.rpc("tr_guardar", { p_cambios: cambios });
+    if (error) { setGuardando(false); avisar.mal(error.message); return }
+    /* Lo que pasa a «Pendiente ingreso SAP» ya llegó: la cantidad real es lo facturado (en Novedades ya no hay que
+       ponerla una por una). */
+    const reales = aplicables.filter((it) => it.estado === "hoy" || it.estado === "sin_arribar")
+      .flatMap((it) => it.posiciones.filter((p) => p.cantidad != null && p.cantidad >= 0).map((p) => ({ entrega: it.entrega, pos: p.pos, cantidad: Number(p.cantidad) })));
+    let fallo = 0;
+    for (const r of reales) {
+      const { error: e2 } = await supabase.rpc("tr_poner_real", { p_entrega: r.entrega, p_pos: r.pos, p_cantidad: r.cantidad });
+      if (e2) fallo++;
+    }
     setGuardando(false);
-    if (error) { avisar.mal(error.message); return }
+    if (fallo) avisar.mal(`${fallo} posiciones quedaron sin cantidad real (tu rol no puede ponerla o ya no tienen novedad).`);
     avisar.bien(`T1: ${nf0.format(aplicables.length)} entregas guardadas (${nf0.format(cambios.length)} posiciones)`);
     router.refresh();
     cerrar();
@@ -238,7 +249,7 @@ function CruceT1({ archivo, lectura, transitos, pendienteId, tipos, cerrar, avis
                               <td>{it.t1 ? <>{dm(it.t1.fecha)} · <b>{it.t1.horaN1 ?? "—"}</b>{it.escogidaDe && <span className="tr-t1-pos"> · fila {it.t1.fila} (escogida) <button type="button" className="tr-mini" onClick={() => setEscogida((m) => { const n = { ...m }; delete n[it.entrega]; return n })}>Cambiar</button></span>}</> : "—"}</td>
                               <td>{it.tipo ?? "Sin novedad"}{it.causal && <span className="tr-t1-pos"> · {it.causal}</span>}</td>
                               <td className="tr-t1-queda">
-                                {it.estado === "hoy" ? "Pendiente ingreso SAP" : it.estado === "otro_dia" ? (tipos.find((t) => t.id === tipoOtro)?.nombre ?? "—") : "Igual"}
+                                {it.estado === "hoy" || it.estado === "sin_arribar" ? "Pendiente ingreso SAP" : it.estado === "otro_dia" ? (tipos.find((t) => t.id === tipoOtro)?.nombre ?? "—") : "Igual"}
                                 <span>{sumarHora(it.posiciones[0]?.observacion ?? null, it.hora)}</span>
                               </td>
                             </>
