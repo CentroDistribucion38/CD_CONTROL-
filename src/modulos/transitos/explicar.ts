@@ -168,6 +168,10 @@ export function unirExplicaciones(porHora: Map<string, Explicacion>, porEntrega:
   return out;
 }
 
+/** Un movimiento sin importar el signo ni la posición: para no contarlo dos veces entre la MB51 de Cargar y la del día. */
+export const llaveMov = (m: { documento: string; material: string; clase: string; cantidad: number }) =>
+  `${m.documento}|${m.material}|${m.clase}|${Math.abs(m.cantidad)}`;
+
 const dm = (f: string | null | undefined) => (f ? `${f.slice(8, 10)}/${f.slice(5, 7)}` : "");
 const nf0 = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 3 });
 
@@ -190,15 +194,14 @@ export function explicarPorEntrega(
   difs: { material: string; diferencia: number }[], ag40: Ag40Entregas, movsDia: MovDia[], almacenes: string[],
 ): Map<string, Explicacion> {
   const alm = new Set((almacenes.length ? almacenes : ["AG40"]).map((a) => a.trim().toUpperCase()));
-  const vistos = new Set<string>();
+  /* Cada fila de la MB51 de Cargar cuenta (una MB51 sin «Posición» trae varias líneas del mismo documento, una por
+     lote). De la MB51 del día se salta lo que ya está en la de Cargar (mismo documento, material, clase y cantidad). */
+  const enCargar = new Set(ag40.movs.map(llaveMov));
   /* material → entrega → { neto en tránsito, entró, salió, fecha y clase de la última salida y de la entrada } */
   type Paso = { neto: number; entro: number; salio: number; f101: string; fSal: string; hSal: string; clSal: string; docSal: string };
   const pasos = new Map<string, Map<string, Paso>>();
-  for (const m of [...ag40.movs, ...movsDia]) {
+  for (const m of [...ag40.movs, ...movsDia.filter((x) => !enCargar.has(llaveMov(x)))]) {
     if (!m.referencia || !alm.has((m.almacen ?? "").trim().toUpperCase())) continue;
-    const k = `${m.documento}|${m.posicion}|${m.material}`;
-    if (vistos.has(k)) continue;
-    vistos.add(k);
     const pm = pasos.get(m.material) ?? new Map<string, Paso>();
     const p = pm.get(m.referencia) ?? { neto: 0, entro: 0, salio: 0, f101: "", fSal: "", hSal: "", clSal: "", docSal: "" };
     p.neto += m.cantidad;
@@ -224,7 +227,7 @@ export function explicarPorEntrega(
       const enZltic = zl.get(`${ent}|${d.material}`) ?? 0;
       if (d.diferencia > 0 && enZltic === 0 && p.neto > 0 && igual(p.salio, 0)) {
         cands.push({ documento: "", clase: "101", referencia: ent, hora: null, usuario: "", cantidad: p.neto,
-          linea: `Entrega ${ent} sigue en el AG40 (101${p.f101 ? ` del ${dm(p.f101)}` : ""}, sin Z11) y la ZLTIC no la trae · +${nf0.format(p.neto)}`,
+          linea: `Ref. ${ent} sigue en el AG40 (101${p.f101 ? ` del ${dm(p.f101)}` : ""}, sin Z11) y la ZLTIC no la trae · +${nf0.format(p.neto)}`,
           corta: `${ent} · 101${p.f101 ? ` del ${dm(p.f101)}` : ""} · ${nf0.format(p.neto)}` });
       } else if (d.diferencia < 0 && enZltic > 0 && p.salio > 0 && p.neto <= 0.0005) {
         cands.push({ documento: p.docSal, clase: p.clSal, referencia: ent, hora: p.hSal || null, usuario: "", cantidad: -enZltic,

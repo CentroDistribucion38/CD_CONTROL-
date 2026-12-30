@@ -258,7 +258,9 @@ export function leerMb51(buf: ArrayBuffer): Lectura<FilaMb51> {
     fecha: col((h) => h.startsWith("FECHADEENTRADA"), (h) => h.startsWith("FECHAENTRADA")),
     lote: col((h) => h === "LOTE"),
   };
-  if (I.fecha < 0 || I.clase < 0) return { filas: [], descartadas: 0, aviso: "A la MB51 le faltan columnas: necesita Clase de movimiento, Fecha de entrada y Hora de entrada (agrégalas en el diseño de SAP).", fechaArchivo: null };
+  /* Sin «Fecha de entrada» sirve la de contabilización (el diseño que se usa para buscar un material la trae). */
+  if (I.fecha < 0) I.fecha = I.fc;
+  if (I.fecha < 0 || I.clase < 0) return { filas: [], descartadas: 0, aviso: "A la MB51 le faltan columnas: necesita Clase de movimiento y la Fecha de entrada o de contabilización (agrégalas en el diseño de SAP).", fechaArchivo: null };
   const t = (r: unknown[], i: number) => i >= 0 ? limpio(r[i]) : "";
   const filas: FilaMb51[] = [];
   let descartadas = 0;
