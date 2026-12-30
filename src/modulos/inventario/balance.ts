@@ -5,6 +5,7 @@ import { cruzar } from "@/modulos/inventario/base-cruce";
 import { esDueno } from "@/modulos/inventario/duenos";
 import { conDivisiones } from "@/modulos/inventario/divisiones";
 import { DESCUENTO_BALANCE } from "@/modulos/pasivos/excluidos";
+import { proyeccionActiva, repartirProyeccion, type ResumenProyeccion } from "@/modulos/inventario/proyeccion-baja";
 import type { ConteoFefo, Renglon } from "@/modulos/inventario/fefo";
 import { esUbicacionFabrica, esDeAG17oAG16, almacenDeRenglon } from "@/modulos/casco/ubicacion-sitio";
 
@@ -167,19 +168,41 @@ export async function leerCasco(): Promise<{ data: RegCasco[]; error: string | n
  * `pedida` = día del consolidado del conteo; `pedidaCasco` = día del casco. Si no se escoge el del
  * casco, va el último día del casco hasta el día del conteo (o el más nuevo, si no hay antes).
  */
+/** LA PROYECCIÓN DE BAJA de un día: la carga vigente (la más reciente con «desde» ≤ ese día) y cómo se repartió. */
+export type ProyeccionDia = {
+  desde: string; archivo: string | null; cargado_nombre: string | null; cargado_en: string | null;
+  materiales: { codigo: string; unidades: number }[]; resumen: ResumenProyeccion[];
+};
+
+/** La carga de proyección vigente ese día, o null (sin carga, carga vacía = quitada, o sin el SQL corrido). */
+async function proyeccionVigente(supabase: Awaited<ReturnType<typeof createClient>>, fecha: string): Promise<Omit<ProyeccionDia, "resumen"> | null> {
+  if (!proyeccionActiva()) return null;
+  try {
+    const { data: c, error } = await supabase.from("balance_proyeccion_cargas").select("desde, archivo, cargado_nombre, cargado_en")
+      .lte("desde", fecha).order("desde", { ascending: false }).limit(1).maybeSingle();
+    if (error || !c) return null;
+    const carga = c as { desde: string; archivo: string | null; cargado_nombre: string | null; cargado_en: string | null };
+    const { data: m, error: e2 } = await supabase.from("balance_proyeccion").select("codigo, unidades").eq("desde", carga.desde).limit(5000);
+    if (e2) return null;
+    const materiales = ((m ?? []) as { codigo: string; unidades: number | string }[]).map((x) => ({ codigo: String(x.codigo), unidades: Number(x.unidades) || 0 })).filter((x) => x.unidades > 0);
+    return materiales.length ? { ...carga, materiales } : null;
+  } catch { return null }
+}
+
 export async function balanceDelDia(pedida?: string | null, pedidaCasco?: string | null) {
   const supabase = await createClient();
   const { dias, conteos, error: e0 } = await diasConConteo();
   const fecha = pedida && dias.includes(pedida) ? pedida : (dias[0] ?? null);
-  const vacio = { fecha, dias, consolidado: [] as LineaConsolidado[], reasignaciones: [] as Reasignacion[], fechaCasco: null as string | null, diasCasco: [] as string[], detalle: [] as FilaBalance[], bloques: [] as BloqueBalance[], error: e0 };
+  const vacio = { fecha, dias, consolidado: [] as LineaConsolidado[], reasignaciones: [] as Reasignacion[], fechaCasco: null as string | null, diasCasco: [] as string[], detalle: [] as FilaBalance[], bloques: [] as BloqueBalance[], proyeccion: null as ProyeccionDia | null, error: e0 };
   if (!fecha) return vacio;
 
-  const [{ vigentes, error: e1 }, maestro, sitiosR, cascoR, ajustesR] = await Promise.all([
+  const [{ vigentes, error: e1 }, maestro, sitiosR, cascoR, ajustesR, proyR] = await Promise.all([
     consolidadoDelDia(fecha, conteos),
     supabase.from("productos").select("sku, nombre, cajas_por_estiba, unidades_por_caja"),
     supabase.from("casco_ubicaciones").select("clave, centro"),
     leerCasco(),
     supabase.from("balance_ajustes").select("estado, alcance, codigo, cajas, nota, calidad").eq("fecha", fecha),
+    proyeccionVigente(supabase, fecha),
   ]);
 
   /* Reclasificaciones de los renglones del día: la más nueva de cada renglón manda. */
@@ -429,6 +452,24 @@ export async function balanceDelDia(pedida?: string | null, pedidaCasco?: string
     };
   }).sort((a, b) => a.codigo.localeCompare(b.codigo, "es", { numeric: true }));
 
+  /* LA PROYECCIÓN DE BAJA vigente ese día (30 dic 2026): se descuenta del pendiente por baja como un ajuste, primero de
+     Baja · Bodega 38 (AG22) y luego de Baja · Fábrica (AG18), sin pasarse de lo pendiente. Sin su SQL, no hace nada. */
+  let proyeccion: ProyeccionDia | null = null;
+  if (proyR) {
+    const { porRenglon, resumen } = repartirProyeccion(proyR.materiales,
+      detalle.filter((f) => f.estado === "BAJA" && !esDueno(f.codigo)).map((f) => ({ estado: f.estado, alcance: f.alcance, codigo: f.codigo, dif_cajas: f.dif_cajas, un_caja: f.un_caja, descripcion: f.material })));
+    for (const f of detalle) {
+      const d = porRenglon.get(`${f.estado}|${f.alcance}|${f.codigo}`);
+      if (!d) continue;
+      const nota = `Proyección de baja (desde ${proyR.desde}): ${d} cajas`;
+      f.ajuste_cajas += d; f.ajuste_nota = [f.ajuste_nota, nota].filter(Boolean).join(" · ");
+      f.dif_cajas = Math.round((f.dif_cajas - d) * 100) / 100;
+      f.unidades = f.un_caja ? f.dif_cajas * f.un_caja : null;
+      if (f.alerta === "Diferencia" && f.dif_cajas === 0) f.alerta = null;
+    }
+    proyeccion = { ...proyR, resumen };
+  }
+
   const bloquesM = new Map<string, BloqueBalance>();
   for (const f of detalle) {
     const k = `${f.estado}|${f.alcance}`;
@@ -439,7 +480,7 @@ export async function balanceDelDia(pedida?: string | null, pedidaCasco?: string
     bloquesM.set(k, b);
   }
   return {
-    fecha, dias, consolidado, reasignaciones, fechaCasco, diasCasco, detalle, bloques: [...bloquesM.values()],
+    fecha, dias, consolidado, reasignaciones, fechaCasco, diasCasco, detalle, bloques: [...bloquesM.values()], proyeccion,
     error: e0 ?? e1 ?? maestro.error?.message ?? cascoR.error ?? null,
   };
 }

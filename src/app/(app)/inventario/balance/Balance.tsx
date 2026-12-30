@@ -7,6 +7,8 @@ import { DUENOS_ENVASE, esDueno } from "@/modulos/inventario/duenos";
 import { Consolidado } from "./Consolidado";
 import { Reasignaciones } from "./Reasignaciones";
 import { ComparativoBaja } from "./ComparativoBaja";
+import { ProyeccionBaja } from "./ProyeccionBaja";
+import type { ProyeccionDia } from "@/modulos/inventario/balance";
 import { Rango } from "../../sider/seguimiento/Rango";
 import { reasignarPorDestino, reclasificar, quitarReclasificacion } from "./actions";
 
@@ -113,6 +115,8 @@ export function Balance({
   consolidado,
   reasignaciones,
   roturaLinea = [],
+  proyeccion = null,
+  proyeccionActiva = false,
 }: {
   bloques: Bloque[];
   detalle: Fila[];
@@ -129,6 +133,9 @@ export function Balance({
   reasignaciones: Reasignacion[];
   /** La rotura de línea que se subió al pasivo de ese día (causal ROTURA DE LINEA), para el Excel de lo pendiente por darle de baja. */
   roturaLinea?: { codigo: string; descripcion: string; unidades: number; almacen: string; unidades_por_caja: number | null; cajas_por_estiba: number | null }[];
+  /** LA PROYECCIÓN DE BAJA vigente ese día y cómo se repartió (null si no hay). `proyeccionActiva`: el botón sale (hoy solo en pruebas). */
+  proyeccion?: ProyeccionDia | null;
+  proyeccionActiva?: boolean;
 }) {
   const router = useRouter();
   const [cambiando, startCambio] = useTransition();
@@ -156,6 +163,8 @@ export function Balance({
   const [malBaja, setMalBaja] = useState<string | null>(null);
   /* EL COMPARATIVO POR DÍAS de lo pendiente por darle de baja (el icono al lado del exportar). */
   const [verComparativo, setVerComparativo] = useState(false);
+  const [verProyeccion, setVerProyeccion] = useState(false);
+  const superanProy = proyeccion?.resumen.filter((r) => r.supera).length ?? 0;
   async function exportarPendienteBaja() {
     if (!fecha) return;
     setArmandoBaja(true); setMalBaja(null);
@@ -463,6 +472,14 @@ export function Balance({
                   <svg viewBox="0 0 24 24" aria-hidden><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>
                 </button>
               )}
+              {/* LA PROYECCIÓN DE BAJA (30 dic 2026: «aquí»): se carga desde una fecha y se descuenta del pendiente por baja. */}
+              {proyeccionActiva && hoja.estado === "BAJA" && fecha && (
+                <button type="button" className="bal-exp-baja bal-proy-baja" onClick={() => setVerProyeccion(true)}
+                        title={proyeccion ? `Proyección vigente desde ${proyeccion.desde}: se descuenta del pendiente por baja (primero AG22, luego AG18)` : "Cargar la proyección de baja desde una fecha"}>
+                  Proyección de baja{superanProy > 0 && <i aria-label={`${superanProy} materiales con el pendiente por encima de la proyección`}>{superanProy}</i>}
+                </button>
+              )}
+              {verProyeccion && fecha && <ProyeccionBaja fecha={fecha} proyeccion={proyeccion} cerrar={() => setVerProyeccion(false)} />}
               {verComparativo && fecha && <ComparativoBaja fecha={fecha} fechaCasco={fechaCasco} dias={dias} cerrar={() => setVerComparativo(false)} />}
               {malBaja && <span className="bal-alertas" role="alert">{malBaja}</span>}
             </div>

@@ -1,0 +1,65 @@
+/* LA PROYECCIÓN DE BAJA — ventana propia de la app: recta, blanca, con la línea ámbar (sin bloques negros). */
+.pb-velo { position: fixed; inset: 0; z-index: 900; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 16px; background: rgba(10, 16, 24, .55) }
+.pb {
+  --pb-t: var(--fe-tinta, #111); --pb-a: var(--fe-acento, #FFC000); --pb-g: var(--fe-gris, #5b6b7f); --pb-l: var(--fe-linea, #D5DCE5);
+  width: min(1180px, 100%); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; background: #fff; color: var(--pb-t);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .3); font-family: var(--fe-texto, "IBM Plex Sans", system-ui, sans-serif); overflow: hidden;
+}
+.pb-cab { display: flex; align-items: flex-start; gap: 14px; padding: 14px 16px 12px; background: #fff; border-bottom: 3px solid var(--pb-a); flex: none }
+.pb-tit { min-width: 0; flex: 1 }
+.pb-ojo { margin: 0; font: 700 10px var(--fe-titulo, inherit); letter-spacing: .16em; color: var(--pb-g) }
+.pb-tit h2 { margin: 3px 0 2px; font: 900 20px/1.15 var(--fe-titulo, "Archivo", system-ui); letter-spacing: -.02em }
+.pb-tit small { font-size: 12.5px; color: var(--pb-g) }
+.pb-tit small b { color: var(--pb-t) }
+.pb-x { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: none; border: 1.5px solid var(--pb-t); background: #fff; color: var(--pb-t); cursor: pointer }
+.pb-x svg, .pb-bt svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+
+.pb-alerta { margin: 0; padding: 9px 16px; font-size: 13px; background: #FDECEE; color: #8A1020; border-bottom: 1px solid #F3C4CB; flex: none }
+.pb-ok { margin: 0; padding: 8px 16px; font-size: 13px; font-weight: 600; background: color-mix(in srgb, var(--pb-a) 20%, #fff); flex: none }
+.pb-error { margin: 0; padding: 8px 16px; font-size: 13px; font-weight: 600; color: #B42318; background: #FDECEE; flex: none }
+
+.pb-rueda { flex: 1 1 auto; min-height: 120px; overflow: auto }
+.pb-tabla { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums }
+.pb-tabla th { position: sticky; top: 0; z-index: 1; background: #fff; color: var(--pb-g); padding: 8px 10px; font: 800 10.5px/1.25 var(--fe-texto, inherit); letter-spacing: .08em; text-transform: uppercase; text-align: left; vertical-align: bottom; border-bottom: 2px solid var(--pb-t) }
+.pb-tabla th.n { text-align: right }
+.pb-tabla td.n { text-align: right; white-space: nowrap }
+.pb-tabla td { padding: 7px 10px; border-bottom: 1px solid #EEF1F5; vertical-align: top }
+.pb-tabla td b { display: block; font-weight: 800 }
+.pb-tabla td:first-child { min-width: 210px }
+.pb-tabla tfoot td:first-child { white-space: nowrap }
+.pb-tabla td span:not(.pb-tag) { display: block; font-size: 12px; color: var(--pb-g); max-width: 300px }
+.pb-tabla td small { display: block; font-size: 11.5px; color: var(--pb-g) }
+.pb-tabla td.fuerte { font-weight: 800 }
+.pb-tabla tr.supera td:first-child { box-shadow: inset 4px 0 0 #C8102E }
+.pb-tabla tfoot td { font-weight: 800; background: #F6F8FA; border-top: 2px solid var(--pb-t) }
+.pb-tabla.chica { font-size: 12.5px }
+.pb-tag { display: inline-block; padding: 2px 8px; font-size: 11.5px; font-weight: 700; border: 1px solid; white-space: nowrap }
+.pb-tag.mal { color: #8A1020; border-color: #E8A3AE; background: #FDECEE }
+.pb-tag.amb { color: #6B4A00; border-color: color-mix(in srgb, var(--pb-a) 70%, #000 0%); background: color-mix(in srgb, var(--pb-a) 18%, #fff) }
+.pb-tag.bien { color: #0F5132; border-color: #A3CFBB; background: #EAF6EF }
+.pb-tag.gris { color: var(--pb-g); border-color: var(--pb-l); background: #F6F8FA; white-space: normal; max-width: 200px }
+.pb-vacio { margin: 0; padding: 18px 16px; font-size: 13px; color: var(--pb-g) }
+
+.pb-cargar { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; padding: 12px 16px; border-top: 1px solid var(--pb-l); flex: none }
+.pb-campo { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--pb-g); min-width: 160px }
+.pb-bt { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 14px; border: 1.5px solid var(--pb-t); background: #fff; color: var(--pb-t); font: 800 13px var(--fe-texto, inherit); cursor: pointer; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.pb-bt.osc { background: var(--pb-a); border-color: var(--pb-a); color: #111 }
+.pb-bt:disabled { opacity: .5; cursor: not-allowed }
+.pb-leido { align-self: center; font-size: 12.5px; font-weight: 600; color: var(--pb-g) }
+.pb-esp { flex: 1 }
+.pb-link { align-self: center; border: 0; background: none; padding: 4px 2px; font: 700 13px var(--fe-texto, inherit); color: var(--pb-t); text-decoration: underline; text-decoration-color: var(--pb-a); text-underline-offset: 3px; cursor: pointer }
+.pb-link.mal { color: #B42318; text-decoration-color: #E8A3AE }
+.pb-x:focus-visible, .pb-bt:focus-visible, .pb-link:focus-visible { outline: 3px solid var(--pb-a); outline-offset: 2px }
+
+.pb-hist { border-top: 1px solid var(--pb-l); flex: none; max-height: 30dvh; overflow: auto }
+.pb-hist summary { padding: 10px 16px; font-size: 12.5px; font-weight: 700; cursor: pointer; color: var(--pb-g) }
+
+@media (max-width: 720px) {
+  .pb-velo { padding: 0 }
+  .pb { max-height: 100dvh; height: 100dvh }
+  .pb-esp { display: none }
+}
+
+/* El botón en la franja del Balance, con su aviso. */
+.bal-proy-baja { display: inline-flex; align-items: center; gap: 6px }
+.bal-proy-baja i { font-style: normal; display: inline-block; min-width: 18px; padding: 0 5px; background: #C8102E; color: #fff; font-size: 11px; font-weight: 800; text-align: center }
