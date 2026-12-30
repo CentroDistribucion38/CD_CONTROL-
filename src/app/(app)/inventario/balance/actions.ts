@@ -6,6 +6,7 @@ import { balanceDelDia, consolidadoDelDia, diasConConteo } from "@/modulos/inven
 import { balanceParaPasivos, conDescartes, leerDescartes, leerPasivos } from "@/modulos/pasivos/datos";
 import { separarPendiente } from "@/modulos/inventario/libro-baja-pendiente";
 import { sumarLineas, type DiaPendiente, type LineaPendiente } from "@/modulos/inventario/baja-comparativo";
+import { SQL_PROYECCION, proyeccionActiva } from "@/modulos/inventario/proyeccion-baja";
 
 const normEstado = (e: string | null | undefined) => {
   const t = (e ?? "").trim().toUpperCase();
@@ -255,4 +256,76 @@ export async function pendienteBajaDia(fecha: string, casco?: string | null): Pr
   } catch (e) {
     return { fecha, filas: [], error: e instanceof Error ? e.message : "No se pudo leer ese día" };
   }
+}
+
+/* =====================================================================
+   PROYECCIÓN DE BAJA (30 dic 2026): se carga desde una fecha y el Balance la descuenta del pendiente por baja.
+   Cada carga queda guardada con su fecha; «quitar» es una carga vacía desde un día (así el historial no se pierde).
+   ===================================================================== */
+type RespProy = { ok?: boolean; error?: string };
+const faltaProy = (m: string) => /balance_proyeccion|does not exist|schema cache|Could not find/i.test(m);
+const msjProy = (m: string) => faltaProy(m) ? `Falta correr ${SQL_PROYECCION} en Supabase.` : /row-level security|permission/i.test(m) ? "No tienes permiso de editar en Balance." : m;
+
+async function quienSoy(supabase: Awaited<ReturnType<typeof createClient>>) {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return null;
+  const { data: p } = await supabase.from("perfiles").select("nombre, usuario").eq("id", user.id).maybeSingle();
+  return { id: user.id, nombre: ((p as { nombre?: string; usuario?: string } | null)?.nombre || (p as { usuario?: string } | null)?.usuario || "").trim() };
+}
+
+export async function cargarProyeccion(f: { desde: string; archivo: string; materiales: { codigo: string; unidades: number }[] }): Promise<RespProy> {
+  if (!proyeccionActiva()) return { error: "La proyección de baja está en prueba: se carga en el link de pruebas." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.desde)) return { error: "Escoge desde qué día queda vigente." };
+  const suma = new Map<string, number>();
+  for (const m of Array.isArray(f.materiales) ? f.materiales : []) {
+    const codigo = String(m.codigo ?? "").trim(), u = Number(m.unidades);
+    if (codigo && Number.isFinite(u) && u > 0) suma.set(codigo, (suma.get(codigo) ?? 0) + u);
+  }
+  if (!suma.size) return { error: "El archivo no trae materiales con cantidad." };
+  if (suma.size > 5000) return { error: "Son demasiados materiales (más de 5.000)." };
+  const supabase = await createClient();
+  const yo = await quienSoy(supabase);
+  if (!yo) return { error: "Tu sesión se cerró. Vuelve a entrar." };
+  const { error: e1 } = await supabase.from("balance_proyeccion_cargas").upsert({
+    desde: f.desde, archivo: String(f.archivo ?? "").slice(0, 200) || null, materiales: suma.size,
+    cargado_por: yo.id, cargado_nombre: yo.nombre || null, cargado_en: new Date().toISOString(),
+  });
+  if (e1) return { error: msjProy(e1.message) };
+  const { error: e2 } = await supabase.from("balance_proyeccion").delete().eq("desde", f.desde);
+  if (e2) return { error: msjProy(e2.message) };
+  const filas = [...suma].map(([codigo, unidades]) => ({ desde: f.desde, codigo, unidades }));
+  for (let i = 0; i < filas.length; i += 500) {
+    const { error } = await supabase.from("balance_proyeccion").insert(filas.slice(i, i + 500));
+    if (error) return { error: msjProy(error.message) };
+  }
+  revalidatePath("/inventario/balance", "layout");
+  return { ok: true };
+}
+
+/** Quita la proyección desde un día: el Balance de ese día en adelante queda como era antes de la proyección. */
+export async function quitarProyeccion(desde: string): Promise<RespProy> {
+  if (!proyeccionActiva()) return { error: "La proyección de baja está en prueba: se maneja en el link de pruebas." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(desde)) return { error: "Escoge desde qué día se quita." };
+  const supabase = await createClient();
+  const yo = await quienSoy(supabase);
+  if (!yo) return { error: "Tu sesión se cerró. Vuelve a entrar." };
+  const { error: e1 } = await supabase.from("balance_proyeccion_cargas").upsert({
+    desde, archivo: "Proyección quitada", materiales: 0, cargado_por: yo.id, cargado_nombre: yo.nombre || null, cargado_en: new Date().toISOString(),
+  });
+  if (e1) return { error: msjProy(e1.message) };
+  const { error: e2 } = await supabase.from("balance_proyeccion").delete().eq("desde", desde);
+  if (e2) return { error: msjProy(e2.message) };
+  revalidatePath("/inventario/balance", "layout");
+  return { ok: true };
+}
+
+export type CargaProyeccion = { desde: string; archivo: string | null; materiales: number; cargado_nombre: string | null; cargado_en: string };
+
+/** El historial de cargas (las más nuevas primero). */
+export async function cargasProyeccion(): Promise<{ cargas: CargaProyeccion[]; error: string | null }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("balance_proyeccion_cargas").select("desde, archivo, materiales, cargado_nombre, cargado_en")
+    .order("desde", { ascending: false }).limit(60);
+  if (error) return { cargas: [], error: msjProy(error.message) };
+  return { cargas: (data ?? []) as CargaProyeccion[], error: null };
 }
