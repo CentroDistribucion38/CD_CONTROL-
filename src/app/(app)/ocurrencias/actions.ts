@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { misPermisos } from "@/lib/permisos";
-import { MAX_PORQUES, MIN_PORQUES, PASOS, SQL_AREA_KPI, type Evidencia, type Relevo, type Resultado, type RolOc } from "@/modulos/ocurrencias/tipos";
+import { MAX_PORQUES, MIN_PORQUES, PASOS, SQL_AREA_KPI, SQL_CADENA, type Evidencia, type RolCadena, type Relevo, type Resultado, type RolOc } from "@/modulos/ocurrencias/tipos";
 
 /**
  * OCURRENCIAS · lo que se guarda. Cada acción vuelve a preguntar el permiso y, en el 5W, la estación del relevo:
@@ -49,6 +49,31 @@ async function kpiDeIndicador(c: Ctx, indicadorId: string | null): Promise<strin
   if (!data) return null;
   const x = data as { id: string; tipo: string | null; padre_id: string | null };
   return String(x.tipo ?? "").toLowerCase() === "kpi" ? x.id : x.padre_id;
+}
+
+/**
+ * ¿LE TOCA a esta persona ese puesto del relevo en esta ocurrencia? Primero la cadena del área de Gestión donde pasó
+ * (si tiene a alguien en ese puesto, solo esa persona); si no, como antes: el interventor del KPI o el rol.
+ * Sin el SQL de la cadena corrido, la consulta falla y se sigue por roles.
+ */
+async function toca(c: Ctx, ocurrenciaId: string, rol: RolCadena): Promise<string | null> {
+  if (c.manda) return null;
+  const { data: o } = await c.supabase.from("oc_ocurrencias").select("proceso").eq("id", ocurrenciaId).maybeSingle();
+  const area = ((o as { proceso?: string | null } | null)?.proceso ?? "").trim();
+  if (area) {
+    const { data: k, error } = await c.supabase.from("oc_cadena_area").select("lider_id, coordinador_id, interventor_id").eq("area", area).maybeSingle();
+    const fila = error ? null : (k as { lider_id: string | null; coordinador_id: string | null; interventor_id: string | null } | null);
+    const asignado = fila ? (rol === "lider" ? fila.lider_id : rol === "coordinador" ? fila.coordinador_id : fila.interventor_id) : null;
+    if (asignado) {
+      if (asignado === c.uid) return null;
+      const { data: p } = await c.supabase.from("perfiles").select("nombre, usuario").eq("id", asignado).maybeSingle();
+      const n = ((p as { nombre?: string; usuario?: string } | null)?.nombre || (p as { usuario?: string } | null)?.usuario || "la persona asignada").trim();
+      const quien = PASOS.find((x) => x.rol === rol)?.quien ?? rol;
+      return `En la cadena de relevos de ${area}, el ${quien} es ${n}: este paso le toca a esa persona.`;
+    }
+  }
+  if (rol === "interventor") return puedeInterventor(c, ocurrenciaId);
+  return c.roles.includes(rol) ? null : `Este paso le toca al ${PASOS.find((x) => x.rol === rol)?.quien ?? rol}.`;
 }
 
 /** ¿Puede esta persona hacer lo del Interventor ABI en esta ocurrencia? Con KPI asignado, solo SU interventor. */
@@ -202,7 +227,7 @@ export async function guardar5w(f: { id: string; problema: string; porques: stri
   const c = await ctx(); if ("error" in c) return c;
   const r = await cargar5w(c, f.id); if ("error" in r) return { error: r.error };
   if (r.a.paso !== 1) return { error: "El 5W ya se envió: solo se puede escribir cuando está en manos del Líder OL." };
-  if (!tiene(c, "lider")) return { error: "Escribir el 5W le toca al Líder OL (Ocurrencias › Planes › Personas)." };
+  { const e = await toca(c, f.id, "lider"); if (e) return { error: e }; }
   const p = (Array.isArray(f.porques) ? f.porques : []).slice(0, MAX_PORQUES).map((x) => limpio(x, 800));
   /* Es una cadena: no se puede responder el 3 sin el 2. */
   for (let k = 1; k < p.length; k++) if (p[k] && !p[k - 1]) return { error: `Responde el porqué ${k} antes del ${k + 1}.` };
@@ -221,7 +246,7 @@ export async function evidencias5w(id: string, evidencias: Evidencia[]): Promise
   const c = await ctx(); if ("error" in c) return c;
   const r = await cargar5w(c, id); if ("error" in r) return { error: r.error };
   if (r.a.paso !== 1 && r.a.paso !== 4) return { error: "Las evidencias se cargan cuando el 5W está en manos del Líder OL." };
-  if (!tiene(c, "lider")) return { error: "Las evidencias las carga el Líder OL." };
+  { const e = await toca(c, id, "lider"); if (e) return { error: e }; }
   const ev = (Array.isArray(evidencias) ? evidencias : []).filter((x) => x && typeof x.ruta === "string" && x.ruta.startsWith(id + "/")).slice(0, 30);
   const { error } = await c.supabase.from("oc_analisis").update({ evidencias: ev, actualizado_en: new Date().toISOString(), actualizado_por: c.uid }).eq("ocurrencia_id", id);
   if (error) return { error: msj(error.message) };
@@ -237,12 +262,12 @@ export async function relevo(f: { id: string; que: "enviar" | "aprobar" | "devol
   const nota = limpio(f.nota, 1000);
   let a2 = a.paso, extra: Record<string, unknown> = {}, que = "";
   const estacion = PASOS.find((x) => x.n === a.paso);
-  const deber = (rol: RolOc) => tiene(c, rol) ? null : `Este paso le toca al ${PASOS.find((x) => x.rol === rol)?.quien ?? rol}.`;
+  const deber = (rol: RolCadena) => toca(c, f.id, rol);
 
   switch (f.que) {
     case "enviar": {
       if (a.paso !== 1) return { error: "El 5W no está en manos del Líder OL." };
-      const e = deber("lider"); if (e) return { error: e };
+      const e = await deber("lider"); if (e) return { error: e };
       const porques = (a.porques ?? []).filter((x) => x?.trim());
       if (!a.problema?.trim()) return { error: "Falta la apertura: qué pasó." };
       if (porques.length < MIN_PORQUES) return { error: `Faltan porqués: van ${porques.length} de al menos ${MIN_PORQUES}.` };
@@ -254,36 +279,37 @@ export async function relevo(f: { id: string; que: "enviar" | "aprobar" | "devol
     }
     case "aprobar": {
       if (a.paso !== 2) return { error: "El 5W no está en revisión del Coordinador OL." };
-      const e = deber("coordinador"); if (e) return { error: e };
+      const e = await deber("coordinador"); if (e) return { error: e };
       a2 = 3; que = "Aprobó y pasó al Interventor ABI";
       break;
     }
     case "devolver": {
       if (a.paso !== 2) return { error: "El 5W no está en revisión del Coordinador OL." };
-      const e = deber("coordinador"); if (e) return { error: e };
+      const e = await deber("coordinador"); if (e) return { error: e };
       if (nota.length < 5) return { error: "Escribe qué hay que corregir." };
       a2 = 1; que = "Devolvió al Líder OL"; extra = { revision: nota };
       break;
     }
     case "validar": {
       if (a.paso !== 3) return { error: "El 5W no está con el Interventor ABI." };
-      const e = await puedeInterventor(c, f.id); if (e) return { error: e };
-      const cal = Math.round(Number(f.calificacion));
-      if (!(cal >= 1 && cal <= 5)) return { error: "Califica el 5W de 1 a 5 estrellas." };
-      a2 = 4; que = `Validó y calificó ${cal}/5`; extra = { calificacion: cal, calificado_por: c.uid, calificado_nombre: c.nombre, revision: null };
+      const e = await deber("interventor"); if (e) return { error: e };
+      /* LA CALIFICACIÓN VA CON EL CIERRE (30 dic 2026: «la calificación se debe hacer con el cerrado, no en interventor»). */
+      a2 = 4; que = "Validó el 5W"; extra = { revision: null };
       break;
     }
     case "reversar": {
       if (a.paso !== 3) return { error: "El 5W no está con el Interventor ABI." };
-      const e = await puedeInterventor(c, f.id); if (e) return { error: e };
+      const e = await deber("interventor"); if (e) return { error: e };
       if (nota.length < 5) return { error: "Escribe qué está mal para que el Líder lo corrija." };
       a2 = 1; que = "Reversó al Líder OL"; extra = { revision: nota, calificacion: null, calificado_por: null, calificado_nombre: null };
       break;
     }
     case "cerrar": {
       if (a.paso !== 4) return { error: "El 5W todavía no está validado por ABI." };
-      const e = deber("lider"); if (e) return { error: e };
-      a2 = 5; que = "Cerró la ocurrencia";
+      const e = await deber("lider"); if (e) return { error: e };
+      const cal = Math.round(Number(f.calificacion));
+      if (!(cal >= 1 && cal <= 5)) return { error: "Califica el 5W de 1 a 5 estrellas para cerrar." };
+      a2 = 5; que = `Cerró y calificó ${cal}/5`; extra = { calificacion: cal, calificado_por: c.uid, calificado_nombre: c.nombre };
       break;
     }
     default: return { error: "Paso desconocido." };
@@ -311,7 +337,7 @@ export async function vistoBueno(f: { id: string; que: "cerrar" | "investigar"; 
   if (error) return { error: msj(error.message) };
   if (!o) return { error: "Esa ocurrencia ya no está." };
   if (o.etapa !== "abierta") return { error: "Esa ocurrencia ya no está esperando el visto bueno." };
-  const e = await puedeInterventor(c, f.id); if (e) return { error: e };
+  const e = await toca(c, f.id, "interventor"); if (e) return { error: e };
   if (f.que === "investigar") {
     const nota = limpio(f.nota, 1000);
     if (nota.length < 5) return { error: "Escribe qué hay que mejorar para que se investigue." };
@@ -521,6 +547,20 @@ export async function guardarReunion(f: { id?: string | null; nombre: string; ac
     const { error } = await c.supabase.from("oc_reuniones").insert({ nombre, activo: true, orden: Number(mx?.orden ?? 0) + 1 });
     if (error) return { error: /duplicate|unique/i.test(error.message) ? "Ya existe una reunión con ese nombre." : msj(error.message) };
   }
+  refrescar();
+  return { ok: true };
+}
+
+/** LA CADENA DE RELEVOS DE UN ÁREA: quién es su Líder OL, su Coordinador OL y su Interventor ABI (vacío = por roles). */
+export async function guardarCadena(f: { area: string; lider_id: string | null; coordinador_id: string | null; interventor_id: string | null }): Promise<Resp> {
+  const c = await ctx("/ocurrencias/planes"); if ("error" in c) return c;
+  const area = limpio(f.area, 120);
+  if (!area) return { error: "Falta el área." };
+  const { error } = await c.supabase.from("oc_cadena_area").upsert({
+    area, lider_id: f.lider_id || null, coordinador_id: f.coordinador_id || null, interventor_id: f.interventor_id || null,
+    actualizado_en: new Date().toISOString(), actualizado_por: c.uid,
+  });
+  if (error) return { error: /oc_cadena_area|does not exist|schema cache|Could not find/i.test(error.message) ? `Falta correr ${SQL_CADENA} en Supabase.` : msj(error.message) };
   refrescar();
   return { ok: true };
 }

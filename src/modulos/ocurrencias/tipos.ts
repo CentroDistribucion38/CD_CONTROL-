@@ -5,7 +5,8 @@
  *   · funcionó → va al visto bueno del Interventor ABI de su KPI, que la cierra (o la manda a investigar);
  *   · funcionó con ajuste → la propuesta de cambio del plan va a aprobación y la ocurrencia queda abierta en 5W;
  *   · no funcionó o falla nueva → se investiga con el 5W.
- * El 5W va en relevo: Líder OL → Coordinador OL → Interventor ABI (califica) → Líder (cierra).
+ * El 5W va en relevo: Líder OL → Coordinador OL → Interventor ABI (valida) → Líder (cierra y califica). Cada área de
+ * Gestión puede tener su propia cadena de personas (oc_cadena_area).
  */
 
 export const SQL_OCURRENCIAS = "supabase/migraciones/2026-12-ocurrencias.sql";
@@ -33,9 +34,9 @@ export type Falla = {
 export type Reunion = { id: string; nombre: string; orden: number; activo: boolean };
 export type RolOc = "lider" | "coordinador" | "interventor" | "aprobador";
 export const ROLES: { k: RolOc; nombre: string; que: string }[] = [
-  { k: "lider", nombre: "Líder OL", que: "Abre el 5W, escribe los porqués y cierra al final" },
+  { k: "lider", nombre: "Líder OL", que: "Abre el 5W, escribe los porqués y al final cierra y califica (1 a 5)" },
   { k: "coordinador", nombre: "Coordinador OL", que: "Revisa el 5W: lo pasa a ABI o lo devuelve" },
-  { k: "interventor", nombre: "Interventor ABI", que: "Valida y califica el 5W (1 a 5), o lo reversa" },
+  { k: "interventor", nombre: "Interventor ABI", que: "Valida el 5W o lo reversa al Líder" },
   { k: "aprobador", nombre: "Aprueba planes", que: "Aprueba o rechaza los cambios a los planes de reacción" },
 ];
 export type Persona = { id: string; nombre: string; usuario: string; roles: RolOc[] };
@@ -68,8 +69,8 @@ export type Relevo = { de: number; a: number; en: string; por: string | null; no
 export const PASOS: { n: number; rol: RolOc | null; quien: string; que: string }[] = [
   { n: 1, rol: "lider", quien: "Líder OL", que: "Arma el 5W" },
   { n: 2, rol: "coordinador", quien: "Coordinador OL", que: "Revisa" },
-  { n: 3, rol: "interventor", quien: "Interventor ABI", que: "Valida y califica" },
-  { n: 4, rol: "lider", quien: "Líder OL", que: "Cierra" },
+  { n: 3, rol: "interventor", quien: "Interventor ABI", que: "Valida" },
+  { n: 4, rol: "lider", quien: "Líder OL", que: "Cierra y califica" },
   { n: 5, rol: null, quien: "Cerrado", que: "Ocurrencia cerrada" },
 ];
 
@@ -150,4 +151,32 @@ export const vencida = (a: Pick<Accion, "estado" | "fecha_limite">, hoy: string)
 export function areasDe(procesos: string[], ocurrencias: { proceso: string | null }[]): string[] {
   const extra = [...new Set(ocurrencias.map((o) => o.proceso ?? "").filter((x) => x && !procesos.includes(x)))].sort((a, b) => a.localeCompare(b, "es"));
   return [...procesos, ...extra];
+}
+
+/**
+ * LA CADENA DE RELEVOS DE UN ÁREA (30 dic 2026: «hay que hacer la cadena de relevos»): quién es el Líder OL, el
+ * Coordinador OL y el Interventor ABI del área de Gestión donde pasó la ocurrencia (o.proceso).
+ */
+export type Cadena = { area: string; lider_id: string | null; coordinador_id: string | null; interventor_id: string | null };
+export const SQL_CADENA = "supabase/migraciones/2026-12-ocurrencias-cadena-por-area.sql";
+export type RolCadena = "lider" | "coordinador" | "interventor";
+
+/** La persona de la cadena del área para ese puesto (null si el área no tiene cadena o el puesto está vacío). */
+export function deLaCadena(rol: RolCadena, area: string | null, cadenas: Cadena[]): string | null {
+  const c = area ? cadenas.find((x) => x.area === area) : null;
+  if (!c) return null;
+  return rol === "lider" ? c.lider_id : rol === "coordinador" ? c.coordinador_id : c.interventor_id;
+}
+
+/**
+ * ¿LE TOCA a quien mira este puesto del relevo? Si la cadena del área tiene a alguien en ese puesto, solo a esa
+ * persona (o a quien manda). Si no, como antes: el interventor asignado al KPI o cualquiera con el rol.
+ */
+export function leToca(rol: RolCadena, o: { proceso: string | null; kpi_id?: string | null }, cadenas: Cadena[], kpis: Kpi[],
+  yo: string | null, misRoles: RolOc[], manda = false): boolean {
+  if (manda) return true;
+  const asignado = deLaCadena(rol, o.proceso, cadenas);
+  if (asignado) return !!yo && asignado === yo;
+  if (rol === "interventor") return esSuInterventor(o.kpi_id ?? null, kpis, yo, misRoles);
+  return misRoles.includes(rol);
 }

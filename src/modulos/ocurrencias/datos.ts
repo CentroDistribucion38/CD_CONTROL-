@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { usuarioActual } from "@/lib/sesion";
 import type {
-  Accion, Analisis, Area, Cambio, Falla, Kpi, Ocurrencia, Persona, Reunion, RolOc, TurnoDef,
+  Accion, Analisis, Area, Cadena, Cambio, Falla, Kpi, Ocurrencia, Persona, Reunion, RolOc, TurnoDef,
 } from "./tipos";
 
 /**
@@ -17,6 +17,10 @@ export type Maestro = {
   kpis: Kpi[]; faltaKpi: boolean;
   /** Todavía no se corrió el SQL del área del plan por KPI. */
   faltaAreaKpi: boolean;
+  /** La cadena de relevos de cada área de Gestión. `faltaCadena`: todavía no se corrió su SQL. */
+  cadenas: Cadena[]; faltaCadena: boolean;
+  /** Las áreas de Gestión (activas, en su orden). */
+  procesos: string[];
   /** Los roles de quien mira (quien manda los tiene todos). */
   misRoles: RolOc[]; yo: { id: string; nombre: string } | null;
 };
@@ -30,7 +34,7 @@ const lista = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 
 async function maestro(supabase: Awaited<ReturnType<typeof createClient>>, manda: boolean) {
   const yo = await usuarioActual();
-  const [a, f, r, p, u, t, k, ki] = await Promise.all([
+  const [a, f, r, p, u, t, k, ki, ca, pr] = await Promise.all([
     supabase.from("oc_areas").select("*").order("orden").order("nombre"),
     supabase.from("oc_fallas").select("*").order("orden").limit(5000),
     supabase.from("oc_reuniones").select("*").order("orden").order("nombre"),
@@ -39,6 +43,8 @@ async function maestro(supabase: Awaited<ReturnType<typeof createClient>>, manda
     supabase.from("gestion_turnos").select("nombre, hora_ini, hora_fin, activo").order("orden"),
     supabase.from("gestion_indicadores").select("id, codigo, nombre, tipo, activo, orden").order("orden").order("codigo"),
     supabase.from("oc_kpi_interventor").select("*"),
+    supabase.from("oc_cadena_area").select("area, lider_id, coordinador_id, interventor_id"),
+    supabase.from("gestion_procesos").select("nombre, activo, orden").order("orden"),
   ]);
   /* El interventor por KPI es aparte: si su SQL no se ha corrido, el módulo sigue andando como antes. */
   const filasKi = (ki.error ? [] : ki.data ?? []) as { kpi_id: string; interventor_id: string | null; area_id?: string | null }[];
@@ -65,6 +71,9 @@ async function maestro(supabase: Awaited<ReturnType<typeof createClient>>, manda
         .filter((x) => x.nombre),
       turnos: ((t.data ?? []) as (TurnoDef & { activo: boolean })[]).filter((x) => x.activo !== false),
       kpis, faltaKpi: !!ki.error, faltaAreaKpi,
+      /* La cadena es aparte: sin su SQL, el relevo sigue por roles como antes. */
+      cadenas: (ca.error ? [] : ca.data ?? []) as Cadena[], faltaCadena: !!ca.error,
+      procesos: ((pr.data ?? []) as { nombre: string; activo: boolean }[]).filter((x) => x.activo !== false).map((x) => x.nombre),
       misRoles: manda ? todos : (yo ? roles.get(yo.id) ?? [] : []),
       yo: yo ? { id: yo.id, nombre: nombreDe.get(yo.id) || yo.email || "" } : null,
     } satisfies Maestro,

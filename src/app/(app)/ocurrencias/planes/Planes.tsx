@@ -5,17 +5,19 @@ import { useRouter } from "next/navigation";
 import { Selector } from "@/components/Selector";
 import { useAvisos } from "@/components/Aviso";
 import { usePedirTexto } from "@/components/PedirTexto";
-import { ROLES, SQL_AREA_KPI, SQL_INTERVENTOR_KPI, diaCorto, type Area, type Cambio, type Falla, type Kpi, type Persona, type RolOc } from "@/modulos/ocurrencias/tipos";
-import { guardarFalla, guardarKpiArea, guardarKpiInterventor, guardarPersona, proponerCambio, revisarCambio } from "../actions";
+import { ROLES, SQL_AREA_KPI, SQL_CADENA, SQL_INTERVENTOR_KPI, diaCorto, type Area, type Cadena, type Cambio, type Falla, type Kpi, type Persona, type RolOc } from "@/modulos/ocurrencias/tipos";
+import { guardarCadena, guardarFalla, guardarKpiArea, guardarKpiInterventor, guardarPersona, proponerCambio, revisarCambio } from "../actions";
 
 type Tab = "planes" | "aprobar" | "personas";
 const sinTilde = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-export function Planes({ inicial, areas, fallas, personas, usuarios, cambios, edita, propone, aprueba, kpis, faltaKpi, faltaAreaKpi }: {
+export function Planes({ inicial, areas, fallas, personas, usuarios, cambios, edita, propone, aprueba, kpis, faltaKpi, faltaAreaKpi, cadenas, faltaCadena, procesos }: {
   inicial: Tab; areas: Area[]; fallas: Falla[]; personas: Persona[]; usuarios: { id: string; nombre: string }[];
   cambios: Cambio[]; edita: boolean; propone: boolean; aprueba: boolean;
   /** Los KPI de Gestión con su Interventor ABI. */
   kpis: Kpi[]; faltaKpi: boolean; faltaAreaKpi?: boolean;
+  /** La cadena de relevos de cada área de Gestión. */
+  cadenas: Cadena[]; faltaCadena: boolean; procesos: string[];
 }) {
   const router = useRouter();
   const [avisar, avisos] = useAvisos();
@@ -153,6 +155,44 @@ export function Planes({ inicial, areas, fallas, personas, usuarios, cambios, ed
             </details>
           )}
         </>
+      )}
+
+      {/* LA CADENA DE RELEVOS POR ÁREA (30 dic 2026): el 5W de una ocurrencia pasa solo por las personas del área donde
+          pasó. Un puesto vacío sigue por roles (la tabla de abajo). */}
+      {tab === "personas" && (
+        <section className="oc-panel">
+          <header><h2>Cadena de relevos por área</h2><small>Líder OL arma el 5W → Coordinador OL revisa → Interventor ABI valida → Líder OL cierra y califica.</small></header>
+          {faltaCadena ? (
+            <p className="oc-aviso">Para armar la cadena por área falta correr <b>{SQL_CADENA}</b> en Supabase.</p>
+          ) : (
+            <div className="oc-tabla-caja">
+              <table className="oc-tabla">
+                <thead><tr><th>Área</th><th>Líder OL</th><th>Coordinador OL</th><th>Interventor ABI</th></tr></thead>
+                <tbody>
+                  {procesos.map((ar) => {
+                    const c = cadenas.find((x) => x.area === ar) ?? { area: ar, lider_id: null, coordinador_id: null, interventor_id: null };
+                    const puesto = (k: "lider_id" | "coordinador_id" | "interventor_id", nombre: string) => (
+                      <td style={{ minWidth: 200 }}>
+                        {edita ? (
+                          <Selector valor={c[k] ?? ""} ariaLabel={`${nombre} de ${ar}`} vacio="Por rol (cualquiera)"
+                                    onCambiar={(v) => correr(() => guardarCadena({ ...c, [k]: v || null }), v ? `${nombre} de ${ar} guardado` : `${ar} queda por rol en ${nombre}`)}
+                                    opciones={[{ valor: "", etiqueta: "Por rol (cualquiera)" }, ...usuarios.map((u) => ({ valor: u.id, etiqueta: u.nombre }))]} />
+                        ) : (usuarios.find((u) => u.id === c[k])?.nombre ?? "Por rol")}
+                      </td>
+                    );
+                    return (
+                      <tr key={ar}>
+                        <td><b>{ar}</b></td>
+                        {puesto("lider_id", "Líder OL")}{puesto("coordinador_id", "Coordinador OL")}{puesto("interventor_id", "Interventor ABI")}
+                      </tr>
+                    );
+                  })}
+                  {procesos.length === 0 && <tr><td colSpan={4} className="oc-nota">No hay áreas activas en el Maestro de Gestión.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       )}
 
       {tab === "personas" && (
