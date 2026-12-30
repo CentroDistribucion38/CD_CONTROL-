@@ -8,7 +8,7 @@ import { useAvisos } from "@/components/Aviso";
 import { useConfirmar } from "@/components/Confirmar";
 import { Selector, type OpcionSel } from "@/components/Selector";
 import type { CargaTr, CruceZexi as Fila, ManualTr, MaterialTr, RangoMb51 } from "@/modulos/transitos/datos";
-import { explicarConMb51, ventanaDe, type Explicacion, type MovDia } from "@/modulos/transitos/explicar";
+import { explicarConMb51, explicarPorEntrega, unirExplicaciones, ventanaDe, type Ag40Entregas, type Explicacion, type MovDia } from "@/modulos/transitos/explicar";
 import { SubirMb51 } from "./Mb51Dia";
 
 /**
@@ -42,11 +42,13 @@ function leerNum(t: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-export function CruceZexi({ filas, error, hoy, zexi, zltic, materiales, manuales, puedeEditar, mb51 }: {
+export function CruceZexi({ filas, error, hoy, zexi, zltic, materiales, manuales, puedeEditar, mb51, ag40 }: {
   filas: Fila[]; error: string | null; hoy: string; zexi: CargaTr | null; zltic: CargaTr | null;
   materiales: MaterialTr[]; manuales: ManualTr[]; puedeEditar: boolean;
   /** La MB51 del día y su rango de horas (falta = no se ha corrido el SQL). */
   mb51: { falta: boolean; movs: MovDia[]; rango: RangoMb51 | null };
+  /** La ZLTIC por entrega y la MB51 de Cargar: para cuadrar POR ENTREGA, sin mirar la hora. */
+  ag40?: Ag40Entregas | null;
 }) {
   const [avisar, avisos] = useAvisos();
   const [pedir, dialogo] = useConfirmar();
@@ -63,10 +65,14 @@ export function CruceZexi({ filas, error, hoy, zexi, zltic, materiales, manuales
   const difs = useMemo(() => filas.filter((f) => f.diferencia !== 0).map((f) => ({ material: f.material, diferencia: f.diferencia })), [filas]);
   const zexiDespues = !zexi || !zltic || zexi.creado_en >= zltic.creado_en;
   const propuesta = useMemo(() => ventanaDe(zltic?.creado_en, zexi?.creado_en, hoy), [zltic, zexi, hoy]);
-  const explica = useMemo(() => mb51.movs.length
+  const porHora = useMemo(() => mb51.movs.length
     ? explicarConMb51(difs, mb51.movs, almacenes, mb51.rango ? { desde: mb51.rango.desde, hasta: mb51.rango.hasta } : null, zexiDespues)
     : new Map<string, Explicacion>(), [difs, mb51, almacenes, zexiDespues]);
-  const conMb51 = mb51.movs.length > 0;
+  /* Y POR ENTREGA, sin mirar la hora: una entrega que sigue en el AG40 y la ZLTIC no trae, o que ya salió y la ZLTIC
+     todavía trae. Lo que cuadra por hora manda; esto completa el resto. */
+  const explica = useMemo(() => unirExplicaciones(porHora, ag40 ? explicarPorEntrega(difs, ag40, mb51.movs, almacenes) : new Map()),
+    [porHora, ag40, difs, mb51.movs, almacenes]);
+  const conMb51 = mb51.movs.length > 0 || [...explica.values()].some((e) => e.lineas || e.posibles);
   const cuadraMb51 = (f: Fila) => f.estado !== "CUADRA" && !!explica.get(f.material)?.cuadra;
 
   const cuenta = useMemo(() => {
@@ -211,12 +217,15 @@ export function CruceZexi({ filas, error, hoy, zexi, zltic, materiales, manuales
                     <small>{f.manual_zltic ? <span className="tr-manual">{nfS.format(f.manual_zltic)} a mano · </span> : null}{nf0.format(f.renglones)} {f.renglones === 1 ? "renglón" : "renglones"} · {nf0.format(f.facturas)} fact.</small></td>
                   <td className={"n tr-dif " + (f.diferencia > 0 ? "pos" : f.diferencia < 0 ? "neg" : "cero")}>{f.diferencia === 0 ? "0" : nfS.format(f.diferencia)}</td>
                   <td>{cuadraMb51(f)
-                    ? <span className="tr-etq bien" title="La diferencia es un movimiento de la MB51 del día (ver la columna MB51)">CUADRA</span>
+                    ? <span className="tr-etq bien" title="La diferencia la explica la MB51 (ver la columna MB51)">CUADRA</span>
                     : <span className={"tr-etq " + (f.estado === "CUADRA" ? "bien" : f.estado === "DIFERENCIA" ? "mal" : "ojo")}>{f.estado}</span>}</td>
                   {conMb51 && <td className={"mb-obs" + (explica.get(f.material)?.cuadra ? " si" : "")}>
                     {(() => {
                       const e = explica.get(f.material);
                       if (!e) return f.diferencia === 0 ? "" : "—";
+                      if (e.cuadra && e.lineas) return e.lineas.map((l, i) => <span key={i} className="mb-doc">{l}</span>);
+                      if (!e.cuadra && e.posibles?.length) return <>{e.movs.length || e.delDia.length ? <small>{e.texto}</small> : null}
+                        <small className="mb-pos"><b>Posibles (revisar en la MB51):</b> en el AG40 sin salida y fuera de la ZLTIC</small><small className="mb-pos"> {e.posibles.map((x, i) => <span key={i}>{x}</span>)}</small></>;
                       return e.cuadra ? e.movs.map((m, i) => <span key={i} className="mb-doc">{m.clase || "mov."} doc <b>{m.documento}</b>{m.referencia ? <> · ref {m.referencia}</> : null} · {m.hora?.slice(0, 5) ?? "sin hora"} · {nfS.format(m.cantidad)}</span>) : <small>{e.texto}</small>;
                     })()}
                   </td>}
@@ -229,7 +238,7 @@ export function CruceZexi({ filas, error, hoy, zexi, zltic, materiales, manuales
         <div className="tr-pie-tabla">
           <span><b>{nf0.format(visibles.length)}</b> materiales · ZEXI <b>{nf0.format(tot.zexi)}</b> · ZLTIC <b>{nf0.format(tot.tr)}</b> · diferencia <b>{tot.dif === 0 ? "0" : nfS.format(tot.dif)}</b></span>
           <p className="tr-ayuda">Diferencia = ZEXI − ZLTIC. Positiva: SAP tiene stock en tránsito que la ZLTIC no explica. Negativa: la ZLTIC trae más de lo que hay.
-            {conMb51 ? " «Cuadra con MB51»: un movimiento del almacén de tránsito, dentro del rango de horas en que se bajaron las transacciones, da exactamente la diferencia (ej. un Z11 que recibió la entrega después de bajar la ZLTIC)." : ""}</p>
+            {conMb51 ? " «Cuadra con MB51»: un movimiento del almacén de tránsito, dentro del rango de horas en que se bajaron las transacciones, da exactamente la diferencia (ej. un Z11 que recibió la entrega después de bajar la ZLTIC). También cuadra, sin mirar la hora, cuando una entrega sigue en el AG40 (101 sin Z11) y la ZLTIC no la trae, o ya salió del AG40 (Z11) y la ZLTIC todavía la trae." : ""}</p>
         </div>
       </div>
 

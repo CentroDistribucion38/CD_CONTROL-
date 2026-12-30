@@ -18,3 +18,7 @@
 .mb-dia .mb-previa { border-left: 3px solid #FFC000 }
 .mb-dia .mb-previa.si { border-left-color: var(--fe-bien, #1a7f4b) }
 @media (max-width: 560px) { .mb-dia .mb-rango input { width: 120px } }
+
+/* POSIBLES: entregas que podrían explicar la diferencia (varias dan la misma cantidad); se revisan a mano. */
+.fe.tr .mb-obs .mb-pos { display: block; margin-top: 3px; color: #6b5200; border-left: 2px solid #FFC000; padding-left: 6px }
+.fe.tr .mb-obs .mb-pos span { display: block }
