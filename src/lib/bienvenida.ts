@@ -13,7 +13,8 @@
  * toque de «Entrar», `prepararBienvenida()` despierta el audio y la voz en silencio; y cuando la clave resulta
  * buena, `sonarBienvenida()` ya puede sonar. Si la clave está mala, no suena nada. Con el celular en silencio no suena.
  */
-import { esNavidad } from "@/lib/temporada";
+import { esAnoNuevo, esNavidad } from "@/lib/temporada";
+import { ANO_NUEVO_B, DISPAROS, huboEscenaAnoNuevo, segundosDesdeInicio } from "@/lib/ano-nuevo";
 
 export type Tono = "oro" | "marimba" | "fanfarria";
 export const TONO_APP: Tono = "oro";
@@ -209,6 +210,79 @@ export function villancico(): { voz: number; musica: GainNode } | null {
   return { voz: Math.round((ini - c.currentTime + 7 * tiempo) * 1000), musica };
 }
 
+/**
+ * AÑO NUEVO: el sonido de los fuegos de la entrada, al compás del mismo guion (lib/ano-nuevo.ts): el silbido de
+ * cada cohete mientras sube, el estallido (un golpe grave y el trueno que se apaga con eco) y el chisporroteo de los
+ * que dejan chispas. Cuando aparece la B, un arpegio de campanas doradas. Todo hecho con Web Audio, sin archivos.
+ * Si suena tarde (iPhone: con el primer toque), se pone al día y solo toca lo que falta; si ya pasó todo, un
+ * estallido y las campanas.
+ */
+let ruido: AudioBuffer | null = null;
+function fuenteRuido(t: number, dur: number): AudioBufferSourceNode {
+  const c = ctx!;
+  if (!ruido) {
+    const n = c.sampleRate * 2; ruido = c.createBuffer(1, n, c.sampleRate);
+    const d = ruido.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const src = c.createBufferSource(); src.buffer = ruido; src.loop = true;
+  src.start(t, Math.random() * 1.5); src.stop(t + dur);
+  return src;
+}
+function silbido(t: number, dur: number, dst: AudioNode) {
+  const c = ctx!, o = c.createOscillator(), g = c.createGain();
+  o.type = "sine"; o.frequency.setValueAtTime(900 + Math.random() * 300, t); o.frequency.exponentialRampToValueAtTime(2300 + Math.random() * 500, t + dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.018, t + 0.08); g.gain.linearRampToValueAtTime(0.012, t + dur * 0.8); g.gain.linearRampToValueAtTime(0, t + dur);
+  o.connect(g).connect(dst); o.start(t); o.stop(t + dur + 0.02);
+  /* El soplido de la pólvora. */
+  const n = fuenteRuido(t, dur), bp = c.createBiquadFilter(), gn = c.createGain();
+  bp.type = "bandpass"; bp.Q.value = 1.2; bp.frequency.setValueAtTime(1500, t); bp.frequency.linearRampToValueAtTime(3500, t + dur);
+  gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(0.05, t + 0.05); gn.gain.linearRampToValueAtTime(0, t + dur);
+  n.connect(bp).connect(gn).connect(dst);
+}
+function estallido(t: number, fuerza: number, dst: AudioNode) {
+  const c = ctx!;
+  /* El golpe grave. */
+  const o = c.createOscillator(), g = c.createGain();
+  o.type = "sine"; o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.35);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5 * fuerza, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+  o.connect(g).connect(dst); o.start(t); o.stop(t + 0.55);
+  /* El trueno: ruido que se oscurece y se apaga. */
+  const n = fuenteRuido(t, 1.8), lp = c.createBiquadFilter(), gn = c.createGain();
+  lp.type = "lowpass"; lp.frequency.setValueAtTime(2600, t); lp.frequency.exponentialRampToValueAtTime(180, t + 1.4);
+  gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(0.42 * fuerza, t + 0.01); gn.gain.exponentialRampToValueAtTime(0.0001, t + 1.7);
+  n.connect(lp).connect(gn).connect(dst);
+}
+function chisporroteo(t: number, dur: number, dst: AudioNode) {
+  const c = ctx!, hp = c.createBiquadFilter(), g = c.createGain();
+  hp.type = "highpass"; hp.frequency.value = 2400; g.gain.value = 1; hp.connect(g).connect(dst);
+  const k = Math.round(dur * 55);
+  for (let i = 0; i < k; i++) {
+    const ti = t + Math.random() ** 0.7 * dur, src = fuenteRuido(ti, 0.02), gi = c.createGain();
+    gi.gain.setValueAtTime(0.06 + Math.random() * 0.1, ti); gi.gain.exponentialRampToValueAtTime(0.0001, ti + 0.018);
+    src.connect(gi).connect(hp);
+  }
+}
+export function fuegosArtificiales() {
+  if (!ctx) return;
+  const c = ctx, ya = huboEscenaAnoNuevo() ? segundosDesdeInicio() : 99, ahora = c.currentTime + 0.03, mezcla = c.createGain();
+  mezcla.gain.value = 0.9; mezcla.connect(salida());
+  const en = (seg: number) => ahora + (seg - ya);
+  const campanas = (t: number) => [84, 88, 91, 96, 100].forEach((n, i) => campanaDe(t + i * 0.07, n, 1.6, 0.05, mezcla));
+  if (ya > 4.6) { estallido(ahora, 1, mezcla); chisporroteo(ahora + 0.3, 1.2, mezcla); campanas(ahora + 0.15); return }
+  for (const d of DISPAROS) {
+    const tb = en(d.t);
+    if (tb < ahora - 0.05) continue;
+    if (d.sube) { const ts = Math.max(ahora, en(d.t - d.sube)); if (tb - ts > 0.15) silbido(ts, tb - ts, mezcla) }
+    estallido(tb, Math.min(1.2, 0.55 + d.tam * 0.4), mezcla);
+    if (d.tipo === "crisantemo" || d.tipo === "brillo" || d.tipo === "sauce" || d.tipo === "palmera") chisporroteo(tb + 0.35, d.tipo === "sauce" ? 2 : 1.1, mezcla);
+  }
+  const tB = en(ANO_NUEVO_B / 1000);
+  campanas(Math.max(ahora, tB));
+}
+async function presentacionAnoNuevo() {
+  try { fuegosArtificiales() } catch { /* sigue */ }
+}
+
 /* En temporada suena solo la música: sin voz (ni «Control Team» ni felicitación). */
 async function presentacionNavidad() {
   try { villancico() } catch { /* sigue */ }
@@ -217,6 +291,7 @@ async function presentacionNavidad() {
 /** LA PRESENTACIÓN: el tono Oro y, encima de sus campanas, la frase de una sola vez, ágil y sin pausas.
  *  En temporada de Navidad (lib/temporada.ts) suena el villancico en su lugar. */
 export async function presentacion() {
+  if (esAnoNuevo()) return presentacionAnoNuevo();
   if (esNavidad()) return presentacionNavidad();
   try { logoSonoro("oro") } catch { /* sigue */ }
   await espera(700);

@@ -2,8 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { sonarAlAbrir } from "@/lib/bienvenida";
-import { esNavidad } from "@/lib/temporada";
+import { anioQueEntra, esAnoNuevo, esNavidad } from "@/lib/temporada";
+import { ANO_NUEVO_TERMINA, ANO_NUEVO_VUELA, segundosDesdeInicio } from "@/lib/ano-nuevo";
 import { GloboNavidad } from "./GloboNavidad";
+import { AnoNuevo } from "./AnoNuevo";
 import "./entrada.css";
 
 /**
@@ -24,6 +26,10 @@ import "./entrada.css";
  * y la nieve sube y baja (GloboNavidad.tsx), con «We Wish You a Merry Christmas» de fondo (solo
  * música, sin voz). Dura un poco más y al final la B
  * (sin gorro) sale del globo y vuela a su sitio igual que siempre.
+ *
+ * EN AÑO NUEVO (31 dic – 6 ene) la entrada es de noche: fuegos artificiales, la B que aparece con el estallido
+ * grande, el año en números dorados y «Feliz año nuevo» (AnoNuevo.tsx), con el sonido de los fuegos al compás
+ * (el guion es uno solo: lib/ano-nuevo.ts). Al final la B sale y vuela a su sitio igual que en Navidad.
  */
 export const CLAVE_ENTRADA = "cd38-entrada";
 const VUELA_EN = 3700, TERMINA_EN = 4600;
@@ -37,6 +43,9 @@ export function Entrada() {
   const vuela = useRef<HTMLDivElement>(null);
   /* Misma fecha (de Colombia) en el servidor y en el celular: el HTML del servidor ya sale con el globo. */
   const [navidad] = useState(() => esNavidad());
+  const [anoNuevo] = useState(() => esAnoNuevo());
+  const [anio] = useState(() => anioQueEntra());
+  const copia = navidad || anoNuevo; // en temporada vuela una copia de la B que está dentro de la escena
 
   useEffect(() => {
     let ya = false;
@@ -67,7 +76,7 @@ export function Entrada() {
       capa.current?.classList.add("abre");
     };
     const volar = () => {
-      if (navidad) { volarNavidad(); return }
+      if (copia) { volarNavidad(); return }
       const el = logo.current;
       if (!el) return;
       const destino = destinoLogo();
@@ -80,12 +89,26 @@ export function Entrada() {
       } else el.classList.add("se-va");
       capa.current?.classList.add("abre");
     };
-    const t1 = window.setTimeout(volar, reducir ? 400 : navidad ? VUELA_NAVIDAD : VUELA_EN);
-    const t2 = window.setTimeout(() => setViva(false), reducir ? 900 : navidad ? TERMINA_NAVIDAD : TERMINA_EN);
+    /* Año Nuevo: lo que ya corrió la escena antes de que cargara la app (AnoNuevo marca el inicio en su efecto,
+       que corre antes que este). */
+    const va = anoNuevo ? Math.min(3000, segundosDesdeInicio() * 1000) : 0;
+    const t1 = window.setTimeout(volar, reducir ? 400 : anoNuevo ? ANO_NUEVO_VUELA - va : navidad ? VUELA_NAVIDAD : VUELA_EN);
+    const t2 = window.setTimeout(() => setViva(false), reducir ? 900 : anoNuevo ? ANO_NUEVO_TERMINA - va : navidad ? TERMINA_NAVIDAD : TERMINA_EN);
     return () => { window.clearTimeout(t1); window.clearTimeout(t2) };
-  }, [navidad]);
+  }, [navidad, anoNuevo, copia]);
 
   if (!viva) return null;
+  if (anoNuevo) return (
+    <div className="ent" aria-hidden>
+      <div className="ent-capa an-capa" ref={capa}>
+        <AnoNuevo anio={anio} bRef={bGlobo} />
+      </div>
+      <div className="gn-vuela" ref={vuela} style={{ display: "none" }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/marca/logo-b-hd.png" alt="" />
+      </div>
+    </div>
+  );
   if (navidad) return (
     <div className="ent" aria-hidden>
       <div className="ent-capa" ref={capa}>
