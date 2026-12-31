@@ -27,7 +27,7 @@ import "./entrada.css";
  * música, sin voz). Dura un poco más y al final la B
  * (sin gorro) sale del globo y vuela a su sitio igual que siempre.
  *
- * EN AÑO NUEVO (31 dic – 6 ene) la entrada es de noche: fuegos artificiales, la B que aparece con el estallido
+ * EN AÑO NUEVO (desde las 12 de la noche: 1 – 6 ene) la entrada es de noche: fuegos artificiales, la B que aparece con el estallido
  * grande, el año en números dorados y «Feliz año nuevo» (AnoNuevo.tsx), con el sonido de los fuegos al compás
  * (el guion es uno solo: lib/ano-nuevo.ts). Al final la B sale y vuela a su sitio igual que en Navidad.
  */

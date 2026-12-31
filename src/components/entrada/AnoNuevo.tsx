@@ -5,7 +5,7 @@ import { DISPAROS, marcarInicioAnoNuevo, type Color, type Disparo } from "@/lib/
 import "./entrada-ano-nuevo.css";
 
 /**
- * AÑO NUEVO — la entrada de la temporada (31 dic – 6 ene, ver lib/temporada.ts).
+ * AÑO NUEVO — la entrada de la temporada (1 – 6 ene, desde las 12 de la noche; ver lib/temporada.ts).
  *
  * Cielo de noche con estrellas, fuegos artificiales de verdad (cohetes que suben con su estela, estallidos de
  * peonía, crisantemo, anillo, palmera, brillo y un sauce dorado que cae despacio), la B de Bavaria que aparece con
