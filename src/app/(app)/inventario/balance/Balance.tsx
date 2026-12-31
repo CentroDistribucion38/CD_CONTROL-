@@ -459,6 +459,15 @@ export function Balance({
                   {sinFisico.length} en casco sin contar (abajo)
                 </span>
               )}
+              {/* LA PROYECCIÓN DE BAJA (30 dic 2026: «aquí»): se carga desde una fecha y se descuenta del pendiente por baja.
+                  Va primero y junto a los otros dos (31 dic: «acomoda que se ve feo»): en el orden del proceso, primero lo que se
+                  proyecta y luego lo que se exporta. */}
+              {proyeccionActiva && hoja.estado === "BAJA" && fecha && (
+                <button type="button" className="bal-exp-baja bal-proy-baja" onClick={() => setVerProyeccion(true)}
+                        title={proyeccion ? `Proyección vigente desde ${proyeccion.desde}: se descuenta del pendiente por baja (primero AG22, luego AG18)` : "Cargar la proyección de baja desde una fecha"}>
+                  Proyección de baja{superanProy > 0 && <i aria-label={`${superanProy} materiales con el pendiente por encima de la proyección`}>{superanProy}</i>}
+                </button>
+              )}
               {hoja.estado === "BAJA" && fecha && (
                 <button type="button" className="bal-exp-baja" disabled={armandoBaja} onClick={exportarPendienteBaja}
                         title="Un Excel con lo pendiente por darle de baja en Fábrica (SORTING) y Bodega 38 (PRESORTING) más la rotura de línea del pasivo del día, con las columnas de la hoja Conteos del CONSOLIDADO_BAJA">
@@ -470,13 +479,6 @@ export function Balance({
                         title="Comparativo por días: cuántas unidades pendientes de baja hay cada día (SORTING, PRESORTING y rotura de línea, por SKU), cuánto subió o bajó; para copiar y compartir"
                         aria-label="Comparativo por días del pendiente de baja">
                   <svg viewBox="0 0 24 24" aria-hidden><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>
-                </button>
-              )}
-              {/* LA PROYECCIÓN DE BAJA (30 dic 2026: «aquí»): se carga desde una fecha y se descuenta del pendiente por baja. */}
-              {proyeccionActiva && hoja.estado === "BAJA" && fecha && (
-                <button type="button" className="bal-exp-baja bal-proy-baja" onClick={() => setVerProyeccion(true)}
-                        title={proyeccion ? `Proyección vigente desde ${proyeccion.desde}: se descuenta del pendiente por baja (primero AG22, luego AG18)` : "Cargar la proyección de baja desde una fecha"}>
-                  Proyección de baja{superanProy > 0 && <i aria-label={`${superanProy} materiales con el pendiente por encima de la proyección`}>{superanProy}</i>}
                 </button>
               )}
               {verProyeccion && fecha && <ProyeccionBaja fecha={fecha} proyeccion={proyeccion} cerrar={() => setVerProyeccion(false)} />}
