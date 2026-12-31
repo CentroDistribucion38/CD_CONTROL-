@@ -73,6 +73,15 @@ export function ProyeccionPasivos({ filas, diaBase, datos, puedeEditar }: {
     m22: t.m22 + f.mover_ag22, m18: t.m18 + f.mover_ag18, falta: t.falta + f.falta,
   }), { proy: 0, ya: 0, saldo: 0, b22: 0, b18: 0, m22: 0, m18: 0, falta: 0 });
   const conFalta = movs.filter((f) => f.falta > 0);
+  /* HL por unidad de cada código, sacado de la misma Base (v_pasivos_base: HL = unidades × HL del Maestro). */
+  const hlUn = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const f of filas) if (!m.has(f.codigo) && f.hl != null && f.unidades) m.set(f.codigo, f.hl / f.unidades);
+    return m;
+  }, [filas]);
+  const hl = (codigo: string, u: number) => { const k = hlUn.get(codigo); return k == null ? null : u * k };
+  const h2 = (x: number | null) => x == null ? "—" : x.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const totFaltaHl = conFalta.reduce((t, f) => t + (hl(f.codigo, f.falta) ?? 0), 0);
 
   /* COPIAR PARA SAP, POR COLUMNA, igual que el Cuadre SAP: los códigos (columna Material) y luego las cantidades,
      uno por renglón y sin puntos de miles. */
@@ -192,8 +201,38 @@ export function ProyeccionPasivos({ filas, diaBase, datos, puedeEditar }: {
 
         {conFalta.length > 0 && (
           <details className="pp-det pp-det-mal">
-            <summary>{conFalta.length} {conFalta.length === 1 ? "material no alcanza" : "materiales no alcanzan"} en el bloqueado BAJA · faltan {n(tot.falta)} un</summary>
-            <ul>{conFalta.map((f) => <li key={f.codigo}><b>{f.codigo}</b> {f.descripcion ?? ""}: saldo {n(f.saldo)}, bloqueado AG22 {n(f.bloq_ag22)} + AG18 {n(f.bloq_ag18)} → faltan <b>{n(f.falta)}</b></li>)}</ul>
+            <summary>{conFalta.length} {conFalta.length === 1 ? "material no alcanza" : "materiales no alcanzan"} en el bloqueado BAJA · faltan {n(tot.falta)} un · {h2(totFaltaHl)} HL</summary>
+            <div className="bal-tabla-wrap pp-falta-wrap">
+              <table className="bal-tabla bal-hoja pp-tabla">
+                <thead>
+                  <tr>
+                    <th>Código</th><th>Descripción</th>
+                    <th className="r">Saldo (un)</th><th className="r">Saldo (HL)</th><th className="r">Bloq. AG22</th><th className="r">Bloq. AG18</th>
+                    <th className="r">Falta (un)</th><th className="r">Falta (HL)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {conFalta.map((f) => (
+                    <tr key={f.codigo}>
+                      <td>{f.codigo}</td><td>{f.descripcion ?? ""}</td>
+                      <td className="r">{n(f.saldo)}</td><td className="r">{h2(hl(f.codigo, f.saldo))}</td><td className="r">{n(f.bloq_ag22)}</td><td className="r">{n(f.bloq_ag18)}</td>
+                      <td className="r pp-rojo">{n(f.falta)}</td><td className="r pp-rojo">{h2(hl(f.codigo, f.falta))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colSpan={2}>Total · {conFalta.length} materiales</td>
+                    <td className="r">{n(conFalta.reduce((t, f) => t + f.saldo, 0))}</td>
+                    <td className="r">{h2(conFalta.reduce((t, f) => t + (hl(f.codigo, f.saldo) ?? 0), 0))}</td>
+                    <td className="r">{n(conFalta.reduce((t, f) => t + f.bloq_ag22, 0))}</td>
+                    <td className="r">{n(conFalta.reduce((t, f) => t + f.bloq_ag18, 0))}</td>
+                    <td className="r">{n(tot.falta)}</td>
+                    <td className="r">{h2(totFaltaHl)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
           </details>
         )}
       </>)}
