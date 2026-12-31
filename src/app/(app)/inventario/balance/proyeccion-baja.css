@@ -60,6 +60,10 @@
   .pb-esp { display: none }
 }
 
-/* El botón en la franja del Balance, con su aviso. */
+/* El botón en la franja del Balance, con su aviso: va primero del grupo de la derecha, en blanco (el amarillo es para
+   exportar), pegado a «Exportar pendiente de baja» y al comparativo. */
 .bal-proy-baja { display: inline-flex; align-items: center; gap: 6px }
+.bal .bal-exp-baja.bal-proy-baja { margin-left: auto; background: #fff }
+.bal .bal-exp-baja.bal-proy-baja:hover { background: var(--fe-acento, #FFC20E); filter: none }
+.bal .bal-proy-baja + .bal-exp-baja { margin-left: 6px }
 .bal-proy-baja i { font-style: normal; display: inline-block; min-width: 18px; padding: 0 5px; background: #C8102E; color: #fff; font-size: 11px; font-weight: 800; text-align: center }
