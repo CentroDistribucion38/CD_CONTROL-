@@ -17,6 +17,13 @@ export const SQL_PROYECCION = "supabase/migraciones/2026-12-balance-proyeccion-b
  */
 export const proyeccionActiva = () => true;
 
+/**
+ * 31 dic 2026: «colocamos esa proyección en el pasivo … porque allá en el Balance me enredo». La proyección pasó a
+ * Pasivos · Proyección de baja (con los movimientos para copiar a SAP). El Balance vuelve a como era, sin descontar
+ * nada; las cargas son las mismas. Si algún día se quiere otra vez el descuento en el Balance, esto vuelve a `true`.
+ */
+export const proyeccionEnBalance = () => false;
+
 export type MaterialProyectado = { codigo: string; unidades: number };
 
 /** Lo que el Balance trae de cada renglón de baja ANTES de la proyección. */

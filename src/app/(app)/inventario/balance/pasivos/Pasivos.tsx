@@ -8,6 +8,10 @@ import { Rango } from "../../../sider/seguimiento/Rango";
 import { borrarFilas, descartarFilas, descuentoEstandar, guardarDiaPasivos, subirArchivo, traerDelBalance } from "./actions";
 import { DESCUENTO_ESTANDAR } from "@/modulos/pasivos/excluidos";
 import { Confirmar } from "./Confirmar";
+import { ProyeccionPasivos } from "./ProyeccionPasivos";
+import type { ProyeccionPasivos as DatosProy } from "@/modulos/pasivos/proyeccion-leer";
+
+type Vista = "base" | "historico" | "proyeccion";
 
 /**
  * PASIVOS · LA BASE. Lo de la hoja DATA de BLOQUEADOS.xlsx: se filtra por fechas (el calendario de
@@ -65,10 +69,10 @@ function leerLibro(buf: ArrayBuffer): Leida {
   return { filas, malas, hoja };
 }
 
-export function Pasivos({ filas, error, desde, hasta, dias, diasConteo, codigos, puedeEditar, cierres, faltaCierres, vista: vistaInicial = "base" }: {
+export function Pasivos({ filas, error, desde, hasta, dias, diasConteo, codigos, puedeEditar, cierres, faltaCierres, vista: vistaInicial = "base", proyeccion }: {
   filas: FilaPasivo[]; error: string | null; desde: string; hasta: string; dias: string[];
   diasConteo: string[]; codigos: string[]; puedeEditar: boolean;
-  cierres: CierrePasivos[]; faltaCierres: boolean; vista?: "base" | "historico";
+  cierres: CierrePasivos[]; faltaCierres: boolean; vista?: Vista; proyeccion: DatosProy;
 }) {
   const router = useRouter();
   const [cargando, startCarga] = useTransition();
@@ -83,11 +87,11 @@ export function Pasivos({ filas, error, desde, hasta, dias, diasConteo, codigos,
   const [diaBal, setDiaBal] = useState(diasConteo[0] ?? "");
   const [leida, setLeida] = useState<(Leida & { archivo: string }) | null>(null);
   /* DOS HOJAS: la base y el histórico de los días guardados. La escogida queda en la dirección. */
-  const [vista, setVista] = useState<"base" | "historico">(vistaInicial);
+  const [vista, setVista] = useState<Vista>(vistaInicial);
   const [histAlm, setHistAlm] = useState<"" | "AG18" | "AG22">("");
-  const irA = (v: "base" | "historico") => {
+  const irA = (v: Vista) => {
     setVista(v);
-    try { const u = new URL(window.location.href); if (v === "historico") u.searchParams.set("vista", v); else u.searchParams.delete("vista"); window.history.replaceState(null, "", u) } catch { /* nada */ }
+    try { const u = new URL(window.location.href); if (v !== "base") u.searchParams.set("vista", v); else u.searchParams.delete("vista"); window.history.replaceState(null, "", u) } catch { /* nada */ }
   };
   const unDia = desde === hasta ? desde : null;
   const cierreDelDia = unDia ? cierres.find((c) => c.fecha === unDia) ?? null : null;
@@ -219,7 +223,15 @@ export function Pasivos({ filas, error, desde, hasta, dias, diasConteo, codigos,
           <span className="bal-tab-label">Histórico</span>
           {cierres.length > 0 && <span className="bal-tab-n" title="días guardados">{cierres.length}</span>}
         </button>
+        <button type="button" role="tab" aria-selected={vista === "proyeccion"} className={`bal-tab ${vista === "proyeccion" ? "activa" : ""}`} onClick={() => irA("proyeccion")}>
+          <span className="bal-tab-label">Proyección de baja</span>
+          {proyeccion.materiales.length > 0 && <span className="bal-tab-n" title="materiales proyectados">{proyeccion.materiales.length}</span>}
+        </button>
       </nav>
+
+      {vista === "proyeccion" && (
+        <ProyeccionPasivos filas={filas} diaBase={filas[0]?.fecha ?? null} datos={proyeccion} puedeEditar={puedeEditar} />
+      )}
 
       {vista === "historico" && (
         <HistoricoPasivos cierres={cierres} falta={faltaCierres} histAlm={histAlm} setHistAlm={setHistAlm}

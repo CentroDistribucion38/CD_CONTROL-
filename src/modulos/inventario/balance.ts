@@ -5,7 +5,7 @@ import { cruzar } from "@/modulos/inventario/base-cruce";
 import { esDueno } from "@/modulos/inventario/duenos";
 import { conDivisiones } from "@/modulos/inventario/divisiones";
 import { DESCUENTO_BALANCE } from "@/modulos/pasivos/excluidos";
-import { proyeccionActiva, repartirProyeccion, type ResumenProyeccion } from "@/modulos/inventario/proyeccion-baja";
+import { proyeccionEnBalance, repartirProyeccion, type ResumenProyeccion } from "@/modulos/inventario/proyeccion-baja";
 import type { ConteoFefo, Renglon } from "@/modulos/inventario/fefo";
 import { esUbicacionFabrica, esDeAG17oAG16, almacenDeRenglon } from "@/modulos/casco/ubicacion-sitio";
 
@@ -176,7 +176,7 @@ export type ProyeccionDia = {
 
 /** La carga de proyección vigente ese día, o null (sin carga, carga vacía = quitada, o sin el SQL corrido). */
 async function proyeccionVigente(supabase: Awaited<ReturnType<typeof createClient>>, fecha: string): Promise<Omit<ProyeccionDia, "resumen"> | null> {
-  if (!proyeccionActiva()) return null;
+  if (!proyeccionEnBalance()) return null;
   try {
     const { data: c, error } = await supabase.from("balance_proyeccion_cargas").select("desde, archivo, cargado_nombre, cargado_en")
       .lte("desde", fecha).order("desde", { ascending: false }).limit(1).maybeSingle();
