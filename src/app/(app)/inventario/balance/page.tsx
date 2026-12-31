@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { balanceDelDia } from "@/modulos/inventario/balance";
-import { proyeccionActiva } from "@/modulos/inventario/proyeccion-baja";
+import { proyeccionEnBalance } from "@/modulos/inventario/proyeccion-baja";
 import { leerMaestroPasivos, leerPasivos } from "@/modulos/pasivos/datos";
 import "../../sider/sider.css";
 import "../fefo.css";
@@ -56,7 +56,7 @@ export default async function BalancePage({ searchParams }: { searchParams: Prom
     <div className="fe bal">
       <Balance bloques={b.bloques} detalle={b.detalle} error={b.error} fecha={b.fecha} dias={b.dias}
                fechaCasco={b.fechaCasco} diasCasco={b.diasCasco} consolidado={b.consolidado} reasignaciones={b.reasignaciones} roturaLinea={roturaLinea}
-               proyeccion={b.proyeccion} proyeccionActiva={proyeccionActiva()} />
+               proyeccion={b.proyeccion} proyeccionActiva={proyeccionEnBalance()} />
     </div>
   );
 }

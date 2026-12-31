@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { misPermisos } from "@/lib/permisos";
 import { diasConConteo } from "@/modulos/inventario/balance";
 import { diasConPasivos, leerCierresPasivos, leerMaestroPasivos, leerPasivos } from "@/modulos/pasivos/datos";
+import { leerProyeccionPasivos } from "@/modulos/pasivos/proyeccion-leer";
 import "../../../sider/sider.css";
 import "../../fefo.css";
 import "../balance.css";
@@ -39,7 +40,11 @@ export default async function PasivosPage({ searchParams }: { searchParams: Prom
   const ultimo = dias[dias.length - 1] ?? hoy;
   const desde = dia(q.desde) ?? ultimo;
   const hasta = dia(q.hasta) ?? (dia(q.desde) ? desde : ultimo);
-  const filas = await leerPasivos(desde <= hasta ? desde : hasta, desde <= hasta ? hasta : desde, true);
+  const [filas, proyeccion] = await Promise.all([
+    leerPasivos(desde <= hasta ? desde : hasta, desde <= hasta ? hasta : desde, true),
+    /* La proyección se mide contra el último día escogido (el bloqueado de ese día y las bajas hasta ese día). */
+    leerProyeccionPasivos(desde <= hasta ? hasta : desde),
+  ]);
 
   return (
     <div className="fe bal pas">
@@ -47,7 +52,8 @@ export default async function PasivosPage({ searchParams }: { searchParams: Prom
         filas={filas.data} error={filas.error} desde={desde} hasta={hasta} dias={dias}
         diasConteo={conteo.dias} codigos={maestro.data.map((m) => m.codigo)}
         puedeEditar={permisos.puedeEditar("/inventario/balance/pasivos")}
-        cierres={cierres.data} faltaCierres={cierres.falta} vista={q.vista === "historico" ? "historico" : "base"}
+        cierres={cierres.data} faltaCierres={cierres.falta} vista={q.vista === "historico" || q.vista === "proyeccion" ? q.vista : "base"}
+        proyeccion={proyeccion}
       />
     </div>
   );
