@@ -5,21 +5,24 @@
  * así como el Cuadre SAP, que me deje copiar y pegar».
  *
  * Arriba lo principal: los movimientos para SAP, por almacén (AG22 y AG18), partidos en documentos de a 9 con
- * «Códigos» / «Cantidades» para pegar y «Hecho en SAP». Debajo el detalle por material (proyectado, ya de baja, saldo,
+ * «Códigos» / «Cantidades» para pegar y «Hecho en SAP». Marcar «Hecho en SAP» lo DESCUENTA de la Base de ese día
+ * (renglón manual negativo BAJA PROYECTADA, ver hechoProyeccion en actions.ts): así el informe y el histórico salen
+ * con el pasivo real. La marca vive en la base, la ven todos; quitarla devuelve el descuento. Debajo el detalle por material (proyectado, ya de baja, saldo,
  * bloqueado BAJA de cada almacén, cuánto sale de cada uno y lo que falta). Al final, cerrado: cargar o quitar la
  * proyección y el historial.
  *
  * La proyección se sube UNA vez: el saldo se va gastando solo con las bajas reales del Casco desde «vigente desde».
  */
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import CampoFecha from "@/components/CampoFecha";
 import { useConfirmar } from "@/components/Confirmar";
 import type { FilaPasivo } from "@/modulos/pasivos/datos";
-import { calcularProyeccion, cuentaComoBloqueado, enDocumentos, POSICIONES_SAP, type MovimientoProy } from "@/modulos/pasivos/proyeccion";
+import { calcularProyeccion, cuentaComoBloqueado, enDocumentos, esHechoProyeccion, POSICIONES_SAP, type MovimientoProy } from "@/modulos/pasivos/proyeccion";
 import type { ProyeccionPasivos as DatosProy } from "@/modulos/pasivos/proyeccion-leer";
 import { leerFilasProyeccion, type MaterialProyectado } from "@/modulos/inventario/proyeccion-baja";
 import { cargarProyeccion, cargasProyeccion, quitarProyeccion, type CargaProyeccion } from "../actions";
+import { hechoProyeccion } from "./actions";
 import { descargarPlantillaProyeccion } from "../plantilla-proyeccion";
 
 const n = (x: number) => x ? x.toLocaleString("es-CO", { maximumFractionDigits: 0 }) : "—";
@@ -38,16 +41,24 @@ export function ProyeccionPasivos({ filas, diaBase, datos, puedeEditar }: {
   const router = useRouter();
   const [pedir, confirmar] = useConfirmar();
   const [copiado, setCopiado] = useState<string | null>(null);
-  const [hechos, setHechos] = useState<Set<string>>(new Set());
-  const claveHechos = `pas-proy-hechos:${datos.carga?.desde ?? ""}:${diaBase ?? ""}`;
-  useEffect(() => {
-    try { setHechos(new Set(JSON.parse(localStorage.getItem(claveHechos) ?? "[]") as string[])) } catch { setHechos(new Set()) }
-  }, [claveHechos]);
-  const marcarHecho = (k: string) => setHechos((prev) => {
-    const s = new Set(prev); if (s.has(k)) s.delete(k); else s.add(k);
-    try { localStorage.setItem(claveHechos, JSON.stringify([...s])) } catch { /* sin almacenamiento: queda en pantalla */ }
-    return s;
-  });
+  const [marcando, iniciarMarca] = useTransition();
+  const [errMarca, setErrMarca] = useState<string | null>(null);
+  /* Lo ya hecho en SAP: los renglones manuales negativos de la Base de ese día, por almacén y código. */
+  const hechos = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const f of filas) if (f.fecha === diaBase && esHechoProyeccion(f)) m.set(`${f.almacen}|${f.codigo}`, (m.get(`${f.almacen}|${f.codigo}`) ?? 0) - f.unidades);
+    return m;
+  }, [filas, diaBase]);
+  const docHecho = (doc: MovimientoProy[], a: Alm) => doc.every((f) => hechos.has(`${a}|${f.codigo}`));
+  const marcarHecho = (doc: MovimientoProy[], a: Alm, hecho: boolean) => {
+    if (!diaBase || !puedeEditar) return;
+    setErrMarca(null);
+    iniciarMarca(async () => {
+      const r = await hechoProyeccion(diaBase, a, doc.map((f) => ({ codigo: f.codigo, unidades: cant(f, a) })), !hecho);
+      if (r.error) { setErrMarca(r.error); return }
+      router.refresh();
+    });
+  };
 
   /* El bloqueado del día de la Base: estado BAJA, que suma y va al cuadre SAP. */
   const movs = useMemo(() => {
@@ -85,7 +96,8 @@ export function ProyeccionPasivos({ filas, diaBase, datos, puedeEditar }: {
 
   const bloqueAlm = (a: Alm) => {
     const docs = enDocumentos(movs, (f) => cant(f, a));
-    const faltan = docs.filter((_, i) => !hechos.has(`${a}-${i}`)).length;
+    const faltan = docs.filter((d) => !docHecho(d, a)).length;
+    const descontado = [...hechos].filter(([k]) => k.startsWith(`${a}|`)).reduce((t, [, u]) => t + u, 0);
     const total = a === "AG22" ? tot.m22 : tot.m18;
     return (
       <section className="pp-alm" aria-label={`Movimientos en ${a}`}>
@@ -96,9 +108,10 @@ export function ProyeccionPasivos({ filas, diaBase, datos, puedeEditar }: {
           </div>
           <span className="pp-alm-tot"><b>{n(total)}</b> un · {docs.reduce((t, d) => t + d.length, 0)} materiales</span>
           {docs.length > 0 && <span className={"pp-falta" + (faltan ? "" : " ok")}>{faltan ? `${faltan} de ${docs.length} ${docs.length === 1 ? "documento" : "documentos"} por hacer` : "✓ Todo hecho en SAP"}</span>}
+          {descontado > 0 && <small className="pp-descontado">✓ {n(descontado)} un descontadas de la Base del {dia(diaBase)}: el informe ya sale sin ellas</small>}
         </header>
         {docs.length === 0 ? <p className="pp-vacio">Nada que mover en {a}.</p> : docs.map((doc, i) => {
-          const k = `${a}-${i}`, hecho = hechos.has(k);
+          const k = `${a}-${i}`, hecho = docHecho(doc, a);
           return (
             <div key={k} className={"pp-doc" + (hecho ? " hecho" : "")}>
               <div className="pp-doc-bar">
@@ -107,7 +120,9 @@ export function ProyeccionPasivos({ filas, diaBase, datos, puedeEditar }: {
                 <span className="pp-doc-acc">
                   {botonCopiar(doc, a, "codigos", `${k}-c`)}
                   {botonCopiar(doc, a, "cantidades", `${k}-q`)}
-                  <label className="pp-doc-hecho"><input type="checkbox" checked={hecho} onChange={() => marcarHecho(k)} /> Hecho en SAP</label>
+                  <label className="pp-doc-hecho" title={hecho ? "Quitar la marca devuelve el descuento a la Base" : "Lo descuenta de la Base de ese día (y del informe)"}>
+                    <input type="checkbox" checked={hecho} disabled={!puedeEditar || marcando} onChange={() => marcarHecho(doc, a, hecho)} /> Hecho en SAP
+                  </label>
                 </span>
               </div>
               <table className="pp-t">
@@ -137,6 +152,7 @@ export function ProyeccionPasivos({ filas, diaBase, datos, puedeEditar }: {
         </div>
       </div>
       {datos.error && <p className="pp-msg mal" role="alert">{datos.error}</p>}
+      {errMarca && <p className="pp-msg mal" role="alert">No se pudo marcar: {errMarca}</p>}
       {datos.materiales.length > 0 && !diaBase && <p className="pp-msg mal" role="alert">No hay Base de Pasivos en estas fechas: trae el balance del día para saber de dónde sale.</p>}
 
       {movs.length > 0 && (<>

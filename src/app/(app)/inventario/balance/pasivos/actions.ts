@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { balanceParaPasivos, conDescartes, leerDescartes, leerPasivos, resumirPasivos, type NuevaFila, type MaestroPasivo } from "@/modulos/pasivos/datos";
 import { DESCUENTO_ESTANDAR, excluye } from "@/modulos/pasivos/excluidos";
 import { leerExcluidos } from "@/modulos/pasivos/excluidos-leer";
+import { PROY_CAUSAL, PROY_NOTA } from "@/modulos/pasivos/proyeccion";
 
 const RUTA = "/inventario/balance/pasivos";
 const esDia = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
@@ -170,6 +171,34 @@ export async function guardarDiaPasivos(fecha: string) {
   if (e) return { error: /pasivos_cierres|does not exist|PGRST205/i.test(e.message) ? "Falta correr supabase/migraciones/2026-10-pasivos-cierres.sql en Supabase." : e.message };
   revalidatePath(RUTA);
   return { ok: true, filas: data.length };
+}
+
+/**
+ * PROYECCIÓN DE BAJA · «HECHO EN SAP» (31 dic 2026: «una vez quede check, que se descuente del informe para compartir
+ * un pasivo real»). Al marcar un documento como hecho, cada material queda en la Base de ese día como un renglón
+ * manual en NEGATIVO (estado BAJA, causal BAJA PROYECTADA, en su almacén): baja el bloqueado de la Base, del
+ * informe, del histórico y del Cuadre SAP, igual que la baja proyectada del Excel. Quitar la marca lo borra.
+ * Volver a marcar lo reemplaza (no duplica). Traer del balance otra vez no lo toca (solo reemplaza lo del balance).
+ */
+export async function hechoProyeccion(fecha: string, almacen: string, filas: { codigo: string; unidades: number }[], hecho: boolean) {
+  if (!esDia(fecha)) return { error: "Falta el día de la Base." };
+  if (almacen !== "AG22" && almacen !== "AG18") return { error: "Almacén inválido." };
+  const xs = (Array.isArray(filas) ? filas : []).map((f) => ({ codigo: String(f.codigo ?? "").trim(), unidades: Math.round(Number(f.unidades) || 0) }))
+    .filter((f) => f.codigo && f.unidades > 0);
+  if (!xs.length) return { error: "El documento no trae materiales." };
+  const supabase = await createClient();
+  const { error: e1 } = await supabase.from("pasivos_base").delete()
+    .eq("fecha", fecha).eq("almacen", almacen).eq("origen", "manual").eq("causal", PROY_CAUSAL).like("nota", `${PROY_NOTA}%`)
+    .in("codigo", xs.map((f) => f.codigo));
+  if (e1) return { error: e1.message };
+  if (hecho) {
+    const { error: e2 } = await supabase.from("pasivos_base").insert(xs.map((f) => ({
+      fecha, estado: "BAJA", causal: PROY_CAUSAL, codigo: f.codigo, unidades: -f.unidades, almacen, origen: "manual", nota: PROY_NOTA,
+    })));
+    if (e2) return { error: e2.message };
+  }
+  revalidatePath(RUTA);
+  return { ok: true };
 }
 
 /**

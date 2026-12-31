@@ -26,9 +26,16 @@ export type MovimientoProy = {
 
 const ent = (x: number) => Math.round(Number(x) || 0);
 
+/** Lo que ya se hizo en SAP queda en la Base como renglón manual negativo con esta causal y esta nota. */
+export const PROY_CAUSAL = "BAJA PROYECTADA";
+export const PROY_NOTA = "Proyección de baja · hecho en SAP";
+/** ¿Este renglón de la Base es un descuento de la proyección ya hecho en SAP? */
+export const esHechoProyeccion = (f: { origen?: string; causal: string; nota?: string | null }) =>
+  f.origen === "manual" && f.causal === PROY_CAUSAL && (f.nota ?? "").startsWith(PROY_NOTA);
+
 /** Lo que cuenta como bloqueado para la proyección: estado BAJA, que suma (no descartado), que va al cuadre SAP. */
 export function cuentaComoBloqueado(f: { estado: string; causal: string; descartada?: boolean; fueraCuadre?: boolean }) {
-  return f.estado === "BAJA" && !f.descartada && !f.fueraCuadre && f.causal !== "BAJA PROYECTADA";
+  return f.estado === "BAJA" && !f.descartada && !f.fueraCuadre && f.causal !== PROY_CAUSAL;
 }
 
 export function calcularProyeccion(proy: MaterialProy[], bajas: Record<string, number>, bloqueado: RenglonBloqueado[]): MovimientoProy[] {
